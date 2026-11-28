@@ -317,3 +317,24 @@ test('名额满了不静默：回一句「记满了」，并给出可以放掉�
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
+
+// 2026-11-29（用户 m03353）：名单从前固定截 24 条，50 个实名的人里后 26 个永远看不见。
+test('her_person 名单不截断：记满 26 个人，最后一个也查得到', async () => {
+  const root = await tmpRoot()
+  try {
+    const t = toolFor(root)
+    let last = ''
+    for (let i = 1; i <= 26; i += 1) {
+      const name = `第${i}个人`
+      const r = await t.execute({ action: 'add', name, nature: 'real', note: `第 ${i} 个记下来的人，用来试名单` })
+      assert.equal(r.ok, true, name)
+      last = name
+    }
+    const list = await t.execute({ action: 'list' })
+    assert.equal(list.ok, true)
+    assert.match(list.note, /实名 26\/50/)
+    assert.match(list.note, new RegExp(last), '最后记的那个人也得在名单里')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})

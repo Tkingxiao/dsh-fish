@@ -14,6 +14,7 @@ import assert from 'node:assert/strict'
 import { BASIS_VALUES, normalizeBasis, basisText, basisConflictNote } from '../lib/basis.js'
 import { validateEvent } from '../lib/schema.js'
 import { deriveSelf, DAY_MS } from '../lib/derive.js'
+import { buildStances } from '../lib/stance.js'
 
 const T0 = Date.parse('2026-10-01T00:00:00Z')
 
@@ -115,4 +116,27 @@ test('「他最近说过的一句」只认主人，别人说的与老账本分�
   assert.equal(model.recentHeard.some((h) => h.text.includes('小周')), false, '别人说的话不算「他最近说过」')
   assert.equal(model.recentHeard.some((h) => h.text.includes('我把窗')), true, '主人的还在')
   assert.equal(model.recentHeard.some((h) => h.text.includes('老账本')), true, '老账本没有 who 的仍按主人算')
+})
+
+// 2026-11-29（用户 m03353）：来源不是分量的尺子。
+// 「从书里读来的」不比「亲耳听的」轻：只要是她自己写出来的判断，照旧按
+// 「被重复提起 / 被改口检验」算，够格就升成立场，不另设计分。
+test('来源不参与计分：同一批判断换个 basis，立场资格一模一样', () => {
+  const belief = (basis) => ({
+    id: 'b_1', text: '我不做讨好人的事', since: '2026-10-01', confidence: 0.6,
+    status: 'active', mentions: 3, verified: 0, ...(basis ? { basis } : {}),
+  })
+  const model = (basis) => ({
+    seed: '你是一条会自己长起来的鱼。',
+    beliefs: [belief(basis)], solid: [belief(basis)], tensions: [], refusals: [], scars: [],
+    selfmodAttempts: [], refuted: [], narrative: null,
+    facts: { refused: 0, hurts: 0, scars: 0, scarsResolved: 0 },
+    day: 60, growthDays: 30, stage: 4,
+  })
+  const told = buildStances(model(['told']))
+  const work = buildStances(model(['work']))
+  const crowd = buildStances(model(['crowd']))
+  assert.equal(told.length > 0, true, '这条判断本身够格：立场得先出来，比较才有意义')
+  assert.deepEqual(work, told, '读来的想法与亲耳听的，同一条判断、同样够格')
+  assert.deepEqual(crowd, told)
 })
