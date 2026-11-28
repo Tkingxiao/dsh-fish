@@ -1,0 +1,93 @@
+/**
+ * recall-text.test.mjs —— 「翻回忆」把原文带回来这件事（2026-11-29，用户 m01632）
+ *
+ * 覆盖：
+ *   1. 被截断的 heard 明说是摘录（省略号不一定会被读成「没说完」）
+ *   2. withText 的原文直接摆在引用它那一行下面；brief 档不附
+ *   3. her_recall 按编号直取那一条；编号抄错就明说没找到
+ *   4. withText 每行最多一条、整次最多三条
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { renderRecall, registerRecall } from '../lib/recall.js'
+import { appendEvent } from '../lib/store.js'
+
+async function withRoot(fn) {
+  const root = await mkdtemp(join(tmpdir(), 'fish-recall-'))
+  try {
+    return await fn(root)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+}
+
+function recallTool(root) {
+  const box = {}
+  const ctx = { tools: { register: (t) => { box.tool = t; return t } } }
+  registerRecall(ctx, { root })
+  return box.tool
+}
+
+test('回忆：被截断的 heard 明说是摘录，没截断的不加', () => {
+  const rows = [
+    { id: 'evt_a', type: 'heard', date: '2026-11-20', text: '我不想再去了…' },
+    { id: 'evt_b', type: 'heard', date: '2026-11-20', text: '今天很累，先睡了' },
+  ]
+  const txt = renderRecall(rows)
+  // fillOwner 默认把 {T} 填成「他」
+  assert.match(txt, /只记了他当时那句话的开头这一段/)
+  assert.equal((txt.match(/只记了他当时那句话的开头这一段/g) ?? []).length, 1)
+})
+
+test('回忆：withText 的原文摆在引用它那一行下面，brief 档不附', () => {
+  const row = { id: 'evt_r', type: 'utterance', date: '2026-11-20', text: '我记得你以前说过不想再去了', refs: ['evt_a'] }
+  const expand = new Map([[row, { id: 'evt_a', text: '我不想再去了，因为那边太吵' }]])
+  const txt = renderRecall([row], { expand })
+  assert.match(txt, /原文（evt_a）：我不想再去了，因为那边太吵/)
+  const brief = renderRecall([row], { expand, brief: true })
+  assert.ok(!brief.includes('原文（'))
+})
+
+test('her_recall：按编号直取那一条；编号抄错就明说没找到', async () => {
+  await withRoot(async (root) => {
+    const ev = await appendEvent({ type: 'heard', text: '我不想再去了，因为那边太吵…', who: { id: 'owner' } }, { source: 'system' }, root)
+    assert.ok(ev?.id)
+    const tool = recallTool(root)
+    const hit = await tool.execute({ id: ev.id })
+    assert.equal(hit.found, true)
+    assert.match(hit.text, /你按编号取到的那一条/)
+    assert.match(hit.text, /我不想再去了，因为那边太吵/)
+    const miss = await tool.execute({ id: 'evt_nope' })
+    assert.equal(miss.found, false)
+    assert.match(miss.text, /没找到/)
+  })
+})
+
+test('her_recall：withText 每行最多一条、整次最多三条', async () => {
+  await withRoot(async (root) => {
+    const heard = await appendEvent({ type: 'heard', text: '我不想再去了，因为那边太吵…', who: { id: 'owner' } }, { source: 'system' }, root)
+    for (let i = 0; i < 4; i += 1) {
+      await appendEvent({ type: 'utterance', text: `泡菜这件事我想起第 ${i} 次了`, refs: [heard.id] }, {}, root)
+    }
+    const tool = recallTool(root)
+    const out = await tool.execute({ query: '泡菜', withText: true })
+    assert.equal(out.found, true)
+    const quoted = out.text.match(/原文（/g) ?? []
+    assert.ok(quoted.length > 0, '至少附了一条原文')
+    assert.ok(quoted.length <= 3, `整次最多三条，实际 ${quoted.length}`)
+    assert.match(out.text, new RegExp(`原文（${heard.id}）`))
+    // 每行最多一条：任意一行里不能出现两次「原文（」
+    for (const line of out.text.split('\n')) {
+      assert.ok((line.match(/原文（/g) ?? []).length <= 1)
+    }
+    // brief 档不带原文（省地方时不该反过来变长）
+    const brief = await tool.execute({ query: '泡菜', withText: true, brief: true })
+    assert.ok(!brief.text.includes('原文（'))
+  })
+})
+

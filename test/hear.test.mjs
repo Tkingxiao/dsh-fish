@@ -16,7 +16,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { pickHearSentence, pickHearStatus, stripBridgeEnvelope, looksLikeSystemHeard, hearTurn, rememberGroupWord, latestHeardId, HEAR_LINK_DAYS, HEAR_SNIPPET, HEAR_MIN_CHARS } from '../lib/hear.js'
+import { pickHearSentence, pickHearStatus, stripBridgeEnvelope, looksLikeSystemHeard, hearTurn, rememberGroupWord, rememberGroupMemberWord, latestHeardId, HEAR_LINK_DAYS, HEAR_SNIPPET, HEAR_MIN_CHARS } from '../lib/hear.js'
 import { hearMark, bumpTurns } from '../lib/home.js'
 import { readEvents, appendEvent } from '../lib/store.js'
 import { validateEvent, isContactEvent } from '../lib/schema.js'
@@ -54,6 +54,12 @@ test('旁听：太短的话不记', () => {
   assert.equal(pickHearSentence('嗯。'), '')
   assert.equal(pickHearSentence('好'), '')
   assert.ok(HEAR_MIN_CHARS >= 2)
+})
+
+test('旁听：160–320 字之间的话不再被切（2026-11-29，用户 m01632）', () => {
+  assert.equal(HEAR_SNIPPET, 320)
+  const body = '我' + '很'.repeat(250)
+  assert.equal(pickHearSentence(`${body}。`), body, '没到上限就整句留着')
 })
 
 test('旁听：太长截断到上限', () => {
@@ -358,6 +364,25 @@ test('回忆：认领的 +4 不能盖过字面命中差很多的情况', () => {
 
 // ---------------------------------------- 2026-11-08（用户 m00394）群里他本人的话
 
+test('群里别人的话仍是 160 字上限：不跟着「他的话」一起抬到 320（2026-11-29）', async () => {
+  await withRoot(async (root) => {
+    const long = '别' + '人'.repeat(400)
+    const r = await rememberGroupMemberWord(root, {
+      text: `${long}。`,
+      day: 1,
+      stage: 1,
+      who: { id: 'qq:10001' },
+      config: { people: { others: { rememberOthers: true } } },
+    })
+    assert.equal(r.written, true)
+    const { events } = await readEvents(root)
+    const ev = events.find((e) => e.type === 'voice')
+    assert.ok(ev, '要真的落进事件流')
+    assert.ok(ev.text.length <= 160, `别人的话最多 160 字，实际 ${ev.text.length}`)
+    assert.ok(ev.text.endsWith('…'))
+  })
+})
+
 test('群里他本人说的一句：记成 heard + scene:group，只留最长的一句', async () => {
   await withRoot(async (root) => {
     const r = await rememberGroupWord(root, {
@@ -539,3 +564,4 @@ test('回忆：事件流翻不到但本子上记着时，不要回「没翻到�
   assert.match(out, /不过你自己的本子上记着/)
   assert.match(out, /买猫粮/)
 })
+

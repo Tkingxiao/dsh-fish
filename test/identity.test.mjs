@@ -295,6 +295,25 @@ test('本子上还开着的便条：摆最近两张原文，划掉/放下的不�
   assert.doesNotMatch(text, /约好周末一起看片子/, '放下的不摆')
 })
 
+test('便条带「上次记到」：有进展就摆一行，没有就不加（2026-11-29，用户 m01632）', () => {
+  const root = tmp()
+  fs.mkdirSync(join(root, 'home'), { recursive: true })
+  fs.writeFileSync(notesPath(root), JSON.stringify([
+    {
+      id: 'n1', text: '把 1.1.4 的说明写完', created: '2026-11-28T09:00:00Z', status: 'open',
+      progress: [
+        { at: '2026-11-28T10:00:00Z', text: '写到便条这一段了' },
+        { at: '2026-11-28T11:00:00Z', text: '只剩测试' },
+      ],
+    },
+    { id: 'n2', text: '买猫粮', created: '2026-11-28T09:00:00Z', status: 'open' },
+  ]), 'utf8')
+
+  const text = notesTailText(root)
+  assert.match(text, /上次记到：只剩测试/, '取最近一笔')
+  assert.equal((text.match(/上次记到/g) ?? []).length, 1, '没有进展的那张不加')
+})
+
 test('出门那条会话：规矩留在冻结快照里，9550 那段空着（不许出现第二份）', () => {
   resetIdentityCache()
   clearWakeSection()
