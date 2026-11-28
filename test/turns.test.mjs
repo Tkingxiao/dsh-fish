@@ -36,6 +36,7 @@ import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identit
 import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff } from '../lib/handoff.js'
 import { deriveSelf } from '../lib/derive.js'
 import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
+import { listUnclaimed } from '../lib/unclaimed.js'
 
 const HER_SESSION = 's-her'
 
@@ -2687,6 +2688,56 @@ test('bridge.dirs 里桥直接 append 的 kind:user 也算他来过（issue #180
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
+
+
+
+test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m04091）', async () => {
+  const root = await tmpRoot()
+  try {
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      setBridgeDirs([])
+      const cwd = paths(root).herDir
+      const s = { header: { id: 's-home-bridge', cwd }, id: 's-home-bridge' }
+      ctx.emit('session/event', s, {
+        type: 'user/message',
+        data: {
+          id: 'hb-1',
+          role: 'user',
+          content: [{ type: 'text', text: '今天下班路上看见一家新开的面馆，晚上想去试试' }],
+          source: { kind: 'user' },
+        },
+      })
+      await settled()
+      const { events } = await readEvents(root)
+      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 1)
+      ctx.emit('session/event', s, herMsg([{ type: 'text', text: '那就去试试。' }]))
+      ctx.emit('session/event', s, TURN_END)
+      await settled()
+      assert.equal((await homeStatus(root)).turns, 1, '桥的话算一轮')
+      const ex = await recentExchanges(root)
+      assert.equal(ex.length, 1, '她的回复写成聊天行')
+      // 另一个目录里同形状的会话：不算她的，但要被记进「未认领」，设置页才看得见。
+      const other = { header: { id: 's-other-bridge', cwd: 'D:\\somewhere-else' }, id: 's-other-bridge' }
+      ctx.emit('session/event', other, {
+        type: 'user/message',
+        data: { id: 'ob-1', role: 'user', content: [{ type: 'text', text: '在别处说一句' }], source: { kind: 'user' } },
+      })
+      await settled()
+      assert.equal((await homeStatus(root)).turns, 1, '别处的会话不涨她的轮数')
+      const un = await listUnclaimed(root)
+      assert.equal(un.length, 1)
+      assert.equal(un[0].sessionId, 's-other-bridge')
+    } finally {
+      off()
+      forgetClaimed('s-home-bridge')
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 
 
 
