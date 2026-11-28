@@ -91,3 +91,29 @@ test('her_recall：withText 每行最多一条、整次最多三条', async () =
   })
 })
 
+
+test('回忆：第一行下面报「你说的 / 他说的」各几条', () => {
+  const rows = [
+    { id: 'evt_u1', type: 'utterance', date: '2026-11-20', text: '我打算把盆花挪到窗边' },
+    { id: 'evt_h1', type: 'heard', date: '2026-11-20', text: '盆花放窗边会晒坏' },
+    { id: 'evt_m1', type: 'meta', date: '2026-11-20', text: 'use:her_note ok 记下了' },
+  ]
+  const txt = renderRecall(rows)
+  assert.match(txt, /这次摆出来的：你说的 1 条、他说的 1 条、别的 1 条/)
+  // 只有两边时不出「别的」
+  const two = renderRecall([
+    { id: 'evt_u2', type: 'utterance', date: '2026-11-20', text: '一句' },
+    { id: 'evt_u3', type: 'revise', date: '2026-11-20', text: '一句' },
+  ])
+  assert.match(two, /你说的 2 条、他说的 0 条/)
+  assert.ok(!two.includes('别的'))
+})
+
+test('her_recall：kind 的说明不再暗示「只看他说过的话」', async () => {
+  await withRoot(async (root) => {
+    const tool = recallTool(root)
+    const desc = tool.parameters.properties.kind.description
+    assert.ok(!desc.includes('只听他说过的话'))
+    assert.match(desc, /不填就是两边一起翻/)
+  })
+})

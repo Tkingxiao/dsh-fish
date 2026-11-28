@@ -903,7 +903,8 @@ test('回忆 brief 档：长的聊天原话也留着标记，别人的话仍不�
   const render = (ev) => renderRecall(searchEvents([ev], '评论', { now, snippet: RECALL_BRIEF_SNIPPET }).rows, { brief: true })
   assert.ok(render(row('chat', 'utterance', ['uncommitted'])).includes('…｜聊天里说的（chat）'))
   for (const [type, label] of [['voice', '读到别人说：'], ['heard', '他说：'], ['answer', '回复：']]) {
-    const line = render(row('x', type)).split('\n')[1]
+    // 第一行下面是来源计数（2026-11-29，用户 m02038），结果行从 `- ` 开始。
+    const line = render(row('x', type)).split('\n').find((l) => l.startsWith('- '))
     const body = line.slice(line.indexOf('｜') + 1, line.lastIndexOf('（'))
     assert.ok(body.startsWith(label), type)
     assert.ok(body.length <= RECALL_BRIEF_SNIPPET, type)
