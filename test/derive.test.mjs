@@ -70,6 +70,20 @@ test('seed 起点与「第几天」同源（issue #182）', () => {
   assert.equal(m.day, growthDay(evs, Date.parse('2026-11-29T00:00:00Z')))
   assert.equal(m.day, 32)
 })
+test('「第一次说话」不认宿主写进来的系统文本（issue #182 后续）', () => {
+  const evs = [
+    ev('ev_seed', 'seed', 28, '种', { source: 'system' }),
+    // 0.9.x 选句的老毛病：宿主提示被当成「他说的话」写进了 heard。
+    ev('ev_sys', 'heard', 35, 'Browser time zone for this request: unavailable. Ask the user to clarify.'),
+    ev('ev_h', 'heard', 38, '我回来了。', { who: { id: 'owner', name: '' } }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 60 * DAY_MS })
+  assert.equal(m.firstMetAt, evs[2].ts)
+  // 一条真话都没有时不拿系统文本顶：退回最早的一条非 meta 事件（seed）。
+  const onlySys = deriveSelf([evs[0], evs[1]], { now: T0 + 60 * DAY_MS })
+  assert.equal(onlySys.firstMetAt, evs[0].ts)
+})
+
 test('selfmod 不入 beliefs，但留证', () => {
   const evs = [
     ev('ev_seed', 'seed', 1, '种', { source: 'system' }),

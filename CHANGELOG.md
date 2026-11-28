@@ -1,5 +1,7 @@
 ## 1.1.4 — 未发布
 
+- **「第一次说话」会把宿主写进来的系统文本当成他说的（2026-11-29，issue #182 后续）。** `model.firstMetAt` 取的是第一条 `heard`，而 0.9.x 的选句会把 `Browser time zone …`、`[model changed: …]` 这类宿主提示也写进 `heard`。有 seed 的机器不受影响，但没有 seed 的老安装要靠它兜底，于是日期会落到一句系统提示那天。改法：`lib/derive.js` 算 `firstMetAt` 时先过 `looksLikeSystemHeard()`，跳过这些行；一条真话都没有时不拿系统文本顶，退回最早的一条非 meta 事件（再没有就留空，这一行不摆）。+1 条测试（真话排在系统文本后面时取真话那天；只有系统文本时退回 seed）。全量 **3468 条全绿**（241 个测试文件），`doc-check` 与 `pack-check` 通过。
+
 - **主人那一行的日期，和「到今天第 N 天」用的不是同一个起点（2026-11-29，issue #182 第三条实测）。** 上一版说「只认 seed 起点」，改的却是 `model.firstMetAt`——那个名字底下装的是**第一条 heard**（`lib/derive.js` 的 S0 段）。真机上 seed 在 10-28、第一条 heard 在 11-04，于是写成「11 月 4 日，到今天第 32 天」。这一版把起点独立出来：`lib/derive.js` 新增 `seedStartAt(events)`，`growthDay()` 与 `model.startAt` 共用它，`lib/people.js` 的 `ownerLines()` 改成 `startAt → firstMetAt → firstAt` 的顺序取；没有 seed 的老模型仍退回原来那两个。顺带修掉 `atMs()` / `monthDay()` 把数字 `0` 交给 `Date.parse('0')` 的老坑（那里会被解析成 2000-01-01，显示成「1 月 1 日」）。+2 条测试（`test/derive.test.mjs` 钉住 `startAt` 与 `day` 同源；`test/people.test.mjs` 用真机那组数字钉住「10 月 28 日，第 32 天」）。全量 **3467 条全绿**（241 个测试文件），`doc-check` 与 `pack-check` 通过。
 
 - **桥会话不再需要手动填目录，也不再悄悄掉账（2026-11-29，用户 m04091 / m04096）。** 上一条给的 `bridge.dirs` 只覆盖「用户知道要填」的那部分；升级后还有大量老桥会话在没有任何提示的情况下掉出记账。这一版做三件事：① 把 `~/.dsh-fish/home` 当成内置桥目录——桥直接 append 的 `kind:'user'`（没有时区、没有 `rpcId`）落在家里时，不用任何配置就判 `human`、被认领、涨轮并写她的回复；`bridge.dirs` 只留给把会话建在别处的桥。② `turns` 把「在说话但没被认领」的会话记进 `unclaimed.json`（短 id、cwd、最后说话时间；14 天、最多 20 条，不写事件流），设置页「桥接投递口」里列出前 5 条，一键把 cwd 填进目录框。③ 同一张卡加了可折叠的迁移说明：为什么改成按会话 id 认人、什么情况要填目录、什么情况不用填、不填会怎样（轮数不涨、冷落钟照涨、断掉的日子不补记）。
