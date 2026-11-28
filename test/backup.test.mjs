@@ -28,6 +28,7 @@ import {
 } from '../lib/backup.js'
 import { readEvents, appendEvent } from '../lib/store.js'
 import { validateEvent, EVENT_SCHEMA_VERSION } from '../lib/schema.js'
+import { startAtOf, growthDay } from '../lib/derive.js'
 
 async function makeRoot() {
   const root = await mkdtemp(join(tmpdir(), 'fish-backup-'))
@@ -185,6 +186,40 @@ test('恢复：先封存旧档，再放回备份；旧档一个字节都不删',
     await rm(oldRoot, { recursive: true, force: true })
     // 封存目录在 root 的同级：按文件名前缀清掉，避免污染 tmp
     const parent = dirname(oldRoot)
+    const { readdir } = await import('node:fs/promises')
+    for (const n of await readdir(parent)) {
+      if (n.startsWith('dsh-fish-backups')) await rm(join(parent, n), { recursive: true, force: true })
+    }
+  }
+})
+
+test('恢复：账本里活过的天数比按 seed 算的多时，起点往前挪，天数不回退（用户 m03875）', async () => {
+  const root = await makeRoot()
+  try {
+    const now = new Date('2026-11-29T00:00:00Z')
+    const seedTs = '2026-10-28T11:48:00.000Z' // 按 now 算是第 32 天
+    const lines = [
+      { id: 'ev_01J000000000000000000SEED', v: 1, type: 'seed', text: '种', ts: seedTs, day: 1, stage: 1, source: 'system' },
+      // 这份备份是从另一台机器来的：已经活到第 45 天。
+      { id: 'ev_01J0000000000000000000LAST', v: 1, type: 'utterance', text: '我回来了。', ts: '2026-11-28T00:00:00.000Z', day: 45, stage: 4 },
+    ]
+    const bundle = {
+      format: BACKUP_FORMAT,
+      schema: 1,
+      files: [{ path: 'events.jsonl', enc: 'utf8', data: lines.map((x) => JSON.stringify(x)).join('\n') + '\n' }],
+    }
+    const r = await restoreBackup(bundle, root, { now })
+    assert.equal(r.ok, true, r.why)
+    assert.equal(r.startPinned, now.getTime() - 44 * 86_400_000, '起点要挪到「第 1 天 = 44 天前」')
+    const { events } = await readEvents(root)
+    assert.equal(events.length, 3, '只追加一条 meta start:')
+    assert.equal(events[2].type, 'meta')
+    assert.equal(startAtOf(events), r.startPinned)
+    // 日期与天数从此同一个来源：第 45 天。
+    assert.equal(growthDay(events, now.getTime()), 45)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    const parent = dirname(root)
     const { readdir } = await import('node:fs/promises')
     for (const n of await readdir(parent)) {
       if (n.startsWith('dsh-fish-backups')) await rm(join(parent, n), { recursive: true, force: true })

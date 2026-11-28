@@ -86,7 +86,7 @@ test('猜的会被标出来，不跟准话混在一起', () => {
 test('身份段：没有判断的人不摆；开关关着只有主人', () => {
   const model = {
     day: 10,
-    firstMetAt: T1,
+    firstHeardAt: T1,
     recentHeard: [{ text: '今天有点累。' }],
     people: peopleOf([
       ev({ id: 'e1', type: 'heard', ts: T1, text: '今天有点累。', who: OWNER }),
@@ -108,7 +108,7 @@ test('身份段：没有判断的人不摆；开关关着只有主人', () => {
 })
 
 test('老账本兜底：一条 who 都没有时，S0 那几行照旧出现', () => {
-  const model = { day: 7, firstMetAt: T1, recentHeard: [{ text: '今天有点累。' }], people: [] }
+  const model = { day: 7, firstHeardAt: T1, recentHeard: [{ text: '今天有点累。' }], people: [] }
   const section = peopleSection(model, { others: true })
   assert.match(section, /第一次说话/)
   assert.match(section, /你记着\{T\}说过的一句/)
@@ -122,7 +122,7 @@ test('身份段：who 出现得比第一次说话晚，日期不跳到今天（i
   const late = '2026-11-27T02:00:00.000Z'
   const model = {
     day: 31,
-    firstMetAt: T1,
+    firstHeardAt: T1,
     recentHeard: [{ text: '我回来了，感觉怎么样。' }],
     people: peopleOf([
       ev({ id: 'e1', type: 'utterance', ts: late, text: '我回来了，感觉怎么样。', who: OWNER }),
@@ -131,10 +131,10 @@ test('身份段：who 出现得比第一次说话晚，日期不跳到今天（i
   const section = peopleSection(model)
   assert.match(section, /第一次说话：11 月 1 日/)
   assert.doesNotMatch(section, /11 月 27 日/)
-  // 反过来：账本里的 who 比 firstMetAt 还早（导入的旧事件、时钟错位）也不改口径——
+  // 反过来：账本里的 who 比 firstHeardAt 还早（导入的旧事件、时钟错位）也不改口径——
   // 日期与「到今天第 N 天」必须同一个来源，否则又是两行对不上（issue #181/#182 跟进）
   const earlier = peopleOf([ev({ id: 'e1', type: 'heard', ts: '2026-10-20T10:00:00.000Z', text: '在，今天有点累。', who: OWNER })])
-  const back = peopleSection({ day: 3, firstMetAt: T1, people: earlier })
+  const back = peopleSection({ day: 3, firstHeardAt: T1, people: earlier })
   assert.match(back, /第一次说话：11 月 1 日/)
   assert.doesNotMatch(back, /10 月 20 日/)
 })
@@ -145,14 +145,14 @@ test('主人行的日期认 seed 起点，不认第一条 heard（issue #182）'
   const model = {
     day: 32,
     startAt: Date.parse('2026-10-28T19:48:00+08:00'),
-    firstMetAt: '2026-11-04T18:05:00+08:00',
+    firstHeardAt: '2026-11-04T18:05:00+08:00',
     recentHeard: [],
     people: [],
   }
   const section = peopleSection(model)
   assert.match(section, /第一次说话：10 月 28 日，到今天第 32 天/)
   assert.doesNotMatch(section, /11 月 4 日/)
-  // 没有 startAt（老模型/单测桩）时才退回 firstMetAt，口径不变。
+  // 没有 startAt（老模型/单测桩）时才退回 firstHeardAt，口径不变。
   const fallback = peopleSection({ ...model, startAt: 0 })
   assert.match(fallback, /第一次说话：11 月 4 日/)
 })
@@ -165,9 +165,9 @@ test('预算：超了就停，不硬塞', () => {
     ev({ id: 'e4', type: 'voice', ts: T4, text: '在吗', who: LI }),
     ev({ id: 'e5', type: 'utterance', ts: T4, text: '小李比老王细心。', who: LI }),
   ])
-  const wide = peopleSection({ day: 3, firstMetAt: T1, people }, { others: true })
+  const wide = peopleSection({ day: 3, firstHeardAt: T1, people }, { others: true })
   assert.ok(wide.length <= PEOPLE_SECTION_MAX, `宽度超了：${wide.length}`)
-  const narrow = peopleSection({ day: 3, firstMetAt: T1, people }, { others: true, maxChars: 40 })
+  const narrow = peopleSection({ day: 3, firstHeardAt: T1, people }, { others: true, maxChars: 40 })
   assert.ok(narrow.length <= 40, `窄预算超了：${narrow.length}`)
   assert.doesNotMatch(narrow, /小李/, '预算不够时后面的人不摆')
 })
@@ -264,7 +264,7 @@ test('主人的称呼进了名字表：topic 写称呼也挂得上，标题跟�
   assert.equal(people[0].name, '猫', '称呼成了主人的名字')
   assert.deepEqual(people[0].judgments.map((j) => j.id), ['e2'])
 
-  const section = peopleSection({ name: '猫', people, firstMetAt: T1 }, { others: true })
+  const section = peopleSection({ name: '猫', people, firstHeardAt: T1 }, { others: true })
   assert.match(section, /## 你认识的猫/, '标题用的是她给他的称呼，不是「他」')
   assert.doesNotMatch(section, /\{T\}/)
 })

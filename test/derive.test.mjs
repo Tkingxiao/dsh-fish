@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   stageBounds, stageOf, deriveSelf, consistency, novelty,
   similarity, pickName, pickNameHit, DAY_MS, isProofOnly,
-  detectTensions, envelopeOf, seedStartAt, growthDay,
+  detectTensions, envelopeOf, seedStartAt, growthDay, startAtOf,
 } from '../lib/derive.js'
 // 2026-10-26：stability 从 derive.js 搬到 quality.js（它要用到 persona 的渲染，
 // 留在 derive 里会绕出 quality → persona → derive → quality 的环）。
@@ -64,12 +64,38 @@ test('seed 起点与「第几天」同源（issue #182）', () => {
   const m = deriveSelf(evs, { now: Date.parse('2026-11-29T00:00:00Z') })
   // 名字叫「第一次说话」的那个值是第一条 heard，不是起点——这正是 #182 报的歧义。
   assert.equal(m.startAt, Date.parse(seedTs))
-  assert.equal(m.firstMetAt, evs[1].ts)
-  assert.notEqual(m.startAt, Date.parse(m.firstMetAt))
+  assert.equal(m.firstHeardAt, evs[1].ts)
+  assert.notEqual(m.startAt, Date.parse(m.firstHeardAt))
   // 天数也从 seed 算：10-28 到 11-29 是第 32 天
   assert.equal(m.day, growthDay(evs, Date.parse('2026-11-29T00:00:00Z')))
   assert.equal(m.day, 32)
 })
+test('起点可以写进事件流：快照里的 day 不再抬天数，最后一条 meta start: 生效（用户 m03875）', () => {
+  const seedTs = '2026-10-28T11:48:00.000Z'
+  const now = Date.parse('2026-11-29T00:00:00Z')
+  const evs = [
+    { ...ev('ev_seed', 'seed', 1, '种', { source: 'system' }), ts: seedTs },
+    // 恢复回来的账本：已经活到第 45 天，而按 seed 算今天只是第 32 天。
+    ev('ev_h', 'heard', 45, '我回来了。', { who: { id: 'owner', name: '' } }),
+  ]
+  assert.equal(startAtOf(evs), Date.parse(seedTs))
+  // 旧做法 Math.max(snap=45, live=32) 会让日期（10-28）与天数（45）各说一套。
+  assert.equal(growthDay(evs, now), 32)
+  // 想保住 45 天：写一条 start:，把起点往前挪到「第 1 天 = 44 天前」。
+  const pinned = now - 44 * DAY_MS
+  const mark = (t, id) => ({ id, type: 'meta', text: `start:${t}`, ts: new Date(now).toISOString(), day: 45, stage: 4 })
+  const withMark = [...evs, mark(pinned, 'ev_01J000000000000000000000M')]
+  assert.equal(startAtOf(withMark), pinned)
+  assert.equal(growthDay(withMark, now), 45)
+  assert.equal(deriveSelf(withMark, { now }).startAt, pinned)
+  // 校准可以改第二次：最后一条生效（时钟被校回来、又并进来一段账本）。
+  const later = now - 30 * DAY_MS
+  assert.equal(startAtOf([...withMark, mark(later, 'ev_01J000000000000000000000N')]), later)
+  assert.equal(growthDay([...withMark, mark(later, 'ev_01J000000000000000000000N')], now), 31)
+  // 没有 seed 也没有 start: 的老账本才退回快照，口径维护旧行为。
+  assert.equal(growthDay([ev('ev_h2', 'heard', 7, '我在。', { who: { id: 'owner', name: '' } })], now), 7)
+})
+
 test('「第一次说话」不认宿主写进来的系统文本（issue #182 后续）', () => {
   const evs = [
     ev('ev_seed', 'seed', 28, '种', { source: 'system' }),
@@ -78,10 +104,10 @@ test('「第一次说话」不认宿主写进来的系统文本（issue #182 后
     ev('ev_h', 'heard', 38, '我回来了。', { who: { id: 'owner', name: '' } }),
   ]
   const m = deriveSelf(evs, { now: T0 + 60 * DAY_MS })
-  assert.equal(m.firstMetAt, evs[2].ts)
+  assert.equal(m.firstHeardAt, evs[2].ts)
   // 一条真话都没有时不拿系统文本顶：退回最早的一条非 meta 事件（seed）。
   const onlySys = deriveSelf([evs[0], evs[1]], { now: T0 + 60 * DAY_MS })
-  assert.equal(onlySys.firstMetAt, evs[0].ts)
+  assert.equal(onlySys.firstHeardAt, evs[0].ts)
 })
 
 test('selfmod 不入 beliefs，但留证', () => {

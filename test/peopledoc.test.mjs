@@ -35,7 +35,7 @@ async function tmpRoot() {
 function model() {
   return {
     day: 5,
-    firstMetAt: T1,
+    firstHeardAt: T1,
     people: peopleOf([
       ev({ id: 'e1', type: 'heard', ts: T1, text: '今天有点累。', who: OWNER }),
       ev({ id: 'e2', type: 'voice', ts: T2, text: '我一般两点才睡。', who: WANG }),

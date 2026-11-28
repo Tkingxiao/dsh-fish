@@ -159,7 +159,7 @@ test('身份段分三栏：在场的人 / 听{T}提起过的人 / 作品里的�
     ev({ id: 'ev_01PERSON000000000000000F', type: 'person_add', ts: T1, text: '电影里的角色', pid: 'p_fict01', name: '阿甘', nature: 'fictional' }),
     ev({ id: 'ev_01PERSON000000000000000G', type: 'person_add', ts: T1, text: '我自己', pid: 'p_self01', name: '大肥鱼', nature: 'self' }),
   ]
-  const model = { day: 10, firstMetAt: T1, name: '猫', people: peopleOf(events) }
+  const model = { day: 10, firstHeardAt: T1, name: '猫', people: peopleOf(events) }
   const section = peopleSection(model, { others: true })
   assert.match(section, /## 你认识的猫/)
   assert.match(section, /## 听猫提起过的人/)

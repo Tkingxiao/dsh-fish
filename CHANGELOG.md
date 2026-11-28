@@ -1,5 +1,11 @@
 ## 1.1.4 — 未发布
 
+- **「第一次说话」那一行和「到今天第几天」用的不是同一个起点，旧快照里的天数还会把它们再扯开（2026-11-29，用户 m03875）。** 前两版都修在错的地方：`model.firstMetAt` 这个名字底下装的是**第一条 heard**，不是认识的那天；`growthDay()` 又取 `Math.max(快照 day, 按 seed 算的天数)`，于是恢复旧备份、把时钟校回来、或者账本里本来就没有 seed 时，日期与天数会第二次错开。这一版把「起点」做成账本里的一件事：
+  ① `lib/derive.js` 新增 `startAtOf(events)`——以最后一条 `meta start:<ms>` 为准，没有就用 seed；`growthDay()` 有起点时只按起点算（**快照 day 不再抬高天数与阶段**），没起点时才退回旧口径；`model.startAt` 也走它。
+  ② `lib/backup.js` 恢复时校准：恢复出来的账本里活过的天数比按起点算的多，就补一条 `meta start:` 把起点钉住，天数不回退；`restoreBackup()` 的回执因此多一个 `startPinned`（0 = 没写）。写失败只留一行 warn，不影响恢复成功。
+  ③ 名字改成实话：`firstMetAt` → `firstHeardAt`（它就是「第一条真话」）。
+  +2 条测试（`test/derive.test.mjs` 钉住「快照 45 天不再生效、最后一条 `start:` 生效」；`test/backup.test.mjs` 钉住「恢复后起点被钉住、天数不回退」）。全量 **3489 条全绿**（243 个测试文件），`doc-check` 与 `pack-check` 通过。
+
 - **「第一次说话」会把宿主写进来的系统文本当成他说的（2026-11-29，issue #182 后续）。** `model.firstMetAt` 取的是第一条 `heard`，而 0.9.x 的选句会把 `Browser time zone …`、`[model changed: …]` 这类宿主提示也写进 `heard`。有 seed 的机器不受影响，但没有 seed 的老安装要靠它兜底，于是日期会落到一句系统提示那天。改法：`lib/derive.js` 算 `firstMetAt` 时先过 `looksLikeSystemHeard()`，跳过这些行；一条真话都没有时不拿系统文本顶，退回最早的一条非 meta 事件（再没有就留空，这一行不摆）。+1 条测试（真话排在系统文本后面时取真话那天；只有系统文本时退回 seed）。全量 **3468 条全绿**（241 个测试文件），`doc-check` 与 `pack-check` 通过。
 
 - **社区五条 PR 一起并入（2026-11-29，@BBleae #185–#189）。** 五条都改在 1.1.4 这条线上重测，不单开分支：
