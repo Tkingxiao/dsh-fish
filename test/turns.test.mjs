@@ -35,7 +35,7 @@ import { saveChannel } from '../lib/channels.js'
 import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identity.js'
 import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff } from '../lib/handoff.js'
 import { deriveSelf } from '../lib/derive.js'
-import { markBridgeSession } from '../lib/claim.js'
+import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
 
 const HER_SESSION = 's-her'
 
@@ -171,6 +171,9 @@ async function settled() {
 test('来源判据：真人 / 插件 / 上下文 / 外渠道 分得清', () => {
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'uuid-1', clientTimeZone: 'Asia/Shanghai' } }), 'human')
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'wake-abc' } }), 'plugin')
+  // 显式声明的桥目录里，桥直接 append 的 kind:user（无时区、无 rpcId）当成他。
+  assert.equal(classifyMessage({ source: { kind: 'user' } }, { inBridgeDir: true }), 'human')
+  assert.equal(classifyMessage({ source: { kind: 'user' } }), 'unknown')
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'say-abc' } }), 'plugin')
   // 2026-11-06：换会话前问她留不留话那条也要认出来。原来 PLUGIN_RPC 漏了
   // carry，它掉进 unknown 分支——不进轮数（对），但每换一次会话就多一行
@@ -501,6 +504,8 @@ test('桥用 plugin: 前缀 followup 的话：只认「认领它的那个 kind�
       assert.equal(last.events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 1, '也不写 seen')
     } finally {
       off()
+      // 别把 HER_SESSION 的认领账留给后面的用例：它会改变「是不是桥的房间」这条判据。
+      forgetClaimed(HER_SESSION)
     }
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
@@ -2637,4 +2642,51 @@ test('检验卡的回话算不算一次检验：编号和材料都要（2026-11-
   // 引了材料但没带编号 → 不记（没法知道她说的是哪条）
   assert.equal(testAnswerCredit('视频里那句「先看结果」让我改口了。', id).ok, false)
 })
+
+test('bridge.dirs 里桥直接 append 的 kind:user 也算他来过（issue #180 后续）', async () => {
+  const root = await tmpRoot()
+  const bridgeDir = 'D:\\fish-bridge-ws'
+  setBridgeDirs([bridgeDir])
+  try {
+    await writeCfg(root, { memory: { hearEvery: 1 } })
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      const at = (id, cwd) => ({ header: { id, cwd }, id })
+      const raw = (text, id) => ({
+        type: 'user/message',
+        data: { id, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } },
+      })
+      // 声明的目录 + 已认领：三样都没有的 kind:user 当成桥来信。
+      markBridgeSession('s-bridge', '')
+      ctx.emit('session/event', at('s-bridge', bridgeDir), raw('今天下班路上看见一家新开的面馆，晚上想去试试', 'm-dir-a'))
+      await settled()
+      ctx.emit('session/event', at('s-bridge', bridgeDir), herMsg([{ type: 'text', text: '面条吧。' }]))
+      ctx.emit('session/event', at('s-bridge', bridgeDir), TURN_END)
+      await waitFor(async () => (await homeStatus(root)).turns === 1)
+      await settled()
+      const after = await readEvents(root)
+      assert.equal(after.events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 1, '他来过')
+      assert.equal(
+        after.events.filter((e) => e.type === 'utterance' && Array.isArray(e.flags) && e.flags.includes('uncommitted')).length,
+        1,
+        '她的回复记成 uncommitted',
+      )
+      // 同样的来信，但会话不在声明的目录里：仍退回 unknown，不涨轮。
+      markBridgeSession('s-bridge-2', '')
+      ctx.emit('session/event', at('s-bridge-2', 'D:\\somewhere-else'), raw('这句话不该算', 'm-dir-b'))
+      await settled()
+      assert.equal((await homeStatus(root)).turns, 1, '目录没声明就不认')
+    } finally {
+      off()
+      forgetClaimed('s-bridge')
+      forgetClaimed('s-bridge-2')
+    }
+  } finally {
+    setBridgeDirs([])
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+
 
