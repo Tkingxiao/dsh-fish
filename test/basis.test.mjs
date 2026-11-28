@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { BASIS_VALUES, normalizeBasis, basisText, basisConflictNote } from '../lib/basis.js'
 import { validateEvent } from '../lib/schema.js'
 import { deriveSelf, DAY_MS } from '../lib/derive.js'
-import { buildStances } from '../lib/stance.js'
+import { buildStances, stanceDetail, renderDetail } from '../lib/stance.js'
 
 const T0 = Date.parse('2026-10-01T00:00:00Z')
 
@@ -137,6 +137,37 @@ test('来源不参与计分：同一批判断换个 basis，立场资格一模�
   const work = buildStances(model(['work']))
   const crowd = buildStances(model(['crowd']))
   assert.equal(told.length > 0, true, '这条判断本身够格：立场得先出来，比较才有意义')
-  assert.deepEqual(work, told, '读来的想法与亲耳听的，同一条判断、同样够格')
-  assert.deepEqual(crowd, told)
+  // 立场上唯一会变的只有 `basis` 这个标签本身（明细里给她看来源），
+  // kind / 成员 / 次数 / 疤 / backed 一个都不许动——那就是「不参与计分」。
+  const strip = (xs) => xs.map(({ basis, ...rest }) => rest)
+  assert.deepEqual(strip(work), strip(told), '读来的想法与亲耳听的，同一条判断、同样够格')
+  assert.deepEqual(strip(crowd), strip(told))
+  assert.deepEqual(told[0].basis, ['told'])
+  assert.deepEqual(work[0].basis, ['work'])
+  assert.deepEqual(crowd[0].basis, ['crowd'])
+})
+
+// 2026-11-29（用户 m03531）：明细里要看得见这条是听来的还是读来的。
+// 只在 her_stance 的明细里跟一句，身份文档不加——那边有字数预算，也不摆内部结构。
+test('her_stance 的明细跟一句来源：读来的写清楚，老的写没说', () => {
+  const belief = (basis) => ({
+    id: 'b_1', text: '我不做讨好人的事', since: '2026-10-01', confidence: 0.6,
+    status: 'active', mentions: 3, verified: 0, ...(basis ? { basis } : {}),
+  })
+  const model = (basis) => ({
+    seed: '你是一条会自己长起来的鱼。',
+    beliefs: [belief(basis)], solid: [belief(basis)], tensions: [], refusals: [], scars: [],
+    selfmodAttempts: [], refuted: [], narrative: null,
+    facts: { refused: 0, hurts: 0, scars: 0, scarsResolved: 0 },
+    day: 60, growthDays: 30, stage: 4,
+  })
+
+  const work = stanceDetail(model(['work', 'told']))
+  assert.deepEqual(work[0].basis, ['work', 'told'], '代表句的来源要带到明细上')
+  const text = renderDetail(work)
+  assert.match(text, /来源：从书或作品里读到的、你亲耳听的/)
+  assert.match(text, /这条是怎么来的/)
+
+  const old = renderDetail(stanceDetail(model(undefined)))
+  assert.match(old, /来源：没说/)
 })
