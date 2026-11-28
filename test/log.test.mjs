@@ -295,7 +295,7 @@ test('导出的事件流不带正文：设置页答应了「不含正文」「�
   // 只删 text 挡不住它们，所以这里要钉的是「白名单之外一个字都不出去」。
   const rows = [
     validateEvent({ type: 'utterance', text: '合成甲句她说的话', flags: ['uncommitted'] }, opts),
-    validateEvent({ type: 'heard', text: '合成乙句他说的话' }, opts),
+    validateEvent({ type: 'heard', text: '合成乙句他说的话', who: { id: 'owner', name: '' } }, opts),
     validateEvent({ type: 'refusal', text: '我不想看合成丙号视频' }, opts),
     validateEvent({
       type: 'ask',

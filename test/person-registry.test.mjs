@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { validateEvent } from '../lib/schema.js'
-import { peopleOf, peopleSection } from '../lib/people.js'
+import { peopleOf, peopleSection, renderPerson } from '../lib/people.js'
 import { registerHerPerson } from '../lib/herperson.js'
 import { normalizePid, newPersonId } from '../lib/person.js'
 
@@ -40,6 +40,7 @@ function ev(o) {
     into: o.into,
     alias: o.alias,
     refs: o.refs,
+    basis: o.basis,
   }
 }
 
@@ -183,9 +184,17 @@ test('her_person：记一个人、看名单、加叫法、并掉记重的', asyn
     assert.match(list.note, /小周/)
     assert.match(list.note, /现实里的人/)
 
-    const dup = await t.execute({ action: 'add', name: '小周', nature: 'real', note: '又记一次同一个人' })
-    assert.equal(dup.ok, false, '同名不重复建')
-    assert.match(dup.note, /已经记过/)
+    // 同名不同人（1.1.4，用户 m02973）：允许，靠那句「这是谁」区分。
+    const same = await t.execute({ action: 'add', name: '小周', nature: 'real', note: '另一个小周，做木工的' })
+    assert.equal(same.ok, true, '同名、但说清是另一个人，可以再记一个')
+    assert.notEqual(same.id, add.id)
+    const listTwo = await t.execute({ action: 'list' })
+    assert.match(listTwo.note, /实名 2\//, '名单报实名名额')
+
+    // 同一句话再说一遍就是记过了，回原来的 id。
+    const dup = await t.execute({ action: 'add', name: '小周', nature: 'real', note: '他朋友，嘴硬' })
+    assert.equal(dup.ok, false, '一字不差地再说一遍就是记过了')
+    assert.equal(dup.id, add.id)
 
     const short = await t.execute({ action: 'add', name: '老王', nature: 'real', note: '嗯' })
     assert.equal(short.ok, false, '只说名字不够，得说清这是谁')
@@ -213,6 +222,97 @@ test('her_person：名单为空时说人话，不返回空字符串', async () =
     assert.equal(out.ok, true)
     assert.ok(out.note.length > 0)
     assert.match(out.note, /还没单独记过谁/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('人物页写明这条判断的凭据；老的标「没说来源」', async () => {
+  const events = [
+    { id: 'ev_a', type: 'person_add', ts: T1, text: '他朋友，嘴硬', pid: ZHOU, name: '小周', nature: 'real' },
+    { id: 'ev_b', type: 'utterance', ts: T2, text: '小周这人嘴硬。', about: ZHOU },
+    { id: 'ev_c', type: 'utterance', ts: T2, text: '小周其实心软。', about: ZHOU, basis: ['told'] },
+  ]
+  const people = peopleOf(events)
+  const zhou = people.find((p) => p.id === ZHOU)
+  const page = renderPerson(zhou)
+  assert.match(page, /（没说来源）/, '老判断不假装知道来源')
+  assert.match(page, /（你亲耳听的）/, '写了来源的照实说')
+})
+
+test('放掉的人不再摆出来；判断还在，再记一次就回来', async () => {
+  const events = [
+    { id: 'ev_a', type: 'person_add', ts: T1, text: '他朋友，嘴硬', pid: ZHOU, name: '小周', nature: 'real' },
+    { id: 'ev_b', type: 'utterance', ts: T2, text: '小周这人嘴硬。', about: ZHOU },
+    { id: 'ev_c', type: 'person_drop', ts: T2, text: '不再单独记这个人', pid: ZHOU },
+  ]
+  let people = peopleOf(events)
+  assert.equal(people.some((p) => p.id === ZHOU), false, '放掉之后名单里没有他')
+
+  // 同一个 pid 再记一次就复活：判断也还在（事件流一条没删）。
+  people = peopleOf([...events, { id: 'ev_d', type: 'person_add', ts: T2, text: '还是记着吧', pid: ZHOU, name: '小周', nature: 'real' }])
+  const back = people.find((p) => p.id === ZHOU)
+  assert.ok(back, '再记一次就回来')
+  assert.equal(back.judgments.length, 1, '写过的判断还在')
+
+  // 工具侧：drop 之后名单不再列出来，也指不到他。
+  const root = await tmpRoot([])
+  try {
+    const t = toolFor(root)
+    const made = await t.execute({ action: 'add', name: '小周', nature: 'real', note: '他朋友，嘴硬' })
+    const drop = await t.execute({ action: 'drop', id: made.id })
+    assert.equal(drop.ok, true)
+    const listed = await t.execute({ action: 'list' })
+    assert.doesNotMatch(listed.note, /小周/, '名单里没有放掉的人')
+    const gone = await t.execute({ action: 'drop', id: made.id })
+    assert.equal(gone.ok, false, '已经放掉的，再指也指不到')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('没名字的人：可以不留名字，但要有那句「怎么认出来的」；名额 20 个', async () => {
+  const root = await tmpRoot()
+  try {
+    const t = toolFor(root)
+    const noName = await t.execute({ action: 'add', nature: 'anonymous', note: '评论区那个总说「我也是」的人' })
+    assert.equal(noName.ok, true, '没名字也能记')
+    assert.match(noName.note, /没名字/)
+
+    const noNote = await t.execute({ action: 'add', nature: 'anonymous' })
+    assert.equal(noNote.ok, false, '不留名字又不留那句话，就是个黑洞')
+
+    const withName = await t.execute({ action: 'add', name: '甲', nature: 'real', note: '凑数用的一个人' })
+    assert.equal(withName.ok, true)
+    const listed = await t.execute({ action: 'list' })
+    assert.match(listed.note, /实名 1\/50/)
+    assert.match(listed.note, /没名字的 1\/20/)
+
+    // 没名字的 20 个名额满了也不再收（实名那 50 个名额还宽着）。
+    for (let i = 0; i < 19; i += 1) {
+      const r = await t.execute({ action: 'add', nature: 'anonymous', note: `没名字的第 ${i + 2} 个` })
+      assert.equal(r.ok, true, `没名字的第 ${i + 2} 个应当记下`)
+    }
+    const anonOver = await t.execute({ action: 'add', nature: 'anonymous', note: '第二十一个没名字的人' })
+    assert.equal(anonOver.ok, false)
+    assert.match(anonOver.note, /记满了/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('名额满了不静默：回一句「记满了」，并给出可以放掉的候选', async () => {
+  const root = await tmpRoot()
+  try {
+    const t = toolFor(root)
+    for (let i = 0; i < 50; i += 1) {
+      const r = await t.execute({ action: 'add', name: `人${i}`, nature: 'real', note: '凑数的一个' })
+      assert.equal(r.ok, true, `第 ${i + 1} 个应当记下`)
+    }
+    const over = await t.execute({ action: 'add', name: '第五十一个', nature: 'real', note: '记不下了' })
+    assert.equal(over.ok, false)
+    assert.match(over.note, /记满了/)
+    assert.match(over.note, /drop/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }

@@ -29,6 +29,7 @@ test('她不能用工具写系统侧类型', () => {
     if (t === 'person_add') Object.assign(extra, { pid: 'p_1a2b3c', name: '小周', nature: 'real' })
     if (t === 'person_alias') Object.assign(extra, { pid: 'p_1a2b3c' })
     if (t === 'person_merge') Object.assign(extra, { pid: 'p_1a2b3c', into: 'p_4d5e6f' })
+    if (t === 'person_drop') Object.assign(extra, { pid: 'p_1a2b3c' })
     assert.doesNotThrow(
       () => validateEvent({ type: t, text: '我有点在意那个视频里的人。', ...extra }, { day: 1, stage: 1, source: 'tool' }),
       `${t} 应当允许她写`,

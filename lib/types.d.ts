@@ -26,6 +26,7 @@ export type HerEventType =
   | 'person_add'
   | 'person_alias'
   | 'person_merge'
+  | 'person_drop'
 
 export type SystemOnlyEventType =
   | 'seed'
