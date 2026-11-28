@@ -9,7 +9,7 @@
  * 钉四件：
  *   1. pendingGlances 给她自己翻到过的（`looked:` / `look:`）标 mine，只在后台刷到的不标；
  *      真跑一趟 quietBrowse，记下的条目一条都不算她的；
- *   2. 全是后台抓取时：便条与「翻一翻」开头都明说由 dsh-fish 后台刷出、并非她自翻，
+ *   2. 全是后台抓取时：便条与「翻一翻」开头都明说由后台自动刷出、并非她自翻，
  *      「共 N 条；这次先摆 M 条」照旧连着；
  *   3. 全是她自己翻到过的：原话不变；
  *   4. 两种都有：开头分开说，只给她翻到过的那几条注一句。
@@ -89,7 +89,7 @@ test('quietBrowse 真跑一趟：记下的条目一条都不算她的，便条�
     assert.ok(pending.length >= 1)
     assert.ok(pending.every((x) => x.mine === false), JSON.stringify(pending))
     const line = browseDigestLine(pending)
-    assert.match(line, /^dsh-fish 最近在后台刷到了 \d+ 条（不是你翻的，标题是 B 站上别人起的）：《热门/)
+    assert.match(line, /^最近后台自动刷到了 \d+ 条（不是你翻的，标题是 B 站上别人起的）：《热门/)
     assert.doesNotMatch(line, /你自己/)
 
     // 之后她自己用 bili_look 翻首页，带过另一条：这一条算她的，另外那几条照旧不算
@@ -107,7 +107,7 @@ test('全是后台刷到的：便条和「翻一翻」都不说成她翻的，�
   const events = quietTrip(ids)
 
   const line = browseDigestLine(pendingGlances(events, { now: NOW }), { max: 6 })
-  assert.match(line, /^dsh-fish 最近在后台刷到了 二十多条（不是你翻的，标题是 B 站上别人起的）：《后台0》 BV0000000000、/)
+  assert.match(line, /^最近后台自动刷到了 二十多条（不是你翻的，标题是 B 站上别人起的）：《后台0》 BV0000000000、/)
   assert.doesNotMatch(line, /你自己|你之前翻到过/)
   assert.match(line, /想看哪条，用 bili_look 打开它；想知道画面是什么样，用 bili_watch 看一眼。$/, '后半句不动')
 
@@ -115,7 +115,7 @@ test('全是后台刷到的：便条和「翻一翻」都不说成她翻的，�
   const due = browseReviewDue(events, cfg, { now: NOW, dk: DK })
   assert.ok(due)
   const text = browseReviewText(due.pending, due.batch, { left: 2 })
-  assert.match(text, /^【翻一翻】这些是 dsh-fish 在后台刷到、还没摆给你看过的（不是你翻的，标题是 B 站上别人起的），共 25 条；这次先摆 20 条。\n1\. 《后台0》 BV0000000000 — UP0 · 3 分钟\n/)
+  assert.match(text, /^【翻一翻】这些是后台自动刷到、还没摆给你看过的（不是你翻的，标题是 B 站上别人起的），共 25 条；这次先摆 20 条。\n1\. 《后台0》 BV0000000000 — UP0 · 3 分钟\n/)
   assert.doesNotMatch(text, /你之前刷到|你之前翻到过/)
   assert.match(text, /看过、或者决定不看，都算这一条已经看过——不用为了清空而看。/)
 })
@@ -136,14 +136,14 @@ test('两种都有：开头分开说，只给她翻到过的那几条注一句',
   const pending = pendingGlances(events, { now: NOW })
 
   const line = browseDigestLine(pending)
-  assert.match(line, /^最近攒下了 3 条（1 条是你早先翻到的，其余由 dsh-fish 自动刷入——不是你翻的，标题是 B 站上别人起的）：/)
+  assert.match(line, /^最近攒下了 3 条（1 条是你早先翻到的，其余是后台自动刷进来的——不是你翻的，标题是 B 站上别人起的）：/)
   assert.match(line, /《后台1》 BV0000000001、《后台2》 BV0000000002、《她翻到的3》 BV0000000003（你之前翻到过）。/)
   assert.equal(line.split('（你之前翻到过）').length - 1, 1, '只注她翻到过的那一条')
 
   const text = browseReviewText(pending, 2, { left: 0, videoOn: false })
   const rows = text.split('\n')
   // 「有 1 条」数的是整个积压，不是这一批：这一批摆的两条都是后台的，说「其中」会被读成这两条里有她的
-  assert.equal(rows[0], '【翻一翻】这些是还没看过的，共 3 条；这次先摆 2 条。这 3 条里有 1 条是你早先翻到的，其余由 dsh-fish 自动刷入（不是你翻的，标题是 B 站上别人起的）。')
+  assert.equal(rows[0], '【翻一翻】这些是还没看过的，共 3 条；这次先摆 2 条。这 3 条里有 1 条是你早先翻到的，其余是后台自动刷进来的（不是你翻的，标题是 B 站上别人起的）。')
   assert.equal(rows[1], '1. 《后台1》 BV0000000001 — UP1 · 3 分钟')
   assert.equal(rows[2], '2. 《后台2》 BV0000000002 — UP2 · 3 分钟')
 

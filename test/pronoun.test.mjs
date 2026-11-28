@@ -13,7 +13,7 @@ import { writeConfig, appendEvent } from '../lib/store.js'
 import { writeSelfDoc, selfDocPath } from '../lib/selfdoc.js'
 import { writePeopleDoc, peopleDocPath } from '../lib/peopledoc.js'
 import { registerHerPeople } from '../lib/herpeople.js'
-import { pickNameHit } from '../lib/derive.js'
+import { pickNameHit, deriveSelf } from '../lib/derive.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-pron-'))
@@ -191,4 +191,21 @@ test('认识的人抄本与 her_people 里的称呼也跟着 owner.pronoun 走',
     assert.match(await readFile(peopleDocPath(root), 'utf8'), /小月/)
     assert.match((await peopleTool.execute({ list: true })).text, /小月/)
   })
+})
+
+// 2026-11-29（合并 #185 时发现）：代称现在也影响派生结果，所以它必须进派生缓存 key。
+// 少了它，同一个事件流先按「他」算一遍、再把配置改成「她」，第二次会命中上一份缓存，
+// 文档与抄本还按旧的称呼走——设置存了、看起来没生效。
+test('代称改了，下一次派生不能命中上一份缓存', async () => {
+  const events = [
+    { type: 'seed', text: '起点', day: 1 },
+    { type: 'utterance', text: '她以后就叫小月。', day: 1 },
+  ]
+  const before = deriveSelf(events, { now: 1_800_000_000_000, owner: { pronoun: '他' } })
+  const after = deriveSelf(events, { now: 1_800_000_000_000, owner: { pronoun: '她' } })
+  assert.equal(before.name ?? '', '')
+  assert.equal(after.name, '小月')
+  // 换回去也要各算各的，不能因为「刚刚算过她」就把「他」那份一起带走
+  const again = deriveSelf(events, { now: 1_800_000_000_000, owner: { pronoun: '他' } })
+  assert.equal(again.name ?? '', '')
 })

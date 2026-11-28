@@ -173,7 +173,7 @@ test('browseDigestLine：空的不带；最多六条，其余只说「等」；�
 test('browseDigestLine：只说「最近」，条数一多只说大概', () => {
   const items = Array.from({ length: 24 }, (_, i) => ({ bvid: `BV${i}`, title: `第${i}条` }))
   const line = browseDigestLine(items)
-  assert.match(line, /^dsh-fish 最近在后台刷到了/)
+  assert.match(line, /^最近后台自动刷到了/)
   assert.match(line, /二十多条/)
   assert.doesNotMatch(line, /24 条/)
   assert.doesNotMatch(line, /今天/, '跨天攒的，说「今天」会撒谎')
