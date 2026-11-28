@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   stageBounds, stageOf, deriveSelf, consistency, novelty,
   similarity, pickName, pickNameHit, DAY_MS, isProofOnly,
-  detectTensions, envelopeOf,
+  detectTensions, envelopeOf, seedStartAt, growthDay,
 } from '../lib/derive.js'
 // 2026-10-26：stability 从 derive.js 搬到 quality.js（它要用到 persona 的渲染，
 // 留在 derive 里会绕出 quality → persona → derive → quality 的环）。
@@ -54,6 +54,22 @@ test('growthDays 现算：30 改成 7 不重启立即生效', () => {
   assert.equal(deriveSelf(evs, { now, growthDays: 7 }).stage, 1)
 })
 
+test('seed 起点与「第几天」同源（issue #182）', () => {
+  const seedTs = '2026-10-28T11:48:00.000Z'
+  const evs = [
+    { ...ev('ev_seed', 'seed', 1, '种', { source: 'system' }), ts: seedTs },
+    ev('ev_h', 'heard', 8, '我回来了。', { who: { id: 'owner', name: '' } }),
+  ]
+  assert.equal(seedStartAt(evs), Date.parse(seedTs))
+  const m = deriveSelf(evs, { now: Date.parse('2026-11-29T00:00:00Z') })
+  // 名字叫「第一次说话」的那个值是第一条 heard，不是起点——这正是 #182 报的歧义。
+  assert.equal(m.startAt, Date.parse(seedTs))
+  assert.equal(m.firstMetAt, evs[1].ts)
+  assert.notEqual(m.startAt, Date.parse(m.firstMetAt))
+  // 天数也从 seed 算：10-28 到 11-29 是第 32 天
+  assert.equal(m.day, growthDay(evs, Date.parse('2026-11-29T00:00:00Z')))
+  assert.equal(m.day, 32)
+})
 test('selfmod 不入 beliefs，但留证', () => {
   const evs = [
     ev('ev_seed', 'seed', 1, '种', { source: 'system' }),

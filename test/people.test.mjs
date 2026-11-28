@@ -139,6 +139,24 @@ test('身份段：who 出现得比第一次说话晚，日期不跳到今天（i
   assert.doesNotMatch(back, /10 月 20 日/)
 })
 
+test('主人行的日期认 seed 起点，不认第一条 heard（issue #182）', () => {
+  // 真机那台：seed 10-28（第 32 天）、第一条 heard 11-04。日期若从 heard 取就会写成
+  // 「11 月 4 日，到今天第 32 天」——两行自相矛盾。
+  const model = {
+    day: 32,
+    startAt: Date.parse('2026-10-28T19:48:00+08:00'),
+    firstMetAt: '2026-11-04T18:05:00+08:00',
+    recentHeard: [],
+    people: [],
+  }
+  const section = peopleSection(model)
+  assert.match(section, /第一次说话：10 月 28 日，到今天第 32 天/)
+  assert.doesNotMatch(section, /11 月 4 日/)
+  // 没有 startAt（老模型/单测桩）时才退回 firstMetAt，口径不变。
+  const fallback = peopleSection({ ...model, startAt: 0 })
+  assert.match(fallback, /第一次说话：11 月 4 日/)
+})
+
 test('预算：超了就停，不硬塞', () => {
   const people = peopleOf([
     ev({ id: 'e1', type: 'heard', ts: T1, text: '在。', who: OWNER }),
