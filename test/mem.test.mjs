@@ -320,6 +320,22 @@ test('回忆：翻不到就说翻不到，不编', () => {
   assert.equal(rows.length, 0)
 })
 
+// 2026-11-29（外部报告 P1-5）：筛过和没筛过在回执里长得一样时，「只翻到这几条」
+// 会被读成「只有这几条」。这里把「这次筛了什么」固定下来。
+test('回忆：给了 kind 就说清这次只看哪一类', () => {
+  assert.equal(renderRecall([]), '你翻了，没翻到。', '没给 kind 的老样子不能变')
+  assert.equal(renderRecall([], { kind: 'diary' }), '你翻了，日记里没翻到。', '筛了就说筛的是什么')
+
+  const rows = [{ id: 'd1', type: 'diary', date: '2026-11-20', text: '今天写了一段' }]
+  const text = renderRecall(rows, { kind: 'dream' })
+  assert.match(text, /（这次只看记下的梦。）/, '筛过要写在回执里')
+  assert.match(text, /你翻到的：/)
+
+  // 不认识的 kind 就当没说：宁可少一句，也别报一个错的名字。
+  assert.doesNotMatch(renderRecall(rows), /这次只看/)
+  assert.doesNotMatch(renderRecall(rows, { kind: 'whatever' }), /这次只看/)
+})
+
 test('回忆：超长原文被截断，不给她整段历史', () => {
   const now = Date.now()
   const events = [{ id: '1', type: 'utterance', ts: new Date(now).toISOString(), text: '评论' + '很'.repeat(500) }]

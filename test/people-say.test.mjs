@@ -328,3 +328,41 @@ test('/say 这条路上，开关关着就一条都不落（也不冒充他）', 
     assert.equal(events.filter((e) => e.type === 'heard').length, 0, '群友的话不许冒充他说的')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+// 2026-11-28（外部报告 P2-9）：回执要写明「这条被认成谁」。
+// 「群里几十个人的话全成了他的原话」那次事故，最难查的一段就是回执里
+// 只有 `scene`（在哪儿说），没有「当成谁说的」——桥只能靠猜。
+test('回执写明这条被认成谁：本人 / 群友 / 外客', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    await config(root, { enabled: false, rememberOthers: false })
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '嗯。')
+
+    // 书房：本机客户端与他自己私聊都不带 owner 字段，按本人处理
+    const home = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
+    assert.equal(home.as, 'owner', '书房里说话就是他本人')
+
+    // 群里带了 owner:true：还是他本人，但场次是群
+    const ownerInGroup = await sayToHer(ctx, '我回来了', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', owner: true,
+    })
+    assert.equal(ownerInGroup.as, 'owner')
+    assert.equal(ownerInGroup.scene, 'group', 'as 与 scene 是两件事，别混')
+
+    // 群里没带 owner:true：判成群友（宁可少记，不能记歪）
+    const member = await sayToHer(ctx, '今天群里真热闹', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三', speakerId: 'qq:10001',
+    })
+    assert.equal(member.as, 'member')
+    assert.match(member.asNote, /owner: true/, '要告诉桥怎么改才能让他本人的话进来')
+
+    // 外客私聊：群友来找她单聊
+    const guest = await sayToHer(ctx, '我单独问你个事', {
+      root, waitMs: 5_000, scene: 'private', guest: true, speaker: '张三', speakerId: 'qq:10001',
+    })
+    assert.equal(guest.as, 'guest')
+    assert.match(guest.asNote, /不要带 guest/, '外客私聊的提示不能写成「按群友处理」')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})

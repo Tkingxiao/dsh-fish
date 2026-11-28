@@ -46,7 +46,7 @@ export type EventType = HerEventType | SystemOnlyEventType
 
 export type EventScene = 'desk' | 'private' | 'group'
 
-export type EventFlag = 'selfmod' | 'unrecorded' | 'weak' | 'truncated' | 'uncommitted' | 'anchored'
+export type EventFlag = 'selfmod' | 'unrecorded' | 'weak' | 'truncated' | 'uncommitted' | 'anchored' | 'digest'
 
 export type EventVerdict = 'confirmed' | 'refuted' | 'refined' | null
 

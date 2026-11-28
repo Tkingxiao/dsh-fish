@@ -84,15 +84,18 @@ test('交接页：换到哪儿要说，空着就不说', () => {
   assert.doesNotMatch(renderHandoff({ exchanges: two }), /这次换到了/)
 })
 
-test('交接页：不超过 400 字，long 的原话只截不铺开', () => {
-  const long = Array.from({ length: 12 }, (_, i) => ({
+test('交接页：不超过上限，long 的原话只截不铺开', () => {
+  // 2026-11-28（P0-2，用户选 B）：上限从 400 抬到 540，为「上次停下的时候」三样腾地方。
+  const long = Array.from({ length: 30 }, (_, i) => ({
     at: '2026-11-14T12:00:00.000Z',
     me: `第 ${i} 句` + '啊'.repeat(200),
     her: `回第 ${i} 句` + '哦'.repeat(200),
   }))
   const text = renderHandoff({ exchanges: long })
-  assert.ok(text.length <= HANDOFF_LIMIT, `实际 ${text.length}`)
-  assert.ok(text.endsWith('…'), '截了要看得出来')
+  assert.ok(text.length <= HANDOFF_LIMIT, `实际 ${text.length}，上限 ${HANDOFF_LIMIT}`)
+  // 截没截要看得出「…」——它现在可能出现在最后一句原话里（单句截断），
+  // 也可能出现在整页末尾（整页超限再截），两种都算截了。
+  assert.ok(text.includes('…'), '截了要看得出来')
 })
 
 test('交接页：什么都没有、也没换房间，就是空串', () => {
@@ -170,11 +173,12 @@ test('交接页过期：满 8 轮或超 3 天就不再念，缺 rotatedAt 不算
   )
 }))
 
-test('交接页上限：3 轮 400 字，轮数越多放宽，1200 封顶', () => {
+test('交接页上限：3 轮 540 字，轮数越多放宽，1340 封顶', () => {
+  // 2026-11-28（P0-2，用户选 B）：整页上限抬 140 字。
   assert.equal(handoffLimit(0), HANDOFF_LIMIT)
-  assert.equal(handoffLimit(3), 400)
-  assert.equal(handoffLimit(6), 640)
-  assert.equal(handoffLimit(12), 1120)
+  assert.equal(handoffLimit(3), 540)
+  assert.equal(handoffLimit(6), 780)
+  assert.equal(handoffLimit(12), 1260)
   assert.equal(handoffLimit(20), HANDOFF_LIMIT_MAX)
   assert.equal(handoffLimit(999), HANDOFF_LIMIT_MAX)
 })
@@ -200,3 +204,47 @@ test('交接页：carry=0 不摆原话，但还挂着的事照留', () => {
   assert.doesNotMatch(text, /那就早点睡/)
   assert.match(text, /买猫粮/)
 })
+
+// ---- 上次停下的时候那三样（2026-11-28，外部报告 P0-2）----
+// 换间屋子最难受的不是忘了刚说过什么，是不知道自己正做到哪。
+test('交接页：手上有活时写出那件活，没活时整行不出现', () => {
+  const withWip = renderHandoff({ exchanges: two, works: { wip: { title: '一封没写完的信', stale: false } } })
+  assert.match(withWip, /上次停下的时候/)
+  assert.match(withWip, /你手上那件《一封没写完的信》还没弄完/)
+
+  const stale = renderHandoff({ exchanges: two, works: { wip: { title: '旧活', stale: true } } })
+  assert.match(stale, /有些天没动了/)
+
+  const none = renderHandoff({ exchanges: two, works: { wip: null } })
+  assert.doesNotMatch(none, /上次停下的时候/, '没活就不该出现这一节——不写「手上什么也没有」')
+})
+
+test('交接页：最近一条判断带日期摆出来', () => {
+  const text = renderHandoff({
+    exchanges: two,
+    belief: { text: '她不喜欢被安排', since: '2026-11-20T04:00:00.000Z' },
+  })
+  assert.match(text, /写过一句：「她不喜欢被安排」/)
+  assert.match(text, /11 月 20 日/, '要带日期，不然像是这一轮刚说的')
+})
+
+test('交接页：还欠着答话时摆一条，没有就整行不出现', () => {
+  const withAsk = renderHandoff({ exchanges: two, asks: [{ text: '那本小说你还看吗' }] })
+  assert.match(withAsk, /你还欠.{1,2}一句答话：「那本小说你还看吗」/)
+  assert.doesNotMatch(renderHandoff({ exchanges: two, asks: [] }), /欠.{1,2}一句答话/)
+})
+
+test('交接页：不是「全是原话」了，话要跟着改', () => {
+  // 三样东西是从账上摘的，不是原话。原来那句「下面都是原话，没有替你总结」
+  // 在加了它们之后就成了假话——这一条就是拦住有人把它改回去。
+  const text = renderHandoff({ exchanges: two, works: { wip: { title: '活', stale: false } } })
+  assert.doesNotMatch(text, /下面都是原话/)
+  assert.match(text, /原话照抄，另外三样是从你账上摘的/)
+})
+
+test('buildHandoff 把三样材料从盘上读齐（没数据时也不报错）', () => withRoot(async (root) => {
+  await addExchange(root, { me: '在做一件东西', her: '嗯' })
+  const plain = await buildHandoff(root, { turns: 2 })
+  assert.match(plain, /上次停在这/)
+  assert.doesNotMatch(plain, /上次停下的时候/, '盘上什么都没有时，那一节不该凭空冒出来')
+}))
