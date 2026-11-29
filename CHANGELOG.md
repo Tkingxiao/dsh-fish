@@ -1,5 +1,20 @@
 ## 1.1.5 — 未发布
 
+- **发出去的话只要带一个路径或一串凭据，整句就被丢掉——她连改的机会都没有（2026-11-30，用户 m00311）。** 出口原来只有一档：命中 secret/leak 就整条返回空，`speak` 只回一句「这句先不说了」。现在改成两段：
+  ① `lib/guard.js` 新增 `redactSensitive()`：凭据连键带值、`sk-`/Bearer、32 位以上随机串、盘符/UNC/家目录、`AGENTS.md`/`events.jsonl`/`config.json` 这类文件名、`.dsh`/`.dsh-fish`、uid/mid、私聊字样、邮箱、手机号，先换成〔凭据〕〔地址〕〔本机〕〔账号〕〔私事〕〔邮箱〕〔电话〕。
+  ② `screenOutgoing()` 抹完再复查：还命中才整句拦；抹干净就照常发，并在返回里带 `redacted:true`，`lib/speak.js` 记一行「出门前抹掉了一处不该说的」。只剩占位词、没有别的话时（整句就是一条凭据/一个路径）仍按拦下处理，不把「〔凭据〕」当评论发出去。拦下时仍然告诉她这一句没发出去。
+  ③ 顺手修掉路径规则把 `https://` 里的 `s:/` 当成盘符的误伤（`/(?<![A-Za-z])[A-Za-z]:[\\/][^\s]*/`）。
+  `test/guard.test.mjs` 与 `test/owner.test.mjs` 改成新语义：凭据/路径被抹掉、整句保留、复查不再命中；只有抹不干净才 `ok:false`。
+
+- **翻回忆只看到「{T}说：」「读到别人说：」，分不清这条是亲耳听的、转述的还是自己记的（2026-11-30，用户 m00311）。** `lib/recall.js` 新增 `sourceTagOf(ev)`，给每行加一个短标签：`亲见` / `转述` / `我推的` / `自记` / `未验`。判据只看事件本身与已有的 `basis`：`heard`/`answer`/`test` 算亲见；`diary`/`meta` 算自记；`narration`/`dream` 算我推的；`voice` 带 digest 算自记、否则转述；`utterance`/`revise` 没写 basis 算自记、空数组算未验、含 told/work 算亲见、含 relayed/crowd 算转述。标签只加在检索行末尾，不改存储、不打分、不进身份文档。
+
+- **她为什么醒、为什么没醒、回没回，只有运行日志里散着几行，事后对不上（2026-11-30，用户 m00311）。** 新增 `lib/decisions.js` 与 `decisions.jsonl`：每轮记一行 `{v,at,kind,code,why,woke,replied,model,source}`。
+  ① `lib/turns.js` 在她说话/接着上一轮时记 `human`/`continuation`；`lib/scheduler.js` 在主动回合的每个早退点与终态记 `off`/`window`/`away`/`rest`/`cap`/`no_material`/`no_new`/`busy`/`hot`/`silent`/`turn`/`tool`/`deliver_fail`，`off` 只在状态变化时记一笔，避免每分钟刷账。
+  ② 只记不用：不读回她的提示词、不参与判醒、不给她看分数或排名；`why` 留原文，「有没有叫模型」单独记 `model`。
+  ③ 数据页新增独立的「判决账」卡（在「运行日志导出」之后），按原因聚合次数与开口数，可展开最近 20 条；`lib/observe-data.js` 加只读 `GET /decisions?days=` 路由。它和运行日志分开放，不混成一份。
+
+  全量 `node --test` **3502 pass / 0 fail**（245 个测试文件），`doc-check` 与 `pack-check` 通过。
+
 - **「她认识的人.md」里主人那一行还是旧日期：身份文档已经改对了，这份抄本却还写着升级前的数（2026-11-29，issue #181 第三条，@w4321551）。** 1.1.3 与 1.1.4 改的都是身份段的 `ownerLines()`，而这份抄本是 `peopledoc.js` 调 `renderPerson()` 生成的——那条路直接用了 `p.firstAt`（最早一条带 `who` 的 `heard`，老账本里就是升级前那天），于是同一台机器上两份文件对不上。
   ① `lib/people.js` 的 `renderPerson()` 多收一个 `startAt`：主人那一页按 `startAt → p.firstAt` 取（与身份段、`growthDay()` 同源），别人的页不动；`atMs()` 从 `ownerLines()` 里提到模块级复用。
   ② `lib/peopledoc.js` 与 `lib/herpeople.js` 调 `renderPerson()` 时都传 `model.startAt`，`home/她认识的人.md` 与 `her_people` 翻出来的日期因此和身份段一致。
