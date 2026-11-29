@@ -1,3 +1,10 @@
+## 1.1.5 — 未发布
+
+- **「她认识的人.md」里主人那一行还是旧日期：身份文档已经改对了，这份抄本却还写着升级前的数（2026-11-29，issue #181 第三条，@w4321551）。** 1.1.3 与 1.1.4 改的都是身份段的 `ownerLines()`，而这份抄本是 `peopledoc.js` 调 `renderPerson()` 生成的——那条路直接用了 `p.firstAt`（最早一条带 `who` 的 `heard`，老账本里就是升级前那天），于是同一台机器上两份文件对不上。
+  ① `lib/people.js` 的 `renderPerson()` 多收一个 `startAt`：主人那一页按 `startAt → p.firstAt` 取（与身份段、`growthDay()` 同源），别人的页不动；`atMs()` 从 `ownerLines()` 里提到模块级复用。
+  ② `lib/peopledoc.js` 与 `lib/herpeople.js` 调 `renderPerson()` 时都传 `model.startAt`，`home/她认识的人.md` 与 `her_people` 翻出来的日期因此和身份段一致。
+  +1 条测试（抄本里主人那一页认 `startAt`，不认最早一条 `heard`）。全量 **3495 条全绿**（244 个测试文件），`doc-check` 与 `pack-check` 通过。
+
 ## 1.1.4 — 2026-11-29
 
 - **压力面板只说「压缩过几次」，说不出上一次压掉了多少、压完还剩多少；而「手动 `/compact` 更伤」这个说法本身就不对（2026-11-29，外部报告 B8）。** 外部反馈要的是「标注本次保留多少最近原文」。核过事件流：`compaction/summary` 里只有被换掉的原文规模（`shadowedSeqs` 条数、`shadowedTokenCount`），**没有「保留」字段**；手动 `/compact` 与自动压缩走同一套后端、同一档留尾（0.16），差别只是手动那次在 `compaction/start` 上多一个 `sourceCommandId`。所以这一版只标读得到的数，不拿估算冒充「剩下多少」：
