@@ -2265,7 +2265,9 @@ test('真的超过一条事件的上限时才切开，每段都不超（issue #9
       ctx.emit('session/event', session(), herMsg([{ type: 'text', text: first }]))
       ctx.emit('session/event', session(), herMsg([{ type: 'text', text: second }]))
       ctx.emit('session/event', session(), TURN_END)
-      await waitFor(async () => (await homeStatus(root)).turns === 1)
+      // 这一轮要切开再写好几条 utterance，Windows CI 上并行跑别的文件时磁盘一挤，
+      // 15 秒的默认等待会偶发不够（2026-11-29 的 1.1.4 发布里红过一次）。放宽到 60 秒。
+      await waitFor(async () => (await homeStatus(root)).turns === 1, 60000)
 
       const { events } = await readEvents(root)
       const rows = events.filter((e) => e.type === 'utterance')
