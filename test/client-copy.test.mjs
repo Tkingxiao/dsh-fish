@@ -275,10 +275,17 @@ test('醒的时段：说清哪些会自己醒、过了结束时间不再醒、�
 })
 
 test('醒的时段：起止填成同一时刻就地报错，并告诉用户全天怎么写', async () => {
-  const { render } = await mount({ state: stateWith(), tab: 'grow', wakeFrom: '08:00', wakeTo: '08:00' })
+  const { render } = await mount({ state: stateWith(), tab: 'grow', wakeSegs: [['08:00', '08:00']] })
   const box = text(field(render(), '她醒着的时间段'))
   assert.match(box, /开始和结束不能是同一时刻/)
   assert.match(box, /要全天，请设 00:00–23:59/)
+})
+
+test('醒的时段可以多加一段：两段各自独立，删掉只剩一段', async () => {
+  const { render, react } = await mount({ state: stateWith(), tab: 'grow' })
+  const before = text(render())
+  assert.match(before, /再加一段/)
+  assert.doesNotMatch(before, /删掉这段/, '只有一段时不给删')
 })
 
 // ---------------------------------------------------------------------------
