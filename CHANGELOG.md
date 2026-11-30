@@ -7,6 +7,11 @@
   改法：`lib/reset.js` 重开后写一份戳记 `reset.json`（这一局的起点 `at` 与退役会话名单 `retired`，随新状态库重建、不进备份的恢复面）；`buildHandoff()` 只摆戳记之后的话；`retireHomeSessions()` 收 `extra`，`/reset` 与启动时兑现的意向书都把 `channels.json` / `bridge.json` / `unclaimed.json` 里的会话 id 一起归档；`lib/claim.js` 新增 `setRetiredSessions()` / `isRetiredSession()`，退役的会话不许认领、不跑装备回调，`boot()` 从戳记灌回；`sayToHer()` 遇到退役的 `sessionId` 当作没给，另建/另找房间；`adoptTalkSession()` 直接拒。**不删任何数据**：归档只是从主列表移进「已归档」，旧档整份封存在 `dsh-fish-backups/reset-*`。
   测试：新增 `test/reset-epoch.test.mjs` 7 条（戳记落地与新 root 无旧事件、老档没有戳记时退回 0、退役名单去重与上限、交接页只摆这一局之后的话、没有戳记时照旧、退役会话不许认领、额外 id 一起归档）。全量 **3564 pass / 0 fail**（252 个测试文件），`doc-check` 与 `pack-check` 通过。
 
+- **npm 包里把前端带了两遍，而且「设置页空白」这一类事故没有守门（2026-12-01，社区分支 #173 之后的未合并收尾）。** 13 个前端分片（628.8 KB）和拼好的 `lib/client.js`（642.6 KB）一起发出去，浏览器只加载拼好的那一份，分片永远用不到；两个拼接脚本离开分片也跑不了，却跟着进了包。
+  改法：`package.json` 的 `files` 白名单加三条排除（`!lib/client/`、`!scripts/build-client.mjs`、`!scripts/sync-pressure-formulas.mjs`）。`npm pack` 从 261 个文件 3.3 MB 降到 **246 个文件 3.2 MB**（解开 7.3 → 6.7 MB），`github:` / `link:` 源码直装不受影响（`lib/client.js` 一直提交在仓库里）。
+  `.github/pack-check.mjs` 同时把这三样加进 `FORBIDDEN`，并新增一条硬要求：**包里必须有 `lib/client.js`**。这是 2026-11-13 那次「README 教人跑 `tools/check-install.mjs`，但 `tools/` 没进包」的同类保险——只检查 `lib/` 目录在不在不够，白名单改细之后漏掉一个文件，本地测试和 CI 都看不出来，只有装出去的人会看到空白设置页。
+  顺带把 `test/rules.test.mjs` 的「`pendingOffer` 每个调用点都传 `offerLimits`」从写死 `observe-state.js` / `observe-config.js` 两个文件名，改成扫全部 `observe*.js`：观测台已经拆成多个子模块，只认固定文件名的话，新拆出来的文件里漏传会逃过守门。测试条数不变。
+
 ## 1.1.6 — 2026-11-30
 
 - **「看过的视频」是一列 80×50 小图，一天刷二三十条时整屏长得几乎一样（2026-12-01，用户要求参考 dsh-bili-scroll 的两列布局）。** 原来每行是缩略图 + 一行标题，一屏十几行；直接改成两列之后，原先按 12/10/8/6 条的档位又会在最后一行剩一张孤图。

@@ -42,10 +42,16 @@ const REQUIRED = [
 
 // 包里不该有的：测试、仓库维护者的东西。
 // （docs/ 从 1.0.2 起进包，理由见上；README 仍然用 GitHub 绝对地址，npm 页面上也能点。）
-const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md'];
+// 前端分片（lib/client/*.js）只是 lib/client.js 的源码，包里已经有拼好的那份；
+// 两份一起发等于把前端带两遍。两个拼接脚本离开分片也跑不了，跟着一起不进包。
+const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md',
+  'lib/client/', 'scripts/build-client.mjs', 'scripts/sync-pressure-formulas.mjs'];
 
 const bad = [];
 for (const p of REQUIRED) if (!has(p)) bad.push('缺了 ' + p);
+// 浏览器那半边只认拼好的这一个文件：它一漏，装上的人打开设置页就是空白。
+// 只查 `lib/` 目录在不在不够——白名单改细之后漏掉一个文件，测试和 CI 都看不出来。
+if (!files.includes('lib/client.js')) bad.push('缺了 lib/client.js');
 if (!files.some((f) => /^RELEASE-NOTES-[^/]+\.md$/.test(f))) bad.push('缺了 RELEASE-NOTES-*.md');
 for (const p of FORBIDDEN) if (has(p)) bad.push('不该有 ' + p);
 
