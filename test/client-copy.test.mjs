@@ -1015,6 +1015,61 @@ test('看过的视频：搜到一个都没有时说清是没有，不是没读�
     assert.doesNotMatch(empty, /还没?\s*有记录/, '不能说成没有记录')
   } finally { stop() }
 })
+test('看过的视频：两列大图卡片，一天装不下时翻页还接着这一天往下数', async () => {
+  // 2026-12-01（用户要求参考 dsh-bili-scroll）：单列小图改成两列 16:9 大封面。
+  // 一天刷很多条时一页只放 6 条（3 行），日期头要报「本页 n / 共 N 条」，
+  // 翻到第二页还得是同一天、接着往下数——不能把日期头丢掉、也不能重头再列。
+  const many = { total: 25, groups: [{
+    date: '2026-11-30',
+    items: Array.from({ length: 25 }, (_, i) => ({
+      bvid: `BV1aa411a7a${String(i).padStart(2, '0')}`,
+      title: `今天第 ${i + 1} 条`,
+      up: '甲UP',
+      how: i % 2 ? 'look' : 'watch',
+      url: `https://www.bilibili.com/video/BV1aa411a7a${String(i).padStart(2, '0')}`,
+    })),
+  }] }
+  const app = await mount({ state: stateWith(), tab: 'bili', hist: many, histDays: 14 })
+  const first = card(app.render(), '看过的视频').node
+  const grids = findAll(first, (n) => hasClass(n, 'histgrid'))
+  assert.equal(grids.length, 1, '每天一个网格')
+  const cards = findAll(grids[0], (n) => n.type === 'a' && hasClass(n, 'histcard'))
+  assert.equal(cards.length, 6, '一天 25 条、两列三行')
+  assert.ok(findAll(cards[0], (n) => n.type === 'img' && hasClass(n, 'histcover')).length === 1,
+    '每张卡都要有一张封面')
+  assert.match(String(cards[0].props.href), /^https:\/\/www\.bilibili\.com\/video\//)
+  assert.match(text(first), /11-30/, '日期头要在')
+  assert.match(text(first), /本页 6 \/ 共 25 条/, '要说清是这一天的一部分')
+  assert.match(text(first), /第 1 \/ 5 页 · 一页 6 条/, '两列之后一页是偶数')
+
+  button(first, '更早').props.onClick()
+  const second = card(app.render(), '看过的视频').node
+  assert.match(text(second), /11-30/, '翻页之后还是这一天')
+  assert.match(text(second), /本页 6 \/ 共 25 条/)
+  assert.equal(findAll(second, (n) => n.type === 'a' && hasClass(n, 'histcard')).length, 6)
+})
+
+test('看过的视频：一天一页装得下时不多出翻页条，每天各起一个块', async () => {
+  // 7 条/2 天：按条数一页放得下（不足 8 条全放），不该出「第 1 / 1 页」这种噪音；
+  // 两天的条目要分成两个日期块，各自标总条数，而不是混在一个网格里。
+  const app = await mount({ state: stateWith(), tab: 'bili', hist: {
+    total: 7,
+    groups: [
+      { date: '2026-11-20', items: Array.from({ length: 4 }, (_, i) => ({
+        bvid: `BV1bb411b7b${i}`, title: `二十号第 ${i + 1} 条`, up: '乙UP', how: 'watch' })) },
+      { date: '2026-11-19', items: Array.from({ length: 3 }, (_, i) => ({
+        bvid: `BV1cc411c7c${i}`, title: `十九号第 ${i + 1} 条`, up: '丙UP', how: 'browse' })) },
+    ],
+  }, histDays: 14 })
+  const node = card(app.render(), '看过的视频').node
+  const grids = findAll(node, (n) => hasClass(n, 'histgrid'))
+  assert.equal(grids.length, 2, '两天各一个网格')
+  assert.deepEqual(grids.map((g) => findAll(g, (n) => hasClass(n, 'histcard')).length), [4, 3])
+  assert.match(text(node), /11-20/)
+  assert.match(text(node), /11-19/)
+  assert.doesNotMatch(text(node), /第 \d+ \/ \d+ 页/, '装得下就不出翻页条')
+})
+
 
 // ---------------------------------------------------------------------------
 // 成长天数（2026-11-25，用户 m00361 选 A）

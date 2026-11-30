@@ -726,20 +726,22 @@ test('扫码页签下也点得到保存与测试两颗键（issue #52）', async
 // 2026-10-28 晚：用户 m00416
 // ---------------------------------------------------------------------------
 
-test('刷视频记录按条翻页：每页条数随实际量自适应，日期只在换天时出现一次（m00416）', async () => {
+test('刷视频记录按条翻页：每页条数随实际量自适应，按天分块（m00416 / 2026-12-01）', async () => {
   const src = await readFile(CLIENT, 'utf8')
 
   // 原来是「一天一组、一页三天」，一天刷 10 条、查 3 天就是 30 条挤一屏
   assert.ok(src.includes('(g.items || []).map((it) => ({ ...it, date: g.date }))'), '要摊平成一条一条')
   assert.ok(!src.includes('一页三天'), '旧口径的文案要清掉')
-  assert.ok(src.includes('histSlice[i - 1].date !== it.date'), '换天处才插日期标签')
-  // 2026-10-28 晚（用户 m0xxxx「按实际刷的视频数量动态调整」）：
-  // 每页条数不是死 12 条，而是先看总量、再看日均密度分档，上限 12。
-  assert.ok(src.includes('const HIST_PAGE_MAX = 12'), '上限是 12 条')
-  assert.ok(src.includes('histTotal <= 8 ? histTotal'), '一共不到 8 条就一页全放下')
+  // 2026-12-01（用户要求参考 dsh-bili-scroll）：单列小图改成两列大图卡片之后，
+  // 一页里的条目要按「连续的日期」重新分块，每天一个日期头——不再靠「换天时才插一枚标签」。
+  assert.ok(src.includes('const histPageGroups = []'), '这一页要按天重新分块')
+  assert.ok(src.includes('if (g && g.date === it.date) g.items.push(it)'), '同一天的条目并进同一块')
+  assert.ok(src.includes("className: 'histgrid'"), '每块里面是两列网格')
+  assert.ok(src.includes('className: `tag histhow ${it.how}`'), '来路标签还在卡片上')
+  // 每页条数不是死数，而是先看总量、再看日均密度分档；两列之后一页要凑偶数，上限 8 条。
+  assert.ok(src.includes('const HIST_PAGE_MAX = 8'), '上限是 8 条（两列四行）')
+  assert.ok(src.includes('histTotal <= 8 ? histTotal + (histTotal % 2)'), '一共不到 8 条就一页全放下，并凑成偶数')
   assert.ok(src.includes('histPerDay > 20 ? 6'), '一天 20 条以上的重度用户，一页只给 6 条')
-  assert.ok(src.includes('histPerDay > 10 ? 8'), '一天 10~20 条，一页 8 条')
-  assert.ok(src.includes('histPerDay > 5 ? 10'), '一天 5~10 条，一页 10 条')
   assert.ok(src.includes('const histPages = Math.max(1, Math.ceil(histTotal / histPageSize))'), '页数按自适应条数算')
   // 只有一页时连翻页条都不出，别让人看到「第 1 / 1 页」
   assert.ok(src.includes('const histPager = histPages > 1'), '一页就不出翻页条')

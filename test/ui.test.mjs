@@ -39,16 +39,16 @@ test('封面：lazyCover 从 view() 的 data 里取 pic', async () => {
 test('观看历史：条目全部摊平后再分页，没有「只给前 8 条」', async () => {
   const src = await readFile(CLIENT, 'utf8')
   // 2026-10-28（用户 m00416）：从「按天分组、一天只给前 8 条」改成
-  // 「所有天的条目摊平 → 按条翻页，一页 12 条」。所以不许再有 slice(0, 8)，
-  // 并且必须把每组的 items 全部摊进来（不是取第一条、也不是截前几条）。
+  // 「所有天的条目摊平 → 按条翻页」；2026-12-01 改成两列大图卡片后，一页最多 8 条（四行）。
+  // 所以不许再有 slice(0, 8)，并且必须把每组的 items 全部摊进来（不是取第一条、也不是截前几条）。
   assert.ok(!src.includes('g.items.slice(0, 8)'), '旧的 slice(0, 8) 已经拿掉')
   assert.ok(src.includes('const histFlat = (hist?.groups || []).flatMap('), '要先按天摊平全部条目')
   assert.ok(src.includes('(g.items || []).map((it) => ({ ...it, date: g.date }))'), '一天里的每条都要进摊平结果')
   assert.ok(src.includes('const histPageSize = histTotal === 0 ? HIST_PAGE_MAX'), '每页条数按实际量算，不是死数')
   assert.ok(src.includes('histPerDay > 20 ? 6'), '刷得越密每页越短')
   // 翻页条要真的能点：两个方向各一个按钮，并且到头会禁用
-  assert.ok(src.includes("onClick: () => setHistPage(histAt - 1) }, '较新')"), '要有「较新」按钮')
-  assert.ok(src.includes("onClick: () => setHistPage(histAt + 1) }, '更早')"), '要有「更早」按钮')
+  assert.ok(src.includes("onClick: () => histGo(histAt - 1) }, '较新')"), '要有「较新」按钮')
+  assert.ok(src.includes("onClick: () => histGo(histAt + 1) }, '更早')"), '要有「更早」按钮')
   assert.ok(src.includes('`第 ${histAt + 1} / ${histPages} 页 · 一页 ${histPageSize} 条`'), '要显示第几页 / 共几页，以及这一页几条')
   assert.ok(!/const histAt = histPage\\b/.test(src), '页码要收敛在有效范围内（Math.min）')
 })
