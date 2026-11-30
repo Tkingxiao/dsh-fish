@@ -80,8 +80,10 @@ function fakeCtx() {
 /** 让她「真的说出几句」：assistant/message 才是正文，工具参数不算。 */
 function speak(ctx, emit, ...texts) {
   ctx.sessionController.prompt = async (req) => {
+    let n = 0
     for (const text of texts) {
-      emit(req?.sessionId, { type: 'assistant/message', data: { message: { id: 'm-1', content: [{ type: 'text', text }] } } })
+      n += 1
+      emit(req?.sessionId, { type: 'assistant/message', data: { message: { id: `m-${n}`, content: [{ type: 'text', text }] } } })
     }
     emit(req?.sessionId, { type: 'turn/end' })
   }
@@ -366,3 +368,61 @@ test('回执写明这条被认成谁：本人 / 群友 / 外客', async () => {
     assert.match(guest.asNote, /不要带 guest/, '外客私聊的提示不能写成「按群友处理」')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+async function homeLines(root) {
+  const { events } = await readEvents(root)
+  return events.filter((e) => e.type === 'utterance' && !e.scene
+    && Array.isArray(e.flags) && e.flags.includes('uncommitted'))
+}
+
+// 2026-11-30（外部报告）：桥整套走宿主 /dsh-fish/say 时，她的回话只活在返回值里。
+// /say 的 rpcId 是 say-，classifyMessage 判 plugin，turns.js 的 settle 不跑；
+// 群聊那半边早就有，书房这边一直没人写。这里守住「书房也落一条」。
+test('书房里经 /say 说的话：也落一条 uncommitted（1.1.5）', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '在的，你说。')
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000, owner: true })
+    assert.equal(r.ok, true)
+
+    const lines = await homeLines(root)
+    assert.equal(lines.length, 1)
+    assert.equal(lines[0].text, '在的，你说。')
+    assert.equal(lines[0].who.id, 'owner')
+    assert.deepEqual(lines[0].flags, ['uncommitted'], '只留证：不进信念、不算成长')
+    assert.equal(lines[0].source, 'system')
+    assert.equal(lines[0].scene, undefined, '书房不是群聊场次')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('书房里没带 owner 也照样落：多数桥只传正文', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '听见了。')
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    const lines = await homeLines(root)
+    assert.equal(lines.length, 1)
+    assert.equal(lines[0].text, '听见了。')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('一轮说了两段：合成一条，不写两条', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '第一句。', '第二句。')
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000, owner: true })
+    assert.equal(r.ok, true)
+    const lines = await homeLines(root)
+    assert.equal(lines.length, 1)
+    assert.equal(lines[0].text, '第一句。\n\n第二句。')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+
