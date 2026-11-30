@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   stageBounds, stageOf, deriveSelf, consistency, novelty,
   similarity, pickName, pickNameHit, DAY_MS, isProofOnly,
-  detectTensions, envelopeOf, seedStartAt, growthDay, startAtOf,
+  detectTensions, envelopeOf, seedStartAt, growthDay, startAtOf, resetDeriveCache,
 } from '../lib/derive.js'
 // 2026-10-26：stability 从 derive.js 搬到 quality.js（它要用到 persona 的渲染，
 // 留在 derive 里会绕出 quality → persona → derive → quality 的环）。
@@ -1223,4 +1223,44 @@ test('最近听到的两句不引宿主塞进来的系统文本（issue #181 后
   // 全是噪声时宁可空着，也不把系统提示摆成「他说过的一句」
   const onlyNoise = deriveSelf([evs[1], evs[2]], { now })
   assert.deepEqual(onlyNoise.recentHeard, [])
+})
+
+test('只追加记账型 meta 不重算：键里跳过它们（2026-12-01）', () => {
+  const now = T0 + 5 * DAY_MS
+  const evs = [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ev('ev_u1', 'utterance', 2, '我不喜欢把话说得太满。'),
+  ]
+  resetDeriveCache()
+  const a = deriveSelf(evs, { now })
+  evs.push({ id: 'ev_m1', ts: new Date(now).toISOString(), day: 2, type: 'meta', source: 'system', text: 'browsed:2026-10-05' })
+  evs.push({ id: 'ev_m2', ts: new Date(now).toISOString(), day: 2, type: 'meta', source: 'system', text: 'quiet:2026-10-05' })
+  evs.push({ id: 'ev_m3', ts: new Date(now).toISOString(), day: 2, type: 'meta', source: 'system', text: 'proactive-turn:2026-10-05' })
+  const b = deriveSelf(evs, { now })
+  assert.equal(b, a, '这些 meta 派生根本不读，不该让整份重算')
+})
+
+test('会改她的 meta 追加了必须重算（2026-12-01）', () => {
+  const now = T0 + 5 * DAY_MS
+  const base = () => [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ev('ev_u1', 'utterance', 2, '我不喜欢把话说得太满。'),
+  ]
+  const meta = (id, day, text) => ({ id, ts: new Date(now).toISOString(), day, type: 'meta', source: 'system', text })
+  resetDeriveCache()
+  const a = deriveSelf(base(), { now })
+  const withSeen = [...base(), meta('ev_s', 5, 'seen:2026-10-05')]
+  const b = deriveSelf(withSeen, { now })
+  assert.notEqual(b, a, 'seen: 会改缺勤，必须重算')
+  const withStart = [...withSeen, meta('ev_st', 5, `start:${T0}`)]
+  const c = deriveSelf(withStart, { now })
+  assert.notEqual(c, b, 'start: 会改起点与天数，必须重算')
+  // 记账型 meta 本身不读，但它带的 day 会抬高没写 start: 的老账本的快照天数
+  const withDay = [...withStart, meta('ev_d', 9, 'nudge:9')]
+  const d = deriveSelf(withDay, { now })
+  assert.notEqual(d, c, '记账型 meta 里更大的 day 也要进 key')
+  // 认不出的新 meta 前缀按「会改她」处理，宁可多算一次
+  const withUnknown = [...withDay, meta('ev_x', 9, 'brand-new-marker:1')]
+  const e = deriveSelf(withUnknown, { now })
+  assert.notEqual(e, d, '不认识的 meta 前缀不能当成噪声跳过')
 })
