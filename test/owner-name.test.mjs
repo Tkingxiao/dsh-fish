@@ -1,0 +1,117 @@
+/**
+ * owner-name.test.mjs —— 称呼的两条修补（2026-11-30，用户 m01825 拍板的 A+B）
+ *
+ * 外部那台机器：导入人设时把**她的名字**填进了「她管那个人叫什么」那一栏，
+ * `import-name:林汐` 当场被当成高置信称呼，身份文档从此每轮都写
+ * 「你管他叫「林汐」」，她照着把对方喊成自己。而他能做的只有一句「以后叫我俊儇」，
+ * 那句话原来一个字都不算数（认称呼只读她的话）。
+ *
+ * A：导入带来的名字只是一次猜——只在这局还没有称呼时采用，而且只算低置信。
+ * B：他本人在会话里定的称呼（`name-set:`）压过它；但这条路要等**她**第一次
+ *    正式给他起过名才开——起名这件事本身留给她，他只能在之后改口。
+ */
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { appendEvent, readEvents } from '../lib/store.js'
+import { deriveSelf, pickOwnerRename, NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
+
+async function withRoot(fn) {
+  const root = await mkdtemp(join(tmpdir(), 'fish-owner-name-'))
+  try {
+    return await fn(root)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+}
+
+const meta = (root, text) => appendEvent({ type: 'meta', text }, { day: 1, stage: 1, source: 'system' }, root)
+const said = (root, text) => appendEvent({ type: 'utterance', text }, { day: 1, stage: 1, source: 'tool' }, root)
+const model = async (root) => deriveSelf((await readEvents(root)).events)
+
+test('他本人的第一人称说法认得出来：叫我 X / 我叫 X', () => {
+  const yes = [
+    ['以后叫我俊儇。', '俊儇'],
+    ['叫我阿辰就行', '阿辰'],
+    ['你以后就叫我老张吧', '老张'],
+    ['以后叫我「阿辰」', '阿辰'],
+    ['我叫俊儇', '俊儇'],
+    ['我的名字是俊儇', '俊儇'],
+  ]
+  for (const [text, want] of yes) {
+    assert.equal(pickOwnerRename(text)?.name ?? null, want, text)
+  }
+  // 否定、转述别人的要求、祈使句、复述别人的话，都不是他在给自己定名
+  const no = [
+    '以后别叫我老大',
+    '他让我叫你阿辰',
+    '以后叫我起床',
+    '他没说以后叫我什么',
+    '把变量改叫 total',
+    '我说「以后叫我阿辰」的是别人',
+  ]
+  for (const text of no) {
+    assert.equal(pickOwnerRename(text), null, text)
+  }
+})
+
+test('A：导入带来的名字只在这局还没有称呼时采用', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    const m = await model(root)
+    assert.equal(m.name, '林汐', '还没有称呼：旧档照样读得出导入名')
+    assert.equal(m.namedByHer, false, '导入的名字不是她起的名')
+  })
+})
+
+test('A：导入带来的名字不会盖掉她已经定好的称呼', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await said(root, '以后叫你「阿辰」。')
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    const m = await model(root)
+    assert.equal(m.name, '阿辰', '她先定了名，后来那条导入名不该再改它')
+    assert.equal(m.namedByHer, true)
+  })
+})
+
+test('A：导入名是低置信的，她自己叫出一个名字就能改掉', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    await said(root, '以后叫你「阿辰」。')
+    const m = await model(root)
+    assert.equal(m.name, '阿辰')
+    assert.equal(m.namedByHer, true)
+  })
+})
+
+test('B：他本人定的称呼压过导入名，也压过她后来认的名字', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    await said(root, '以后叫你「阿辰」。')
+    await meta(root, `${NAME_SET_PREFIX}俊儇`)
+    await said(root, '以后叫你「小月」。')
+    const m = await model(root)
+    assert.equal(m.name, '俊儇', '他说过一次，以他为准')
+    assert.equal(m.namedByHer, true, '她起过名这件事仍然算数（通道已经开过了）')
+  })
+})
+
+test('B：只有她正式起过名才落 name-set（这条由 turns 那边判断，这里钉住依据）', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    // 她的低置信猜测不算正式起名
+    await said(root, '我叫他起来。')
+    assert.equal((await model(root)).namedByHer, false)
+    await said(root, '以后叫你「阿辰」。')
+    assert.equal((await model(root)).namedByHer, true)
+  })
+})

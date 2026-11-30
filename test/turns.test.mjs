@@ -34,7 +34,7 @@ import { recentExchanges } from '../lib/talkmem.js'
 import { saveChannel } from '../lib/channels.js'
 import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identity.js'
 import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff } from '../lib/handoff.js'
-import { deriveSelf } from '../lib/derive.js'
+import { deriveSelf, NAME_SET_PREFIX } from '../lib/derive.js'
 import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
 import { listUnclaimed } from '../lib/unclaimed.js'
 
@@ -2740,6 +2740,56 @@ test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m
   }
 })
 
+// 2026-11-30（外部报告：导入时写错的称呼再也改不回来；用户 m01825 拍板 A+B）：
+// 他本人在会话里说「以后叫我 X」，落一条 name-set —— 但只在她起过名之后。
+// 这两条钉的是「真机上那条路真的接上了」：事件从 session/event 进来、走 onHuman。
+test('他本人在会话里改口：她起过名之后，那句「以后叫我」才写成称呼（2026-11-30）', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, {})
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await appendEvent({ type: 'utterance', text: '以后叫你「阿辰」。' }, { day: 1, stage: 1, source: 'tool' }, root)
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(), humanMsg('以后叫我俊儇。'))
+      await settled()
+      const { events } = await readEvents(root)
+      const sets = events.filter((e) => e.type === 'meta' && String(e.text).startsWith(NAME_SET_PREFIX))
+      assert.equal(sets.length, 1, '他说了一句，就该落一条')
+      assert.equal(String(sets[0].text), `${NAME_SET_PREFIX}俊儇`)
+      assert.equal(deriveSelf(events).name, '俊儇', '身份文档下一轮就按这个名字喊他')
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
 
-
-
+test('还没起过名的时候，他那句「以后叫我」不会自己变成称呼（2026-11-30）', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, {})
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    // 只有导入带来的猜测，她还没正式起过名
+    await appendEvent({ type: 'meta', text: 'import-name:林汐' }, { day: 1, stage: 1, source: 'system' }, root)
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(), humanMsg('以后叫我俊儇。'))
+      await settled()
+      const { events } = await readEvents(root)
+      assert.equal(
+        events.filter((e) => e.type === 'meta' && String(e.text).startsWith(NAME_SET_PREFIX)).length,
+        0,
+        '起名这件事留给她，他不能绕过',
+      )
+      assert.equal(deriveSelf(events).name, '林汐')
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
