@@ -965,3 +965,25 @@ test('胶囊用轻量请求，不触发历史房间分析（2026-11-18，用户 
   const src = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.ok(src.includes("&light=1"), '胶囊请求要标 light=1')
 })
+
+test('手机窄屏：样式只在 600 以下的媒体查询里改，桌面那套原样不动（2026-12-01）', async () => {
+  const src = await readFile(CLIENT, 'utf8')
+
+  // 桌面规则必须逐字还在——窄屏是一层追加，不是把桌面那套改掉。
+  assert.ok(src.includes("'.dfish .page{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:start}'"),
+    '桌面 .page 的四列自适应原样保留')
+  assert.ok(src.includes("'.dfish .tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;"),
+    '桌面 .tabs 的换行原样保留')
+
+  assert.ok(src.includes("'@media (max-width: 600px){'"), '窄屏规则装在一个媒体查询里')
+  assert.ok(src.includes("'.dfish .page{grid-template-columns:minmax(0,1fr);gap:12px}'"), '窄屏下页面单列')
+  assert.ok(src.includes("'.dfish .tabs{flex-wrap:nowrap;overflow-x:auto"), '页签改成一行横滑，不再摊三行')
+  assert.ok(src.includes("'.dfish .histgrid{grid-template-columns:minmax(0,1fr);gap:10px}'"), '两列卡片在窄屏回落单列')
+  assert.ok(src.includes("'.dfish .chartscroll>svg{min-width:620px}'"), '图表给一条横滑的下限宽度，不把字缩没')
+  assert.ok(src.includes("'.dfish .calwrap{display:block!important;width:100%;box-sizing:border-box}'"), '月历窄屏撑满一行')
+  assert.ok(src.includes("'.dfish .pressure-table{min-width:520px;table-layout:auto}'"), '六列固定表改成横滑')
+  assert.ok(src.includes("'data-dsh-adapt': 'off'"), '开关退出宿主的 44×44 规则，免得胶囊被撑成方块')
+
+  // 五个图（回测 / 真实与预测 / 对比 / 走势 / 归因）都要套上可横滑的盒子。
+  assert.equal(src.split("chartBox(h('svg'").length - 1, 5, '五张图各包一层 chartscroll')
+})
