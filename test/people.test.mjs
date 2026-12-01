@@ -310,3 +310,23 @@ test('改了口，那个人不会从身份段消失：revise 从 refs 继承归�
   assert.match(section, /老王/, '改了口的人不会被整段抹掉')
 })
 
+
+// 2026-12-01（用户 m01252）：她改口叫了别的名字以后，**旧称呼下写下的判断不能一夜之间全脱挂**。
+// 星图上「主人那个点一条连线都没有」就是这么来的：topic 还写着旧称呼，而名字表只剩新名字。
+test('改叫别的名字之后，旧称呼下写的判断仍挂在他身上', async () => {
+  const { deriveSelf } = await import('../lib/derive.js')
+  const events = [
+    { id: 'e0', type: 'seed', ts: T1, text: '种', source: 'system' },
+    { id: 'e1', type: 'heard', ts: T1, text: '在。', who: OWNER },
+    { id: 'e2', type: 'utterance', ts: T2, text: '以后叫你主人。' },
+    { id: 'e3', type: 'utterance', ts: T2, text: '主人拍的饭。', topic: '主人' },
+    { id: 'e4', type: 'utterance', ts: T3, text: '以后叫你阿辰。' },
+    { id: 'e5', type: 'utterance', ts: T3, text: '阿辰拍的饭。', topic: '阿辰' },
+  ]
+  const model = deriveSelf(events, { now: Date.parse('2026-11-04T10:00:00.000Z') })
+  assert.equal(model.name, '阿辰', '现用称呼应该是后说的那个')
+  assert.deepEqual(model.ownerNames, ['阿辰', '主人'], '生效过的称呼都要留着，最近的在前')
+  const owner = peopleOf(events, { ownerNames: model.ownerNames }).find((p) => p.id === 'owner')
+  assert.equal(owner.name, '阿辰')
+  assert.deepEqual(owner.judgmentIds.slice().sort(), ['e3', 'e5'], '新旧称呼下写下的判断都要挂回来')
+})

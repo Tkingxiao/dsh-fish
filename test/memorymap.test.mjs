@@ -82,3 +82,15 @@ test('写过多次时取最后一次', () => {
     { text: '以后就叫我新名' },
   ]), '新名')
 })
+
+// 2026-12-01（用户 m01252）：星图上不再预设「主人」——她怎么叫{T}，那个点就写什么。
+test('星图上主人那个点写她叫他的名字，还没称呼时写「你」', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [{ id: 'e1', type: 'heard', ts: at, text: '在。', who: { id: 'owner', name: '' } }]
+  const base = { beliefs: [], beliefsHistory: [], ranked: [], solid: [], voices: [], growthDays: 30 }
+  const named = buildViewData(events, { ...base, people: [{ id: 'owner', name: '阿辰', judgmentIds: [] }] }, [], Date.parse(at) + 86400000)
+  assert.equal(named.nodes.find((n) => n.id === 'person:owner').text, '阿辰')
+  const blank = buildViewData(events, { ...base, people: [{ id: 'owner', name: '', judgmentIds: [] }] }, [], Date.parse(at) + 86400000)
+  assert.equal(blank.nodes.find((n) => n.id === 'person:owner').text, '你')
+})
