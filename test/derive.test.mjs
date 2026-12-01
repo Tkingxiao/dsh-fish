@@ -158,6 +158,23 @@ test('称呼从她的话里提出，后来的盖掉先前的', () => {
   assert.equal(deriveSelf(evs, { now: T0 + 3 * DAY_MS }).name, '老张')
 })
 
+// 2026-12-01（用户转来真机截图）：她先叫「主人」，中间改叫新名字，又改口回来——
+// 「以后还是叫主人」老壳一条都收不进来，新名字就留着，`topic` 写「主人」的判断全脱挂。
+// 回切只认她用过的旧称呼：拿不准的（「以后还是叫外卖吧」）一个字都不动。
+test('改口回到旧称呼：只认她用过的名字', () => {
+  assert.equal(pickNameHit('以后还是叫主人'), null, '没有旧称呼垫底，不认')
+  assert.deepEqual(pickNameHit('以后还是叫主人', '他', ['主人']), { name: '主人', confident: true })
+  assert.deepEqual(pickNameHit('改回老张', '他', ['主人', '老张']), { name: '老张', confident: true })
+  assert.equal(pickNameHit('以后还是叫外卖吧', '他', ['主人']), null, '不是称呼就不认')
+  const evs = [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ev('ev_a', 'utterance', 2, '以后叫你主人。'),
+    ev('ev_b', 'utterance', 3, '我打算以后叫阿辰。'),
+    ev('ev_c', 'utterance', 4, '以后还是叫主人。'),
+  ]
+  assert.equal(deriveSelf(evs, { now: T0 + 4 * DAY_MS }).name, '主人')
+})
+
 // 真机原话（2026-10-26 ev_01M5WBQVN82CGCRJKQREQGW3NQ）：她写的是「他给了自己的名字：时梦尘」，
 // 旧规则只认「称呼你/叫你」，一条都没命中，状态栏一直显示「还没想好」。
 test('他主动给的名字、她自己改口的叫法都算称呼', () => {

@@ -20,7 +20,7 @@ const WANG = { id: 'bili:1001', name: '老王' }
 const LI = { id: 'bili:1002', name: '小李' }
 
 function ev(o) {
-  return { id: o.id, type: o.type, ts: o.ts, text: o.text, who: o.who, topic: o.topic, refs: o.refs, flags: o.flags }
+  return { id: o.id, type: o.type, ts: o.ts, text: o.text, who: o.who, topic: o.topic, refs: o.refs, flags: o.flags, about: o.about }
 }
 
 const T1 = '2026-11-01T10:00:00.000Z'
@@ -50,6 +50,29 @@ test('三条判据各能挂一条判断：who.id / topic 命中人名 / refs 指
     '按时间倒序',
   )
   assert.equal(wang.name, '老王')
+})
+
+// 2026-12-01（用户转来真机）：她记下人之后收到的回执写着「以后写判断时 about 填 p_…」，
+// 于是把讲主人的判断也填成了那位朋友的编号，星图上长出七根连错的线。
+// 这里守的是兜底：正文点名了另一个认识的人、没点 about 这个人时，不信 about。
+test('about 填错人、正文点名了主人时，不挂到那个人名下（2026-12-01）', () => {
+  const P = 'p_wang01'
+  const events = [
+    { id: 'e0', type: 'person_add', ts: T1, pid: P, name: '老王', nature: 'real', text: '楼下开店的老王' },
+    ev({ id: 'e1', type: 'heard', ts: T1, text: '在。', who: OWNER }),
+    ev({ id: 'e2', type: 'voice', ts: T2, text: '我一般两点才睡。', who: { id: P, name: '老王' } }),
+    // about 写的是老王，正文说的是主人
+    ev({ id: 'e3', type: 'utterance', ts: T3, text: '主人拍的那碗白饭，我到现在还记得。', about: P }),
+    // 正文点名的就是 about 那个人：照挂
+    ev({ id: 'e4', type: 'utterance', ts: T4, text: '老王说话直。', about: P }),
+    // 正文一个名字都没提：about 仍是唯一的信息，照挂
+    ev({ id: 'e5', type: 'utterance', ts: T4, text: '他说话直，不绕弯。', about: P }),
+  ]
+  const people = peopleOf(events, { ownerNames: ['主人'] })
+  const wang = people.find((p) => p.id === P)
+  assert.deepEqual(wang.judgments.map((j) => j.id).sort(), ['e4', 'e5'])
+  const owner = people.find((p) => p.id === 'owner')
+  assert.equal(owner.judgments.some((j) => j.id === 'e3'), false, '不替她把话挂到主人名下')
 })
 
 test('三样都没写就不挂人——宿主不替她认', () => {
