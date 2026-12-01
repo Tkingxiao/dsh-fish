@@ -364,7 +364,7 @@ test('读回正文不留痕：账里不记，不写事件，桌上不会因此�
     const files = await readdir(root)
     assert.ok(!files.includes('events.jsonl'), '看过的记录不进事件流')
     assert.deepEqual(await worksForDesk(root, { now: NOW + DAY }), {
-      wip: { id: a.id, title: '点开过的', stale: false, kind: 'text' },
+      wip: { id: a.id, title: '点开过的', intent: '', stale: false, kind: 'text' },
     }, '桌上不会因此多摆一行「他看过了」')
   })
 })
