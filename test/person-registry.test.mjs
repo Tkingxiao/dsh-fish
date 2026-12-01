@@ -12,7 +12,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -221,7 +221,8 @@ test('her_person：名单为空时说人话，不返回空字符串', async () =
     const out = await toolFor(root).execute({ action: 'list' })
     assert.equal(out.ok, true)
     assert.ok(out.note.length > 0)
-    assert.match(out.note, /还没单独记过谁/)
+    assert.match(out.note, /还没单独记过/)
+    assert.match(out.note, /你（你本人）/, '名单为空也要摆出你本人这一行')
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
@@ -336,5 +337,35 @@ test('her_person 名单不截断：记满 26 个人，最后一个也查得到',
     assert.match(list.note, new RegExp(last), '最后记的那个人也得在名单里')
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+// 2026-12-01（用户 m01484）：her_people 的第一行永远是{T}本人。
+// 名字跟着她此刻怎么叫走——改了称呼，这一行自动换；拿旧称呼去找人也找不到。
+test('her_person 名单第一行是你本人；改了称呼就跟着换（2026-12-01）', async () => {
+  const root = await tmpRoot([
+    ev({ id: 'h1', type: 'utterance', ts: T1, text: '以后叫你主人。' }),
+    ev({ id: 'u1', type: 'utterance', ts: T2, text: '主人拍的那碗白饭，我到现在还记得。', topic: '主人' }),
+  ])
+  try {
+    const t = toolFor(root)
+    const one = await t.execute({ action: 'list' })
+    assert.equal(one.ok, true)
+    assert.match(one.note, /主人（你本人）/, '第一行写她现在怎么叫你')
+    assert.match(one.note, /1 条判断/, '名下有几条判断')
+
+    // 她改口叫「阿辰」：这一行跟着换，不回退旧名。
+    await appendFile(join(root, 'events.jsonl'), JSON.stringify(ev({ id: 'h2', type: 'utterance', ts: '2026-11-03T10:00:00.000Z', text: '以后叫你阿辰。' })) + '\n', 'utf8')
+    const two = await t.execute({ action: 'list' })
+    assert.match(two.note, /阿辰（你本人）/)
+    assert.doesNotMatch(two.note, /主人（你本人）/, '旧称呼不再占着第一行')
+    assert.match(two.note, /1 条判断/, '旧称呼下写的判断仍挂在你名下')
+
+    // 拿旧称呼找人：找不到（只认现在的名字）。
+    const old = await t.execute({ action: 'drop', name: '主人' })
+    assert.equal(old.ok, false)
+    assert.match(old.note, /还没有叫「主人」的/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

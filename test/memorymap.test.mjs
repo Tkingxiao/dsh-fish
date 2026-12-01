@@ -94,3 +94,19 @@ test('星图上主人那个点写她叫他的名字，还没称呼时写「你�
   const blank = buildViewData(events, { ...base, people: [{ id: 'owner', name: '', judgmentIds: [] }] }, [], Date.parse(at) + 86400000)
   assert.equal(blank.nodes.find((n) => n.id === 'person:owner').text, '你')
 })
+
+// 2026-12-01（用户 m01484）：听来的话要连到说话的人——以前 `heard` 只是带一行 `from`
+// 的孤立点，图上看不出她在谁名下听到的。
+test('星图：听来的话连到说话的人（2026-12-01）', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [
+    { id: 'e1', type: 'heard', ts: at, text: '老王说他不熬夜。', who: { id: 'p_wang01', name: '老王' } },
+  ]
+  const base = { beliefs: [], beliefsHistory: [], ranked: [], solid: [], voices: [], growthDays: 30 }
+  const v = buildViewData(events, { ...base, people: [{ id: 'p_wang01', name: '老王', judgmentIds: [] }] }, [], Date.parse(at) + 86400000)
+  const e = (v.edges || []).find((x) => x.kind === 'hearsay')
+  assert.ok(e, '有一条叫 hearsay 的边')
+  assert.equal(e.a, 'e1')
+  assert.equal(e.b, 'person:p_wang01')
+})

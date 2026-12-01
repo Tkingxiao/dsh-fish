@@ -330,3 +330,44 @@ test('改叫别的名字之后，旧称呼下写的判断仍挂在他身上', as
   assert.equal(owner.name, '阿辰')
   assert.deepEqual(owner.judgmentIds.slice().sort(), ['e3', 'e5'], '新旧称呼下写下的判断都要挂回来')
 })
+
+// 2026-12-01（用户 m01484）：单字名和普通词分不开。旧做法拿「点名了别人」当理由丢掉
+// `about`，于是「我给猫倒猫粮」这种话整条脱钩。现在单字名不参与那道守门，只是不拦；
+// 另外补一条：单字名在场时，`topic` / `who` 说得更准，让它们压过 `about`。
+test('单字名不算「点名了别人」：判断不整条丢，topic 还能压过 about（2026-12-01）', () => {
+  const CAT = 'p_cat01'
+  const WANG = 'p_wang01'
+  const events = [
+    { id: 'e0', type: 'person_add', ts: T1, pid: CAT, name: '猫', nature: 'fictional', text: '楼下那只橘猫' },
+    { id: 'e1', type: 'person_add', ts: T1, pid: WANG, name: '老王', nature: 'real', text: '楼下开店的老王' },
+    // 正文只有单字名「猫」，about 却指着老王：不清空、不整条丢
+    ev({ id: 'e2', type: 'utterance', ts: T2, text: '我给猫倒猫粮。', about: WANG }),
+    // topic 明确是猫：单字名在场时由 topic 压过 about
+    ev({ id: 'e3', type: 'utterance', ts: T3, text: '猫今天很黏人。', about: WANG, topic: '猫' }),
+  ]
+  const people = peopleOf(events)
+  const cat = people.find((p) => p.id === CAT)
+  const wang = people.find((p) => p.id === WANG)
+  assert.deepEqual(cat.judgments.map((j) => j.id), ['e3'], 'topic 指向猫，就挂猫')
+  assert.deepEqual(wang.judgments.map((j) => j.id), ['e2'], '没有别的线索时仍按 about 挂——判断不丢，不是整条脱钩')
+})
+
+// 2026-12-01（用户 m01484）：记忆体检要「归属看着别扭」的只读清单。
+// 只收集、不改挂法；这组守它该报的报、不该报的不报。
+test('体检只读清单：about 与 topic 对不上时列出来，但挂法不动（2026-12-01）', () => {
+  const P = 'p_wang01'
+  const L = 'p_li0001'
+  const events = [
+    { id: 'e0', type: 'person_add', ts: T1, pid: P, name: '老王', nature: 'real', text: '楼下开店的老王' },
+    { id: 'e1', type: 'person_add', ts: T1, pid: L, name: '小李', nature: 'real', text: '隔壁工位的小李' },
+    // 正文没点名：窄闸不拦，about 仍是唯一信息 -> 照挂老王，但 topic 写着小李，要报
+    ev({ id: 'e2', type: 'utterance', ts: T2, text: '他昨天没睡好。', about: P, topic: '小李' }),
+  ]
+  const audit = []
+  const people = peopleOf(events, { audit })
+  assert.equal(audit.length, 1, '只报一条')
+  assert.match(audit[0].why, /topic/)
+  assert.equal(audit[0].id, 'e2')
+  const wang = people.find((p) => p.id === P)
+  assert.deepEqual(wang.judgments.map((j) => j.id), ['e2'], '挂法不动：仍按 about 挂在老王名下')
+})
