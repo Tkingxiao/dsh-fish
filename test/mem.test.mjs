@@ -1095,7 +1095,10 @@ test('回忆：不给关键词就按时间摆最近的（用户 m00497）', () =
   assert.equal(out.timeline, true, '空 query 走时间线')
   assert.deepEqual(out.rows.map((r) => r.id), ['b', 'c', 'a'], '从近到远，不打分')
   // 给了词还是原来的路：相关度优先，不许被时间线串了味。
-  assert.equal(searchEvents(events, '前天', { now }).timeline, false)
+  // 2026-12-01（m01680）：单说「前天」现在是时间词，走当天的时间线，不再当正文关键词。
+  const old = searchEvents(events, '前天', { now })
+  assert.equal(old.timeline, true)
+  assert.deepEqual(old.rows.map((r) => r.id), ['c'])
 })
 
 test('回忆：时间线也认 days 与 kind', () => {
