@@ -77,3 +77,25 @@ test('只追加 meta 不把稳定重新算一遍（后台记账不该让页面�
   assert.equal(b.sample, a.sample)
   assert.equal(b.score, a.score)
 })
+
+test('判断池小到能枚举时，把每种组合都走一遍（issue #184 续）', () => {
+  clearStabilityCache()
+  const events = ledger()
+  const s = stability(events, { now: T0 + 6 * DAY })
+  assert.ok(s.visible >= 3, `该有几条读得到，实际 ${s.visible}`)
+  const n = s.visible
+  const combos = (n * (n - 1) * (n - 2)) / 6
+  assert.ok(combos <= 24, `前提：这个池子的组合数不该超过 24，实际 ${combos}`)
+  assert.equal(s.sample, combos, '池子够小就不抽样，直接枚举：更准，也少跑几次')
+  // 枚举是确定的：换个调用顺序再算一遍，分数必须一模一样
+  clearStabilityCache()
+  const again = stability(events, { now: T0 + 6 * DAY })
+  assert.equal(again.score, s.score)
+})
+
+test('组合数超过 trials 时仍然抽样（没有把大池子也枚举了）', () => {
+  clearStabilityCache()
+  const events = ledger()
+  const s = stability(events, { now: T0 + 6 * DAY }, { k: 1, trials: 3 })
+  assert.equal(s.sample, 3, 'C(5,1)=5 > 3，应该只跑 trials 次')
+})
