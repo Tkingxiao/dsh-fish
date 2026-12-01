@@ -1,3 +1,10 @@
+## 1.1.7 — 未发布
+
+- **宿主的时间头被当成「他说过的话 / 别人说过的话」，翻回忆时冒出来（2026-12-01，X01）。** 0.9.x 把会话开头的 `Browser time zone for this request…` / `Time sampled while preparing…` 记成了 `heard`；群里开了「记下别人说的话」时，同类文本也可能落成 `voice`。事件流只追加、删不掉，于是她翻「浏览器时区」时能翻到一条机器留的痕。
+  改法：写入侧先在 `lib/hear.js` 拦——`heard`、群友 `voice`、`hearTurn` 三条落盘路径都过 `looksLikeSystemHeard()`，命中返回 `{written:false,why:'system-text'}`，不再往账本里添；读取侧在 `lib/recall.js` 的候选收集里跳过 `heard`/`voice` 的同一类文本，老记录一个字节不动，只是翻回忆时看不见。判据补了 `Browser time zone for this call` 这一种写法，仍只认行首（句中引用不算）。
+  `lib/wiki.js` 的说明同步改成「记录本身还在，但翻回忆也不会把它当成一句话翻出来」。
+  测试：新增 `test/machine-text.test.mjs` 6 条（判据、三条写入口、读出口、正常话不误伤）；冻结考卷的噪声题 X01/X02 转干净，负题/噪声 9/9 全部不返回，首条 11/12（只剩 A01 的群友归属未做）；全量 **3589 pass / 0 fail**（255 个测试文件），`doc-check` 与 `pack-check` 通过。
+
 ## 1.1.6 — 2026-12-01
 
 - **两处认人/认称呼的错挂：星图把话连到别人名下；她改口叫回旧称呼后，主人节点一条线都不剩（2026-12-01，用户转来复盘与真机截图）。**
