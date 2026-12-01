@@ -495,6 +495,7 @@ export interface ObserveStatePayload {
   grants: any
   config: {
     window: TimeWindow
+    windows: TimeWindow[]
     wakesPerDay: FishConfig['wakesPerDay']
     daily: FishConfig['daily']
     diary: { enabled: boolean; visible: boolean }
