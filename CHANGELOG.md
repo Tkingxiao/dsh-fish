@@ -12,6 +12,8 @@
 
 ## 1.1.8 — 2026-12-02
 
+- **评论区里别人的话，星图上连不到人。** `voice` 事件从 1.1.x 起带 `who`（这条是读到谁说的），但 `lib/derive.js` 把 `who` 丢了，`lib/memorymap.js` 只按 `bvid` 连到视频——于是「认识人的记忆点」里，她在谁名下读到的话看不出来。改法：`lib/derive.js` 的 voice 记录带上 `who`；`lib/memorymap.js` 的节点 `from` 先取 `whoName(v.who)`、`bvid` 只做兜底，于是评论区的话也会连到那个人。新增 1 条回归（`test/memorymap.test.mjs`），全量 3673 / 260 文件。
+
 - **单独的 `</invoke>` 被当成她说的话显示出来，而且不进「只剩工具调用标记」的日志（2026-12-02，issue #193）。** 1.1.6 真机上有一轮正文就只印了一个 `</invoke>`，`hasToolMarkup()` 却说不认识，于是那一行连日志都没留。根因是两道门都要先看见 `parameter` 或 DSML 才肯往下走：`stripToolShell()` 里 `if (!/parameter/i.test(original)) return original`、`stripToolMarkup()` 里 `if (!CORE.test(raw)) return raw.trim()`，而 `SHELL_TAGS` 明明认得 `</invoke>`——壳标签自己走不到那一步。三层一起补：
   1. **`lib/markup.js` 加一道「贴着首尾的壳残留」**：剥完壳标签后只剩空白标点的，就是纯壳（`isOnlyShell`）；壳贴在开头 / 结尾就削掉，夹在两句真话中间的不动。`hasToolMarkup` 改成 `CORE || 认识壳`，`lib/turns.js` 那条日志这才打得上。
   2. **壳标签的写法收成一处**（`SHELL_TAG_SRC`）：原来是 `SHELL_TAGS` / `SHELL_ONE` / `SHELL_LEAD` / `SHELL_TRAIL` 各抄一遍，`</ invoke>`、`< invoke …>` 这种带空格的漂在外面。现在 `<\s*/?\s*(?:invoke|calls|function_calls)` 一套，大小写一并认。

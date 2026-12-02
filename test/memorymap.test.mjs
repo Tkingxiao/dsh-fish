@@ -164,3 +164,23 @@ test('星图：同一件事说了两遍，并成一个点，次数累加', async
   assert.equal(v.meta.counts.merged, 1)
   assert.equal(v.tracks.length, 1, '下面的曲线也跟着并了，不会多画一条重复线')
 })
+
+// 2026-12-03（星图联调）：`voice` 事件带谁说的，星图上却只按 bvid 连到视频——
+// 评论区里别人的话连不到人，「认识人的记忆点」就少了一半。现在两样都连。
+test('星图：评论区里的话也连到说这话的人（2026-12-03）', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const { deriveSelf } = await import('../lib/derive.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [
+    { id: 'v1', type: 'voice', ts: at, text: '这插件离谱。', who: { id: 'bili:9', name: '网友B' } },
+    { id: 'u1', type: 'utterance', ts: at, text: '他嘴硬。' },
+  ]
+  const model = deriveSelf(events, { growthDays: 30 })
+  const v = buildViewData(events, model, [], Date.parse(at) + 86400000)
+  const node = v.nodes.find((n) => n.id === 'v1')
+  assert.equal(node.from, '网友B')
+  const e = (v.edges || []).find((x) => x.kind === 'hearsay' && (x.a === 'v1' || x.b === 'v1'))
+  assert.ok(e, '评论区的话有一条连到人的边')
+  const other = e.a === 'v1' ? e.b : e.a
+  assert.equal(other, 'person:bili:9')
+})
