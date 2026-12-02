@@ -741,6 +741,49 @@ test('重开、重新搭一间之后，指到「状态」页的「现在叫醒�
   }
 })
 
+test('重开成功之后这一屏要重新读一遍盘：看过的视频、账本行数都从 0 开始（2026-12-02，外部反馈）', async () => {
+  // 用户报的原话：重置之后看视频的历史记录不会更新。
+  // 数据其实已经随整个目录搬进 dsh-fish-backups/reset-*，/history 也早回空了；
+  // 坏在界面上这张卡是 load() 灌的，而 load() 只在打开设置页时跑一次——
+  // 重置成功却不再读一遍，用户看到的就是「重置没生效」。
+  const s = stateWith()
+  const seen = { history: 0, resetGet: 0 }
+  const restore = stubFetch({
+    '/reset': (path, opts) => {
+      if (opts && opts.method === 'POST') return { ok: true, movedTo: 'dsh-fish-backups/reset-20261202-180000' }
+      seen.resetGet += 1
+      // 第一次（重置前）账本两千多行；第二次（重置后）该是空的
+      return seen.resetGet === 1
+        ? { exists: true, events: 2440, diaries: 12, reports: 5, hasHome: true, bytes: 500000 }
+        : { exists: false, events: 0, diaries: 0, reports: 0, hasHome: false, bytes: 0 }
+    },
+    '/state': s,
+    // 读盘那一段会 await 这四条（别的都自己 catch 住了），缺一条整段就中断，
+    // 走到 /reset 之前就进了 catch——那样这条用例会以「读不到重置前的账本」红。
+    '/beliefs': {},
+    '/diary': {},
+    '/config': { config: {} },
+    '/browse': {},
+    '/history': () => { seen.history += 1; return { days: 14, q: '', total: 0, groups: [] } },
+  })
+  const flush = async () => { for (let i = 0; i < 16; i += 1) await Promise.resolve() }
+  try {
+    const app = await mount({ state: s, tab: 'data', resetAsk: true })
+    // 假 React 的 effect 是渲染时才收集的：先渲染一次，才认得读盘那一个。
+    app.render()
+    await app.runLoad()
+    await flush()
+    const before = seen.history
+    assert.match(card(app.render(), '重置大肥鱼').all, /账本 2440 行/, '重置前的这一份要读得到')
+    await button(app.render(), '确定，重开').props.onClick()
+    await flush()
+    assert.ok(seen.history > before, '重置成功后要重新拉一次 /history，不能还挂着重置前那一份')
+    // 回执还在，没有被重新读盘冲掉
+    assert.match(noteOf(app.render()), /^已重开。/, '重新读盘不该把回执挤掉')
+    assert.match(card(app.render(), '重置大肥鱼').all, /账本 0 行/, '账本行数要跟着回到 0')
+  } finally { restore() }
+})
+
 test('升级卡：新包名的副本在 node_modules 下多一层 @ssamurias', async () => {
   const s = stateWith({ upgrade: { stale: true, why: '源目录里是 0.9.6，正在跑的却是 0.9.5', sourcePath: 'D:/src/dsh-fish' } })
   const { render } = await mount({ state: s, tab: 'data' })
