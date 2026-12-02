@@ -110,3 +110,56 @@ test('星图：听来的话连到说话的人（2026-12-01）', async () => {
   assert.equal(e.a, 'e1')
   assert.equal(e.b, 'person:p_wang01')
 })
+
+// 2026-12-03（外部报告）：`buildStances` 输出的是 `members`，视图层却读 `s.group`，
+// 真机上立场节点全是孤点、卫星边一条都没有。两个字段都认，`members` 为准。
+test('星图：立场成员读 members（不是 group），卫星边要出来', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [{ id: 'e1', type: 'utterance', ts: at, text: '他嘴硬。' }]
+  const base = { beliefs: [], beliefsHistory: [{ id: 'b1', text: '他嘴硬', since: at, status: 'active' }], ranked: [{ id: 'b1' }], solid: [], voices: [], growthDays: 30 }
+  const stances = [{ key: 'k1', text: '他嘴硬心软', members: ['b1'], since: at }]
+  const v = buildViewData(events, { ...base, people: [] }, stances, Date.parse(at) + 86400000)
+  const stance = v.nodes.find((n) => n.kind === 'stance')
+  assert.deepEqual(stance.group, ['b1'], '立场节点自己也要带上成员')
+  const edge = (v.edges || []).find((x) => x.kind === 'stance')
+  assert.ok(edge, '立场到判断的边要出来')
+  assert.deepEqual([edge.a, edge.b].sort(), ['b1', 'stance:k1'].sort())
+})
+
+// 2026-12-03（外部报告）：`model.name` 可能是低置信截出来的单字（真机上是「用」），
+// 直接印就等于把她对他的称呼写歪；显示层拿不出手就退回「你」。
+test('星图：单字残段不算称呼，主人那个点退回「你」', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [{ id: 'e1', type: 'heard', ts: at, text: '在。', who: { id: 'owner', name: '' } }]
+  const base = { beliefs: [], beliefsHistory: [], ranked: [], solid: [], voices: [], growthDays: 30 }
+  const v = buildViewData(events, { ...base, people: [{ id: 'owner', name: '用', judgmentIds: [] }] }, [], Date.parse(at) + 86400000)
+  assert.equal(v.nodes.find((n) => n.id === 'person:owner').text, '你')
+})
+
+// 2026-12-03（外部报告）：同一件事说了两遍（相似度 ≥0.9），图上不再并排长两个点。
+// 只并视图，不动派生：`mentions` 累加，被并掉的 id 留在 `mergedIds` 里。
+test('星图：同一件事说了两遍，并成一个点，次数累加', async () => {
+  const { buildViewData } = await import('../lib/memorymap.js')
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [{ id: 'e1', type: 'utterance', ts: at, text: '他嘴硬。' }]
+  const base = {
+    beliefs: [], solid: [], voices: [], growthDays: 30,
+    beliefsHistory: [
+      { id: 'b1', text: '他其实不喜欢被夸', since: at, status: 'active' },
+      { id: 'b2', text: '他其实不喜欢被夸。', since: '2026-11-05T10:00:00.000Z', status: 'active' },
+    ],
+    ranked: [{ id: 'b1', mentions: 3, verified: 1 }, { id: 'b2', mentions: 4, verified: 0 }],
+    people: [],
+  }
+  const v = buildViewData(events, base, [], Date.parse(at) + 10 * 86400000)
+  const beliefs = v.nodes.filter((n) => n.kind === 'belief')
+  assert.equal(beliefs.length, 1, '两条相同的话只长一个点')
+  assert.equal(beliefs[0].id, 'b1', '最早那条当代表')
+  assert.equal(beliefs[0].merged, 2)
+  assert.deepEqual(beliefs[0].mergedIds, ['b1', 'b2'])
+  assert.equal(beliefs[0].mentions, 7, '两边的 mentions 加起来')
+  assert.equal(beliefs[0].verified, 1)
+  assert.equal(v.meta.counts.merged, 1)
+})

@@ -1310,3 +1310,20 @@ test('会改她的 meta 追加了必须重算（2026-12-01）', () => {
   const e = deriveSelf(withUnknown, { now })
   assert.notEqual(e, d, '不认识的 meta 前缀不能当成噪声跳过')
 })
+
+// 2026-12-03（外部报告）：`叫他用心/用功` 这类句子会截出一个单字「用」，低置信落定之后
+// 一路显示到星图、身份文档、查人上。低置信的单字一律不落，高置信（他自己定名）仍可。
+test('低置信的单字不算称呼；两字以上照旧', () => {
+  assert.equal(deriveSelf([ev('e1', 'utterance', 2, '我叫他陈')]).name, null)
+  assert.equal(deriveSelf([ev('e2', 'utterance', 2, '我叫他老张')]).name, '老张')
+  assert.equal(deriveSelf([ev('e3', 'utterance', 2, '我管他叫因为')]).name, null)
+})
+
+test('nameForDisplay：拿不出手的名字退回兜底', async () => {
+  const { nameForDisplay } = await import('../lib/derive.js')
+  assert.equal(nameForDisplay('用', '你'), '你')
+  assert.equal(nameForDisplay('因为', '你'), '你')
+  assert.equal(nameForDisplay('阿辰', '你'), '阿辰')
+  assert.equal(nameForDisplay('', '你'), '你')
+  assert.equal(nameForDisplay(null, ''), '')
+})
