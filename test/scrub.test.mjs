@@ -576,3 +576,61 @@ test('attachStreamScrub：返回的 disposer 把两个监听都摘掉', () => {
   assert.deepEqual(hooks, {})
   assert.deepEqual(offs.sort(), ['agent/request-error', 'llm/stream'])
 })
+
+/* ---------------------------------------------------------------------------
+ * 2026-12-03 复查（issue #193 上下游）：工具标记这一层的三处边角
+ * ------------------------------------------------------------------------- */
+
+test('围栏和行内反引号里的是她要给人看的代码，不许删', () => {
+  const block = '看这个：\n```\n<her_note action="list"/>\n```\n就是这样。'
+  assert.equal(stripLeakedToolSyntax(block), block)
+  const inline = '这样写：`<her_note action="list"/>` 就行。'
+  assert.equal(stripLeakedToolSyntax(inline), inline)
+  // 围栏外的照洗
+  const mixed = '先看代码：\n```\n<her_note action="list"/>\n```\n然后 <her_note action="list"/> 这句是漏出来的。'
+  assert.equal(stripLeakedToolSyntax(mixed), '先看代码：\n```\n<her_note action="list"/>\n```\n然后  这句是漏出来的。')
+})
+
+test('没闭合的残标只切它自己那一行，后面的话留着（2026-12-03 复查）', () => {
+  // 旧版切到整段末尾，把第二段真话一起吞了
+  assert.equal(
+    stripLeakedToolSyntax('我先说一句。<her_note action="list"\n第二段真话。'),
+    '我先说一句。\n第二段真话。',
+  )
+  // 整行只有半个标记：连行一起丢，不留空行
+  assert.equal(
+    stripLeakedToolSyntax('第一段。\n<her_note action="list"\n第三段真话。'),
+    '第一段。\n第三段真话。',
+  )
+  // 半个标记后面是中文 → 她在讲这个名字，一个字都不动
+  const prose = '那个标签是 <her_note 这样的。'
+  assert.equal(stripLeakedToolSyntax(prose), prose)
+})
+
+test('残标清洗是幂等的：洗完再洗一遍还是一样', () => {
+  const cases = [
+    '我先说一句。<her_note action="list"\n第二段真话。',
+    '第一段。\n<her_note action="list"\n第三段真话。',
+    '我先看看。<her_note action="li',
+    '那个标签是 <her_note 这样的。',
+  ]
+  for (const raw of cases) {
+    const once = stripLeakedToolSyntax(raw)
+    assert.equal(stripLeakedToolSyntax(once), once, `不是幂等：${raw}`)
+  }
+})
+
+
+test('她在写正则、不是调工具：半个标记后面跟的不是属性名就不动（2026-12-03）', () => {
+  // 属性名一定从字母开始，自闭合是 /。别的 ASCII 都不是——
+  // 这条是上一版「名字后面是 ASCII 就切」过宽带出来的
+  const cases = [
+    '正则里写 <her_note\\b 就能认。',
+    '那个标签是 <her_note 这样的。',
+    '那个标签是 <her_note 这样',
+  ]
+  for (const raw of cases) assert.equal(stripLeakedToolSyntax(raw), raw, `不该动：${raw}`)
+  // 真被截断的调用（后面是属性 / 自闭合）照切
+  assert.equal(stripLeakedToolSyntax('我先看看。<her_note action="li'), '我先看看。')
+  assert.equal(stripLeakedToolSyntax('我先看看。<her_note/'), '我先看看。')
+})

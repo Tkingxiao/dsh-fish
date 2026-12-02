@@ -359,3 +359,59 @@ test('裸壳标签：行尾的壳，但这句话还没说完——不动', () =>
   // 正常正文（没有壳）一个字都不动
   assert.equal(stripToolMarkup('今天风挺大。\n明天可能下雨。'), '今天风挺大。\n明天可能下雨。')
 })
+
+/**
+ * issue #193 的第四半（2026-12-03，复查时补）：壳夹在**同一行**的两句话中间。
+ *
+ * 前三种收法都够不着它——`SHELL_TRAIL` 只认整段末尾，`dropShellLines` 只认整行
+ * 只有壳，`cutLineEndShells` 只认行尾（而且要后面还有换行）。于是
+ * `把窗关上了。</invoke>然后我坐下了。` 整句被当成她的话落到账上。
+ * 判据同样收得很紧：壳前面必须是已经说完了的一句（句末记号）。
+ */
+test('裸壳标签：夹在同一行两句中间，壳要切掉、两边的话都留着', () => {
+  assert.equal(stripToolMarkup('把窗关上了。</invoke>然后我坐下了。'), '把窗关上了。然后我坐下了。')
+  assert.equal(stripToolMarkup('太好了！</invoke>那我去做饭。'), '太好了！那我去做饭。')
+  assert.equal(stripToolMarkup('你去哪了？</invoke>我问。'), '你去哪了？我问。')
+  assert.equal(stripToolMarkup('他说「好。」</invoke>就这么定了。'), '他说「好。」就这么定了。')
+  // 一串壳、大写壳，都按同一把尺
+  assert.equal(stripToolMarkup('好。</invoke></calls></parameter>然后呢。'), '好。然后呢。')
+  assert.equal(stripToolMarkup('好。</INVOKE>然后呢。'), '好。然后呢。')
+  // 壳后面跟的标点跟着壳一起走，不留双句号
+  assert.equal(stripToolMarkup('好的！</invoke>。'), '好的！')
+  // 前面有空格也认
+  assert.equal(stripToolMarkup('上一句。 </invoke> 下一句。'), '上一句。下一句。')
+})
+
+test('裸壳标签：句子还没说完，夹在中间的壳不动', () => {
+  // 半角逗号不是句末：她可能正在讲这个标签
+  assert.equal(stripToolMarkup('我先说一句，</invoke>然后再说。'), '我先说一句，</invoke>然后再说。')
+  assert.equal(stripToolMarkup('前半句</invoke>后半句'), '前半句</invoke>后半句')
+  assert.equal(stripToolMarkup('我想说 </invoke> 这个词。'), '我想说 </invoke> 这个词。')
+})
+
+test('裸壳标签：被引号包着的是她在讲这个标签，一个字都不动', () => {
+  assert.equal(stripToolMarkup('如果写成 "</invoke>" 这样就是收尾。'), '如果写成 "</invoke>" 这样就是收尾。')
+  assert.equal(stripToolMarkup('结尾用 "</invoke>" 或者 "</calls>"。'), '结尾用 "</invoke>" 或者 "</calls>"。')
+  assert.equal(stripToolMarkup('她写：「</invoke>」。'), '她写：「</invoke>」。')
+  assert.equal(stripToolMarkup('是这样的："</invoke>"。'), '是这样的："</invoke>"。')
+  // 围栏里教人写，也不许动
+  assert.equal(stripToolMarkup('看这个：\n```\n好的！</invoke>继续\n```'), '看这个：\n```\n好的！</invoke>继续\n```')
+})
+
+test('工具名标记漏在正文里：落账前也清掉（2026-12-03，issue #193 上下游）', () => {
+  // `</her_note>` 不归 markup.js 管（它只认壳标签），可 compact / say / 兜底
+  // 这几条路直接吃 assistant 原文，不接 scrub 就会带着壳进账
+  assert.equal(
+    assistantText({ message: { content: [{ type: 'text', text: '把窗关上了。</her_note>' }] } }),
+    '把窗关上了。',
+  )
+  assert.equal(
+    assistantText({ message: { content: [{ type: 'text', text: '把窗关上了。</her_note>然后睡了。' }] } }),
+    '把窗关上了。然后睡了。',
+  )
+  // 正常正文一个字不动
+  assert.equal(
+    assistantText({ message: { content: [{ type: 'text', text: '她写的是 a < b 这种。' }] } }),
+    '她写的是 a < b 这种。',
+  )
+})
