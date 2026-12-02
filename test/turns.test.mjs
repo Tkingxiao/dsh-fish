@@ -2793,3 +2793,62 @@ test('还没起过名的时候，他那句「以后叫我」不会自己变成�
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
+
+// 2026-12-02（外部反馈：群里别人自我介绍「我是林汐，喊我汐就好」被当成他改称呼）：
+// 改称呼这条路只能在他本人私聊/书房说话时开。群聊、外客、以及桥没声明场次时
+// 递进来的「他在群里跟你说话了…」那种转述，一律不算。
+const renameMetas = (events) => events.filter(
+  (e) => e.type === 'meta' && String(e.text).startsWith(NAME_SET_PREFIX),
+)
+
+async function withNamedRoot(fn) {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, {})
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await appendEvent({ type: 'utterance', text: '以后叫你「阿辰」。' }, { day: 1, stage: 1, source: 'tool' }, root)
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      return await fn(root, ctx)
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+}
+
+test('群聊里别人说「喊我汐就好」：不算他改称呼（2026-12-02）', async () => {
+  await withNamedRoot(async (root, ctx) => {
+    ctx.emit('session/event', session(), humanMsg('以后叫我俊儇。', { scene: 'group' }))
+    await settled()
+    const { events } = await readEvents(root)
+    assert.equal(renameMetas(events).length, 0, '群聊不是他本人在改口')
+    assert.equal(deriveSelf(events).name, '阿辰', '她起的名字照旧')
+  })
+})
+
+test('外客那句「以后叫我」不算他改称呼（2026-12-02）', async () => {
+  await withNamedRoot(async (root, ctx) => {
+    ctx.emit('session/event', session(), humanMsg('以后叫我俊儇。', { guest: true }))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 0)
+  })
+})
+
+test('桥没声明场次、正文是群消息转述：不从他人口中认他的称呼（2026-12-02）', async () => {
+  await withNamedRoot(async (root, ctx) => {
+    const relayed = [
+      '他在群里跟你说话了（汐）。这个群是 132942808。',
+      '',
+      '沐点你好，我是林汐，喊我汐就好。',
+    ].join('\n')
+    ctx.emit('session/event', session(), humanMsg(relayed))
+    await settled()
+    const { events } = await readEvents(root)
+    assert.equal(renameMetas(events).length, 0, '群里别人的自我介绍不该写成他的称呼')
+    assert.equal(deriveSelf(events).name, '阿辰')
+  })
+})
+

@@ -7,8 +7,10 @@
  * 那句话原来一个字都不算数（认称呼只读她的话）。
  *
  * A：导入带来的名字只是一次猜——只在这局还没有称呼时采用，而且只算低置信。
- * B：他本人在会话里定的称呼（`name-set:`）压过它；但这条路要等**她**第一次
+ * B：他本人在会话里定的称呼（`owner-name:`）压过它；但这条路要等**她**第一次
  *    正式给他起过名才开——起名这件事本身留给她，他只能在之后改口。
+ *    2026-12-02 起只认私聊/书房（群聊、外客、群消息转述都不算），旧标记
+ *    `name-set:` 显式忽略（那两天里可能把群友的自我介绍写成了他的称呼）。
  */
 
 import { test } from 'node:test'
@@ -18,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { appendEvent, readEvents } from '../lib/store.js'
-import { deriveSelf, pickOwnerRename, NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
+import { deriveSelf, pickOwnerRename, NAME_SET_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-owner-name-'))
@@ -115,3 +117,17 @@ test('B：只有她正式起过名才落 name-set（这条由 turns 那边判断
     assert.equal((await model(root)).namedByHer, true)
   })
 })
+
+test('上一版写下的 name-set: 不再生效（群里别人的话当时被当成了他改口）', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await said(root, '以后叫你「阿辰」。')
+    // 2026-12-02 之前，群友一句「喊我汐就好」也可能写成这条；新版本不认它
+    await meta(root, 'name-set:汐')
+    await meta(root, `${LEGACY_NAME_SET_PREFIX}没看过三国`)
+    const m = await model(root)
+    assert.equal(m.name, '阿辰', '旧标记不再压过她定好的称呼')
+    assert.equal(m.namedByHer, true)
+  })
+})
+
