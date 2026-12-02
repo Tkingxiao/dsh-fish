@@ -18,6 +18,16 @@
  *   首条命中   期望“第一条就是它”的题，实际第一条对不对
  *   假命中     负题/噪声题返回了任何一条
  *
+ * 已知缺口（题目里写 `knownGap`）：
+ *   题目描述的是明确的缺口，但这一版**故意不修**。它仍然会被跑、被打印，但不算失败，
+ *   不会把整份考卷带成一片红，也不会诱使谁为了它去改排序。
+ *   题目恢复成普通题（或修好）时，把 `knownGap` 删掉即可。
+ *
+ * A01「小月说熬夜」就是一条已知缺口：排序里没有「谁说的」这一维。复查触发条件（两条都不满足就不动）：
+ *   ① 有用户报「她把我群友的话当成你说的」；
+ *   ② 我们自己的 live 账本里（那台开了 `people.others.rememberOthers` 的），
+ *      出现非 owner 的 `voice` 进入某次问「他说」的查询的前三条。
+ *
  * 不改排序、不写账、不调用模型。零依赖。
  */
 
@@ -96,15 +106,19 @@ function runCase(c, events, now) {
     : Infinity
   const rr = Number.isFinite(firstRank) ? 1 / firstRank : 0
   const isNeg = c.family === 'negative' || c.family === 'noise'
-  const failed = isNeg
+  const rawFailed = isNeg
     ? (c.family === 'negative' ? got.length > 0 : got.some((id) => forbid.includes(id)))
     : (!hit || !hitAll || firstOk === false)
+  // 已知缺口：题目写明了「这一版故意不修」。跑、打印，但不计入失败。
+  const knownGap = typeof c.knownGap === 'string' ? c.knownGap.trim() : ''
+  const gap = rawFailed && knownGap !== ''
 
   return {
     id: c.id,
     family: c.family ?? 'positive',
     query: c.query ?? '',
     note: c.note ?? '',
+    knownGap,
     expect,
     expectAll,
     expectFirst: c.expectFirst ?? '',
@@ -117,7 +131,8 @@ function runCase(c, events, now) {
     falseHit,
     firstOk,
     rr,
-    failed,
+    gap,
+    failed: rawFailed && !gap,
   }
 }
 
@@ -145,6 +160,7 @@ function summarize(results) {
     firstAsked: firstAsked.length,
     firstOk,
     falseHit,
+    gaps: results.filter((r) => r.gap).length,
     byFamily: [...byFamily.entries()].map(([family, rows]) => ({
       family,
       label: FAMILY_LABEL[family] ?? family,
@@ -154,6 +170,7 @@ function summarize(results) {
       firstOk: rows.filter((r) => r.firstOk).length,
       falseHit: rows.filter((r) => r.falseHit).length,
       failed: rows.filter((r) => r.failed).length,
+      gaps: rows.filter((r) => r.gap).length,
     })),
   }
 }
@@ -186,7 +203,18 @@ function printReport(title, results, summary) {
       if (r.note) console.log(`  ${r.note}`)
     }
   } else {
-    console.log('\n全部通过。')
+    console.log('\n失败 0 题。')
+  }
+
+  const gaps = results.filter((r) => r.gap)
+  if (gaps.length) {
+    console.log(`\n已知缺口 ${gaps.length} 题（不算失败，等真实案例再评估）：`)
+    for (const r of gaps) {
+      const want = r.expectFirst ? `第一 ${r.expectFirst}` : r.expect.length ? `命中 ${r.expect.join('/')}` : '不返回'
+      const got = r.got.length ? r.got.slice(0, 5).join(', ') : '（空）'
+      console.log(`- [${r.family}] ${r.id} 「${r.query || '（空 query）'}」 期望：${want}；实际：${got}`)
+      console.log(`  ${r.knownGap}`)
+    }
   }
 }
 

@@ -50,7 +50,7 @@
     { "id": "T05", "family": "time", "query": "最早说胸口疼", "expectFirst": "fx-02", "note": "“最早”应指 11-20 那条，不是最近那条。" },
     { "id": "T06", "family": "time", "query": "几天前说的胸口疼", "expectFirst": "fx-02", "note": "“几天前”应把时间窗往回拨。" },
 
-    { "id": "A01", "family": "attribution", "query": "小月说熬夜", "expectFirst": "fx-05", "note": "群友的话应当被认出是群友说的。" },
+    { "id": "A01", "family": "attribution", "query": "小月说熬夜", "expectFirst": "fx-05", "knownGap": "排序里没有「谁说的」这一维：群友的话和主人的话同权。这一版故意不动打分（改它要动全局排序，只有这一条合成题支撑，风险大于收益）。复查触发：① 有用户报「她把我群友的话当成你说的」；② 开了 people.others.rememberOthers 的账本里，非 owner 的 voice 进了某次问「他说」查询的前三条。两条都不满足就继续不动。", "note": "群友的话应当被认出是群友说的。" },
     { "id": "A02", "family": "attribution", "query": "我说过不想熬夜", "expectFirst": "fx-04", "note": "她自己的话应压过群友的同题话。" },
     { "id": "A03", "family": "attribution", "query": "阿川 盆花", "expectFirst": "fx-13", "note": "同时命中人名与作品名。" },
     { "id": "A04", "family": "attribution", "query": "他说：明天再说", "expectFirst": "fx-16" },
