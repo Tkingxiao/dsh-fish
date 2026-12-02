@@ -90,7 +90,7 @@ test('配置：bridge.dirs 去重去空、claim 只认 true、token 去空白', 
   assert.deepEqual(c.bridge.dirs, ['D:\\bridge\\one', 'D:\\bridge\\two'])
   assert.equal(c.bridge.claim, false, '字符串 yes 不算开，必须显式 true')
   assert.equal(c.bridge.token, 's3cret')
-  assert.deepEqual(normalizeConfig({}).bridge, { port: 0, dirs: [], claim: false, token: '' })
+  assert.deepEqual(normalizeConfig({}).bridge, { port: 0, dirs: [], claim: false, token: '', ownerIds: [] })
 })
 
 test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', async () => {

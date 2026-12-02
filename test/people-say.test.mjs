@@ -32,8 +32,8 @@ async function seed(root) {
   await appendEvent({ type: 'seed', text: '你不是助手。' }, { day: 1, stage: 1, source: 'system' }, root)
 }
 
-async function config(root, others) {
-  await writeFile(join(root, 'config.json'), JSON.stringify({ people: { others } }), 'utf8')
+async function config(root, others, extra = {}) {
+  await writeFile(join(root, 'config.json'), JSON.stringify({ ...extra, people: { others } }), 'utf8')
 }
 
 /**
@@ -366,6 +366,52 @@ test('回执写明这条被认成谁：本人 / 群友 / 外客', async () => {
     })
     assert.equal(guest.as, 'guest')
     assert.match(guest.asNote, /不要带 guest/, '外客私聊的提示不能写成「按群友处理」')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+// 2026-12-02（B+A，用户 m03134）：桥可以登记「谁是他」。
+// 不填 = 老行为；填了之后私聊只认名单，没带 id 也按外客算（严格档）。
+// 这条守的是「别人私聊不会被记成他」——认错一次就是把别人的话写进他的记忆。
+test('bridge.ownerIds：填了名单，私聊只认名单里的人', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    await config(root, { enabled: false }, { bridge: { ownerIds: ['qq:10001', ' qq:10001 ', ''] } })
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '嗯。')
+
+    // 名单里那个号：按他本人
+    const mine = await sayToHer(ctx, '在吗', {
+      root, waitMs: 5_000, scene: 'private', speaker: '老张', speakerId: 'qq:10001',
+    })
+    assert.equal(mine.as, 'owner')
+
+    // 加了别人好友：同一个入口进来，但号不在名单里 → 外客
+    const friend = await sayToHer(ctx, '你好呀，我是你新加的朋友', {
+      root, waitMs: 5_000, scene: 'private', speaker: '张三', speakerId: 'qq:99999',
+    })
+    assert.equal(friend.as, 'guest', '不在名单里的私聊不许认成他')
+    assert.match(friend.asNote, /bridge\.ownerIds/, '要告诉部署方去哪加这个 id')
+
+    // 严格档：名单填了、这条却没带 speakerId → 也按外客
+    const noId = await sayToHer(ctx, '我是本人', { root, waitMs: 5_000, scene: 'private' })
+    assert.equal(noId.as, 'guest')
+    assert.match(noId.asNote, /没带 speakerId/)
+
+    // 群聊不受名单影响：还是只看 owner:true
+    const inGroup = await sayToHer(ctx, '我回来了', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', owner: true, speaker: '老张', speakerId: 'qq:10001',
+    })
+    assert.equal(inGroup.as, 'owner')
+
+    // 朋友那句话一个字都不许进他的记忆
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'heard' && e.text.includes('新加的朋友')).length, 0)
+
+    // 名单清空 = 完全走老路（私聊不带 guest 就是他），老部署不用改任何东西
+    await config(root, { enabled: false }, { bridge: { ownerIds: [] } })
+    const legacy = await sayToHer(ctx, '在吗', { root, waitMs: 5_000, scene: 'private' })
+    assert.equal(legacy.as, 'owner')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
