@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.1.5`**. This release closes the gaps where her words or the reasons she woke went missing: when a bridge posts to the host's `/say`, her replies are now written into the event stream too; imported names count only as a low-confidence guess, and only she can name you first; outgoing lines with a path or credential lose just that fragment instead of the whole sentence; recall rows carry a source tag (first-hand / relayed / inferred / self / unverified); and a read-only decision ledger records why she woke, why she did not, and whether she replied. Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
+> **Current Version: `1.1.7`**. This release is about keeping her people, her names for you, and her tools from drifting apart: private chats through a bridge can now tell you from someone else (`bridge.ownerIds`); renaming reaches through bridge posts, everyday phrases no longer get cut into fake names, and old names are redacted too; the memory map links overheard words to the right person and no longer hard-codes "master"; a single request can no longer replace the whole tool allowlist, and missing tools can be filled back by family; the settings page stops getting slower the longer she lives, and "start over" now refreshes the data page immediately. Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
 
 ---
 
