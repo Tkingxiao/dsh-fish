@@ -106,7 +106,7 @@ test('B：他本人定的称呼压过导入名，也压过她后来认的名字'
   })
 })
 
-test('B：只有她正式起过名才落 name-set（这条由 turns 那边判断，这里钉住依据）', async () => {
+test('B：只有她正式起过名才落 owner-name（这条由 turns 那边判断，这里钉住依据）', async () => {
   await withRoot(async (root) => {
     await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
     await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
@@ -129,5 +129,20 @@ test('上一版写下的 name-set: 不再生效（群里别人的话当时被当
     assert.equal(m.name, '阿辰', '旧标记不再压过她定好的称呼')
     assert.equal(m.namedByHer, true)
   })
+})
+
+test('日常句不会截出假名字（2026-12-02 全面排查）', () => {
+  // 这两类句子原来会被当成「他在给自己定名」：一个截出「车」，一个截出「说真的」
+  for (const s of ['我叫车了', '我叫了个外卖。', '我是说真的。', '我是认真的', '我是不是该睡了', '我叫你去吃饭。']) {
+    assert.equal(pickOwnerRename(s), null, `不该从「${s}」里认出一个称呼`)
+  }
+  // 单字只认「叫我 X」——「叫我陈」可以，「我是陈」不认（「我叫车了」那种句子太多）
+  assert.equal(pickOwnerRename('叫我陈')?.name, '陈')
+  assert.equal(pickOwnerRename('我是陈'), null)
+})
+
+test('前一个「叫我 X」被否定挡掉时，接着看后一个（2026-12-02 全面排查）', () => {
+  assert.equal(pickOwnerRename('以后别叫我老张，叫我阿辰')?.name, '阿辰')
+  assert.equal(pickOwnerRename('以后别叫我老张')?.name, undefined)
 })
 
