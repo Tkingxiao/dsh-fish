@@ -115,6 +115,76 @@ test('没闭合的残标从它开始切到行尾（后面跟着的是参数，�
   assert.equal(stripLeakedToolSyntax('我先看看。<her_note action="li'), '我先看看。')
 })
 
+/* ---------------------------------------------------------------------------
+ * issue #193（2026-12-02）：裸壳标签在记录层和流式层都要被认出来
+ *
+ * `hasLeakedToolSyntax` 原来先看 `｜｜`、再看 `stripToolShell(raw) !== raw`、
+ * 最后跑工具名正则——三条都不认 `</invoke>`（不含 DSML、markup 原样返回、
+ * 又不是任何一个注册过的工具名），于是它判 false：既不洗、也不打日志，
+ * 就那样当正文落盘。修法在 markup.js（壳标签收成一处写法 + 剥首尾 + 丢整行壳），
+ * 这里守的是 scrub 这一侧的三个出口别各自走偏。
+ * ------------------------------------------------------------------------- */
+
+test('裸壳标签：记录层洗完是空串，且判得出脏（issue #193）', () => {
+  for (const raw of ['</invoke>', '</invoke>。', '</invoke>\n</calls>', '</parameter>', '<function_calls>']) {
+    assert.equal(hasLeakedToolSyntax(raw), true, `该认出来：${raw}`)
+    assert.equal(stripLeakedToolSyntax(raw), '', `该洗干净：${raw}`)
+  }
+  // 真话留在一边
+  assert.equal(stripLeakedToolSyntax('我把窗关上了。</invoke>'), '我把窗关上了。')
+  assert.equal(stripLeakedToolSyntax('</invoke>我把窗关上了。'), '我把窗关上了。')
+  assert.equal(stripLeakedToolSyntax('第一段\n</invoke>\n第二段'), '第一段\n第二段')
+})
+
+test('裸壳标签：夹在真话中间的不动，也不判脏（宁可漏判，不替她删字）', () => {
+  const mid = '前半句</invoke>后半句'
+  assert.equal(stripLeakedToolSyntax(mid), mid)
+  assert.equal(hasLeakedToolSyntax(mid), false)
+  const prose = '模板里写的是 </invoke> 这个闭合标签。'
+  assert.equal(stripLeakedToolSyntax(prose), prose)
+  assert.equal(hasLeakedToolSyntax(prose), false)
+})
+
+test('裸壳标签：`<` `/` 后面带空格的写法也认（issue #193 复查）', () => {
+  assert.equal(hasLeakedToolSyntax('</ invoke>'), true)
+  assert.equal(stripLeakedToolSyntax('</ invoke>'), '')
+  assert.equal(stripLeakedToolSyntax('话。</ invoke>'), '话。')
+})
+
+test('llm/stream：整段只有裸壳标签时 finish 改写成 error，让宿主重来（issue #193）', async () => {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent)
+
+  const chunks = [
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text: '</invoke>' },
+    { type: 'block-end', index: 0, block: { type: 'text', text: '</invoke>' } },
+    { type: 'finish', reason: 'stop' },
+  ]
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  const deltas = out.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
+  assert.equal(deltas, '')
+  assert.equal(out.find((c) => c.type === 'block-end').block.text, '')
+  const fin = out.at(-1)
+  assert.equal(fin.reason?.kind, 'error')
+  assert.equal(fin.reason?.failure?.code, EMPTY_AFTER_SCRUB)
+})
+
+test('llm/stream：`</` 后面带空格的半个标记也要压住，别先放半截出去', async () => {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent)
+
+  const chunks = [
+    { type: 'text-delta', index: 0, text: '</ inv' },
+    { type: 'text-delta', index: 0, text: 'oke>' },
+    { type: 'finish', reason: 'end' },
+  ]
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  assert.equal(out.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''), '')
+})
+
 test('hasLeakedToolSyntax 认得出脏的、认不出干净的', () => {
   assert.equal(hasLeakedToolSyntax('<her_note action="list"/>'), true)
   assert.equal(hasLeakedToolSyntax(`</${DSML} invoke>`), true)

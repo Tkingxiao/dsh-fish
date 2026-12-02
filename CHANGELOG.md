@@ -5,7 +5,7 @@
   2. **壳标签的写法收成一处**（`SHELL_TAG_SRC`）：原来是 `SHELL_TAGS` / `SHELL_ONE` / `SHELL_LEAD` / `SHELL_TRAIL` 各抄一遍，`</ invoke>`、`< invoke …>` 这种带空格的漂在外面。现在 `<\s*/?\s*(?:invoke|calls|function_calls)` 一套，大小写一并认。
   3. **流被截断在标签中间也不留残骸**：`</invoke`、`<function_calls` 这种没有 `>` 的，整段末尾处切掉；但只在「句子已经收尾」（`。！？…`）或换行之后才认——`那个闭合标签就是 </invoke` 是她在说话，不能切。
   宁可漏判，不替她删字：**围栏（```）里的壳一律不动**（那是她在教人写代码），**行首壳后面那句话留着**（`</invoke> 这个要缩进两格` → `这个要缩进两格`），**行尾贴着真话的壳也留着**（`她说：</invoke>` 判为「正文里提到」）。`lib/scrub.js` 镜像这一套，并把 `function_calls` 补进 `SHELL_WORDS`、`looksPartialMarker()` 按 `</ inv` 那种带空格的半个标记也压得住。
-  测试：`test/markup.test.mjs` +19（裸壳洗空、`hasToolMarkup` 认得出、`isOnlyShell` 边界、首尾剥 / 中间不动 / 围栏不动 / 半截标签、以及三条误删回归），`test/scrub.test.mjs` +5（记录层洗空判脏、中间不判脏、整段裸壳触发重答、带空格半个标记）；全量 **3660 pass / 0 fail**（259 个测试文件）。
+  测试：`test/markup.test.mjs` +19（裸壳洗空、`hasToolMarkup` 认得出、`isOnlyShell` 边界、首尾剥 / 中间不动 / 围栏不动 / 半截标签、以及三条误删回归），`test/scrub.test.mjs` +5（记录层洗空判脏、中间不判脏、整段裸壳触发重答、带空格半个标记）；全量 **3663 pass / 0 fail**（259 个测试文件）。
 - **日记 / 判断那两处落盘用的是墙钟，窗口一滑就对不上（2026-12-02，顺手修）。** `lib/didclaim.js` 调 `appendEvent()` 时没把 `now` 传下去，`lib/schema.js` 就退回 `Date.now()`：判「7 天内只记一次」用的是调用方的表，写进去的是真实时间，两把尺不同源，`test/didclaim.test.mjs` 那条「过了 7 天可以再记一次」因此一直是红的。补上 `now` 之后同一条绿了；这条不影响 #193，只是全绿基线必须干净。
 - **星图上三处「看着少东西」（2026-12-03，外部报告：1.1.7 真机账本复核）。** 三条问题，两条是读错了字段、一条是一直缺的机制：
   1. **立场的卫星边一条都没有。** `stance.js` 输出的是 `members`（判断 id 数组），`memorymap.js` 却去读 `s.group`，于是真机上立场节点的成员是满的、图上却没有一条边。改成 `members` 为准、`group` 作旧别名兜底。
