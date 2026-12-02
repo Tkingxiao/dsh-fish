@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { appendEvent, readEvents } from '../lib/store.js'
-import { deriveSelf, pickOwnerRename, NAME_SET_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
+import { deriveSelf, pickNameHit, pickOwnerRename, NAME_SET_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-owner-name-'))
@@ -146,3 +146,39 @@ test('前一个「叫我 X」被否定挡掉时，接着看后一个（2026-12-0
   assert.equal(pickOwnerRename('以后别叫我老张')?.name, undefined)
 })
 
+
+test('虚词不是称呼：因为 / 所以 / 但是 一律不认（2026-12-02 外部报告）', () => {
+  // 1.1.6 的一局把「因为」记成了他的称呼，身份文档每天写「你管他叫「因为」」。
+  // 逐字判据挡不住这两个字，改成整词否决。她的话和他本人的话两条路都要挡住。
+  for (const s of [
+    '你管他叫因为。',
+    '我管他叫因为',
+    '以后叫你因为。',
+    '我叫他所以。',
+    '叫他但是',
+    '我叫他所以然',
+    '叫他伯母',
+  ]) {
+    assert.equal(pickNameHit(s, '他'), null, `不该从「${s}」里认出一个称呼`)
+  }
+  for (const s of ['叫我因为', '我叫因为', '以后叫我所以']) {
+    assert.equal(pickOwnerRename(s), null, `「${s}」也不是改口`)
+  }
+  // 正常的称呼照旧
+  assert.equal(pickNameHit('以后叫你阿辰。', '他')?.name, '阿辰')
+  assert.equal(pickNameHit('我叫他老张', '他')?.name, '老张')
+  assert.equal(pickOwnerRename('以后叫我俊儇。')?.name, '俊儇')
+})
+
+test('名字被写成「因为」的那一局：升级后不再按那个词叫她（2026-12-02）', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, 'name-set:因为')
+    let m = await model(root)
+    assert.equal(m.name ?? null, null, '旧标记本身不生效')
+    // 她自己那句话里的真名会被认出来（低置信，但这一局本来就没有别的名字）
+    await said(root, '今天下午叫你吸溜，叫了好几回，那才是真的。')
+    m = await model(root)
+    assert.equal(m.name, '吸溜')
+  })
+})
