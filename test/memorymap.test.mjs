@@ -162,4 +162,5 @@ test('星图：同一件事说了两遍，并成一个点，次数累加', async
   assert.equal(beliefs[0].mentions, 7, '两边的 mentions 加起来')
   assert.equal(beliefs[0].verified, 1)
   assert.equal(v.meta.counts.merged, 1)
+  assert.equal(v.tracks.length, 1, '下面的曲线也跟着并了，不会多画一条重复线')
 })

@@ -1312,11 +1312,15 @@ test('会改她的 meta 追加了必须重算（2026-12-01）', () => {
 })
 
 // 2026-12-03（外部报告）：`叫他用心/用功` 这类句子会截出一个单字「用」，低置信落定之后
-// 一路显示到星图、身份文档、查人上。低置信的单字一律不落，高置信（他自己定名）仍可。
-test('低置信的单字不算称呼；两字以上照旧', () => {
-  assert.equal(deriveSelf([ev('e1', 'utterance', 2, '我叫他陈')]).name, null)
+// 一路显示到星图、身份文档、查人上。低置信的单字**动词**不落，高置信（他自己定名）仍可；
+// 单字姓（陈、张）是真称呼，不能一起挡掉（下游排查时发现的过宽收紧）。
+test('低置信的单字动词不算称呼；单字姓与两字以上照旧', () => {
+  assert.equal(deriveSelf([ev('e1', 'utterance', 2, '我叫他用心')]).name, '用心')
   assert.equal(deriveSelf([ev('e2', 'utterance', 2, '我叫他老张')]).name, '老张')
   assert.equal(deriveSelf([ev('e3', 'utterance', 2, '我管他叫因为')]).name, null)
+  assert.equal(deriveSelf([ev('e4', 'utterance', 2, '我叫他用')]).name, null)
+  // 单字姓：低置信也留得住
+  assert.equal(deriveSelf([ev('e5', 'utterance', 2, '我叫他陈')]).name, '陈')
 })
 
 test('nameForDisplay：拿不出手的名字退回兜底', async () => {
