@@ -331,3 +331,31 @@ test('裸壳标签：行首的壳只吃壳，不吃后面那句话', () => {
 test('裸壳标签：围栏里的半截标签也不动', () => {
   assert.equal(stripToolMarkup('看这个：\n```\n</invoke\n```'), '看这个：\n```\n</invoke\n```')
 })
+
+/**
+ * issue #193 的第三半（2026-12-03）：壳贴在**某一行行尾**、后面还接着别的段。
+ *
+ * 前面两种收法都够不着它——`SHELL_TRAIL` 只认整段末尾，`dropShellLines` 只认
+ * 「整行只有壳」。于是 `今天风挺大。</invoke>` 连着下一段一起被当成她的话。
+ * 判据收得很紧：壳前面必须是已经说完了的一句（`。！？…` 收尾）。
+ */
+test('裸壳标签：贴在行尾、后面还接着别的段，壳要切掉', () => {
+  assert.equal(stripToolMarkup('今天风挺大。</invoke>\n明天可能下雨。'), '今天风挺大。\n明天可能下雨。')
+  assert.equal(stripToolMarkup('话。</invoke></calls>\n下一句。'), '话。\n下一句。')
+  assert.equal(stripToolMarkup('话。</invoke>。\n下一句。'), '话。\n下一句。')
+  assert.equal(stripToolMarkup('今天风挺大。 </invoke>\n明天可能下雨。'), '今天风挺大。\n明天可能下雨。')
+  assert.equal(stripToolMarkup('你回来了？</invoke>\n那就好。'), '你回来了？\n那就好。')
+  // CRLF 不能被顺手改成 LF
+  assert.equal(stripToolMarkup('今天风挺大。</invoke>\r\n明天可能下雨。'), '今天风挺大。\r\n明天可能下雨。')
+})
+
+test('裸壳标签：行尾的壳，但这句话还没说完——不动', () => {
+  // 「你可以写」后面接的是名词，她在讲这个标签，不是在用它
+  assert.equal(stripToolMarkup('你可以写 </invoke>\n这个标签'), '你可以写 </invoke>\n这个标签')
+  // 反引号包着的更明显是教学
+  assert.equal(stripToolMarkup('收尾就写这个标签 `</invoke>`'), '收尾就写这个标签 `</invoke>`')
+  // 围栏里的不动
+  assert.equal(stripToolMarkup('看这个：\n```\n今天风挺大。</invoke>\n```'), '看这个：\n```\n今天风挺大。</invoke>\n```')
+  // 正常正文（没有壳）一个字都不动
+  assert.equal(stripToolMarkup('今天风挺大。\n明天可能下雨。'), '今天风挺大。\n明天可能下雨。')
+})
