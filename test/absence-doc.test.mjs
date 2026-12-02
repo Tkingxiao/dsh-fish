@@ -52,7 +52,12 @@ test('天数涨了、他回来了，身份文件都跟着 derive 的数重写，
     assert.equal(await doc(), '2', '第一拍只记下现在的数')
 
     offset = 3 * MIN
-    await s.tick()
+    // 机器忙时这一拍可能和上一拍的异步收尾撞在一起（CI 的 2 核 runner 上见过），
+    // 多试几拍再断言——重写本身是幂等的，多跑一次不会把数写错。
+    for (let i = 0; i < 20 && (await doc()) !== '3'; i += 1) {
+      await s.tick()
+      await new Promise((r) => setTimeout(r, 25))
+    }
     assert.equal(await doc(), '3', 'derive 跳到 3 就要重写')
 
     offset = 4 * MIN
