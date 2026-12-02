@@ -585,6 +585,35 @@ test('consistency / novelty 在数据不足时给安全默认值', () => {
   assert.equal(similarity('', 'x'), 0)
 })
 
+test('一致性 / 可预测性不每次重算：同样的句子直接给上次的答案（issue #184 第四条）', () => {
+  resetDeriveCache()
+  const evs = [
+    ev('ev_c1', 'utterance', 1, '我不喜欢被催着做事，慢一点更好。', { stage: 1 }),
+    ev('ev_c2', 'utterance', 2, '我讨厌被人赶着走。', { stage: 2 }),
+    ev('ev_c3', 'utterance', 3, '慢慢来才做得对。', { stage: 3 }),
+  ]
+  const a = consistency(evs)
+  const b = consistency([...evs])
+  assert.equal(a, b, '同样的句子要复用同一个结果对象')
+
+  // 换一句话、句数不变——指纹变了，必须重算（不能撞键）。
+  const other = [
+    ev('ev_d1', 'utterance', 1, '今天下了很大的雨。', { stage: 1 }),
+    ev('ev_d2', 'utterance', 2, '路边的树叶被打落了。', { stage: 2 }),
+    ev('ev_d3', 'utterance', 3, '雨停之后空气很清。', { stage: 3 }),
+  ]
+  assert.notEqual(consistency(other), a, '句子不一样就不能复用')
+
+  // 再说一句：键变了，重算并给出新的句对数。
+  const grown = [...evs, ev('ev_c4', 'utterance', 4, '我不想被催。', { stage: 4 })]
+  assert.ok(consistency(grown).pairs > a.pairs)
+
+  const n1 = novelty(evs, T0 + 2 * DAY_MS)
+  const n2 = novelty([...evs], T0 + 2 * DAY_MS)
+  assert.equal(n1, n2, 'novelty 同一天同样的句子也要复用')
+  assert.notEqual(novelty(evs, T0 + 9 * DAY_MS), n1, '跨天了要重算（窗口按天切）')
+})
+
 test('events 乱序传入也能算对（按 id 时间排序）', () => {
   const a = ev('ev_01AAA', 'seed', 1, '种', { source: 'system' })
   const b = ev('ev_01BBB', 'utterance', 2, '我不喜欢被叫得很亲。')
