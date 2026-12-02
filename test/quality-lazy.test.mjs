@@ -12,6 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
+import { enterLoad, leaveLoad } from '../lib/loadgate.js'
 
 const DAY = 86_400_000
 const T0 = Date.parse('2026-11-01T10:00:00.000Z')
@@ -98,4 +99,34 @@ test('组合数超过 trials 时仍然抽样（没有把大池子也枚举了）
   const events = ledger()
   const s = stability(events, { now: T0 + 6 * DAY }, { k: 1, trials: 3 })
   assert.equal(s.sample, 3, 'C(5,1)=5 > 3，应该只跑 trials 次')
+})
+
+test('有人在等的时候后台不抢：请求走后它才接着算（issue #184 第四条）', async () => {
+  clearStabilityCache()
+  const events = []
+  for (let i = 0; i < 420; i++) {
+    events.push(ev(`ev_${i}`, 'voice', i % 300, `第 ${i} 条旁听：我不喜欢被催。`))
+  }
+  for (let i = 0; i < 5; i++) events.push(ev(`ev_u${i}`, 'utterance', i + 1, '我不喜欢被催。'))
+
+  enterLoad()
+  try {
+    const first = stabilityLazy(events, { now: T0 + 10 * DAY })
+    assert.equal(first.pending, true)
+    // 页面这一波请求还没走，后台该停在原地——120ms 后仍然没有结果。
+    await new Promise((r) => setTimeout(r, 120))
+    const still = stabilityLazy(events, { now: T0 + 10 * DAY })
+    assert.equal(still.pending, true, '有人在等时后台不该算')
+  } finally {
+    leaveLoad()
+  }
+
+  let got = null
+  for (let i = 0; i < 800 && !got; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const v = stabilityLazy(events, { now: T0 + 10 * DAY })
+    if (!v.pending) got = v
+  }
+  assert.ok(got, '请求走完之后后台要接着算完')
+  assert.ok(got.sample > 0)
 })

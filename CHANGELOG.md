@@ -1,5 +1,13 @@
 ## 1.1.7 — 未发布
 
+- **设置页那 3 秒不是哪一条路由慢，是四条路由各算了一遍，再被后台抽样一段段噎住（2026-12-02，issue #184 第四条）。** 报告人 1.1.6 复测：`/state`、`/status`、`/notify`、`/diary` 几乎同时 3.08 秒收尾、`/inbox` 6.4 秒（`/move` 已经好了：默认 15ms、`?full=1` 260ms）。查下来三处：
+  1. `lib/selfdoc.js` 调 `deriveSelf` 时传了 `now: Date.now()`——缓存键里带上只属于那一毫秒的时间桶，`/notify` 和 `/state` 的键永不相等，同一份派生各算一遍（冷算 837ms，四条就是 3 秒）。
+  2. `/inbox` 先 `readInbox(200)` 再 `writeInboxFile()`，后者内部又读一遍事件流——同一个请求把两千多条事件读了两遍。
+  3. 后台稳定指标每一段派生动辄 700ms，原来只在段间 `yieldLoop()` 让一轮，页面这波请求会被它一段段噎住。
+  改法：① `selfdoc.js` 不再传 `now`（派生里所有 now 依赖都是天为单位，五分钟桶改不了任何一条；事件变了键自己会变）；② `writeInboxFile(root, { limit, box })` 收下已经读过的那份，`/inbox` 不再读两遍；③ 新增 `lib/loadgate.js`（`enterLoad` / `leaveLoad` / `waitQuiet`）——`lib/observe-http.js` 的 `makeGuarded` 处理每条请求时进闸、`finally` 出闸，`lib/quality.js` 的后台抽样每段之前 `await waitQuiet()`：有人在等就让路，等这波请求过去再接着算（15 秒兜底，不让后台饿死）。
+  没采纳的两条：他提的「给 `deriveSelf` 加 single-flight」在同步函数上不成立——Node 单线程里路由本来就是排队不是并发，真正让人重复算的是键不相等（已修）；「把 stability 挪 worker thread」暂不做，先把阻塞源拆掉再看要不要搬。
+  测试：新增 `test/loadgate.test.mjs` 3 条、`test/quality-lazy.test.mjs` +1（有人在等时后台不抢）；全量 **3636 pass / 0 fail**（259 个测试文件）。
+
 - **白名单被一次请求整份换掉，她当场失语，而用户查不出原因（2026-12-02，issue #191 第九、十节）。** 外部报告人装了 dsh-master，用它调 `POST /dsh-fish/config` 试一个工具名认不认——body 里 `tools.allow` 只写了两个玩具名字。接口当场 200，白名单从 48 项换成那两项，两条会话一起失语（连 bash 都调不动），她只会答「这件事我做不到」。查出来有三处该改，这一版改了：
   1. **收缩保护（D1）**：提交的名单里少了盘上原有的任何一个名字，算一次收缩——默认 409，不写盘、不换刀，回包里 `shrinking/removed/before/after` 四个字段把账摆清楚。要真删，提交方带 `allowShrink: "confirm"`：设置页在用户亲手删名字、亲手按保存时自动带上；外部脚本拿一份小列表试形状不会带，那正是要挡的那一下。**两种情况不算收缩**：少了的那几个本来就不是这台机器上的工具（issue #14 那种盘上残留的废名字，`sanitize` 丢掉它不算砍手），以及提交的就是盘上那份（自动保存每次整表回传，不能天天 409）。
   2. **收缩要留能查的账（D3）**：带 confirm 真删掉的那一次，日志从一行 info 换成 `[error]` 级，写清「少了哪几个」「从几项变几项」——过去只有一条 info、而且只有总数，两天后翻日志看不出少了什么。

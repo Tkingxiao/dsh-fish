@@ -332,7 +332,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       256 个测试文件，node --test 直接跑，全量 3617 条
+test/       259 个测试文件，node --test 直接跑，全量 3636 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -350,6 +350,14 @@ node --test
 - **私人自用工具（放本仓库外面）**：新建独立目录写普通 DSH 插件（`inject = ['tools']`，`ctx.tools.register(...)`）→ `dsh plugin --profile <profile> add "link:<你的插件目录>"` → 将工具名加入 `config.json` 的 `tools.allow`（或设置页白名单）并重启。不要塞进本仓库目录内（升级会被替换且会影响测试基线）。可参考社区示例 [PR #134 `dsh-fish-mirror`](https://github.com/mochi-fish/dsh-fish/pull/134)。
 - **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；想接入她的记忆与引用流可按 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)** 返回 `dshFishMaterial`。
 - **卸载与歇息**：卸载执行 `dsh plugin --profile <profile> remove @ssamurias/dsh-fish`（`~/.dsh-fish/` 记忆原样保留）；只想让她暂时歇着，把「每天醒几次」设为 `0` 即进入零后台活动状态。
+
+### 想把她接到 QQ / 微信 / 别的聊天软件（桥接）
+
+大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[AGENTS.md 第 7 节（桥接契约）](AGENTS.md#7-桥接不内置靠-http-投递--白名单放行)**：
+
+- **只走 HTTP**：桥把消息 `POST /dsh-fish/say`（或插件自带的本机投递口 `127.0.0.1:<bridge.port>/say`），不要自己再起一条 DSH 会话（会人格分裂、还会被 `instance.json` 判成只读房客）。
+- **报清楚「谁说的、是不是他」**：`scene` / `speaker` / `speakerId` / `guest` / `owner` 各有含义，群聊与他本人必须分开；私下接了别人的好友，把主人 QQ 号填进 `config.bridge.ownerIds`，别人的私聊就不会被记成他。
+- **认人判据**（哪条会话算她、桥来信怎么被认领）看 **[docs/认人判据.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E8%AE%A4%E4%BA%BA%E5%88%A4%E6%8D%AE.md)**；桥调试时先看 `/say` 回执里的 `as` / `asNote`。
 
 ### 参与贡献与安全反馈
 

@@ -73,7 +73,7 @@
 node --test
 ```
 
-当前基线 **3631 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
+当前基线 **3636 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
 按环境挑跑法：
 
 - **正常环境**：上面这条命令（不带参数，Node 自己递归找 `test/*.test.mjs`），约 33 秒。
@@ -147,6 +147,20 @@ POST /dsh-fish/say
 **不标 `owner` 的后果（2026-12-01 补）。** 群聊里没带 `owner:true` 就是群友：正文前缀写「张三在群里说：」，不落 `heard`，不算他来找过她；开了「记下群里别人说的话」还会落成 `voice`（别人的话）。她仍然会回这一轮，但用户看到的是「鱼不认我」——不是她没回，是那句没被当成他说的。**两条路的判法不一样**：走 `/say` 以 `scene` 为准，群消息必须传 `scene:'group'`，再按 QQ 号决定带不带 `owner:true`；只传 `speaker` 不传 `scene` 会被当成私聊/他本人，群里所有人都会变成他。走宿主 prompt 时，`scene:'group'` 或报了 `speaker` 都算「别人在说」，只有两样都没报才退回按他本人算。桥是唯一知道「这条 QQ 消息是不是他」的一方，按 QQ 号判最稳：是他带 `owner:true`，不是他不带。
 
 `/say` 这条路也补上了另一半：群友那一句会按 `people.others.rememberOthers` 落成 `voice` + `scene:'group'` + `who`（开关关着一条都不落）。此前只有走宿主的 prompt 那条路才会记，而桥统一投 `/say` 的部署里，「记下群里别人说的话」完全无效。
+
+**私聊里怎么区分「他」和「别人」（1.1.7，用户 m03134）。** `/say` 的私聊默认按「他本人」算——不带 `guest` 就是他的话。可桥如果接了好友，朋友私聊也会落到同一个入口，于是别人的话被记进他的记忆、涨他的轮数、甚至触发改称呼。
+
+要防这一层就填 `config.bridge.ownerIds`（JSON 字符串数组，最多 20 个、每个 120 字以内，不进设置页）：
+
+```json
+{ "bridge": { "ownerIds": ["10001", "10002"] } }
+```
+
+- **不填 = 老行为**：私聊不带 `guest` 就是他。老部署一行都不用改。
+- **填了 = 私聊只认名单**：桥报的 `speakerId` 在名单里才算他；不在名单里、或者这条根本没带 `speakerId`，一律按外客（严格档，宁可少认也不要把别人记成他）。按外客处理时日志里会留一行 `say: 这条私聊按外客处理（bridge.ownerIds 生效中）`，带上 `speakerId` / `channel`，方便部署方发现桥没报 id。
+- **只作用于私聊**：群聊仍只看 `owner: true`（那是桥按 QQ 号做的显式判断）。`owner: true` 与名单冲突时以名单为准。
+- **代价**：名单填了、桥却只在群消息里报 `speakerId` 时，主人自己的私聊也会按外客算（不回记忆）。要么别填名单，要么让桥给每条消息都带上 QQ 号。
+- **回执里能核对**：`/say` 的返回值一直有 `as`（`owner` / `member` / `guest`）；认成外客时另有 `asNote` 说明怎么改（例如「把 id 加进 bridge.ownerIds」）。桥调试时先看这两个字段。
 
 **常见布局都由桥表达，插件不写死：** 全部并进书房（不传 `channel`，或 `room:'house'`）；每群一间（`channel:'qq-group:<群号>'` + `group`）；群友私聊每人一间（`channel:'qq:dm:<QQ号>'` + `private` + `room:'channel'` + `guest:true`）；群友私聊进书房但标身份（`private` + `guest:true` + `speaker`）；只有 @ 她才进（桥侧过滤，不投递就不建房）。
 
@@ -365,7 +379,7 @@ qq_send_message, qq_get_unread_messages, qq_reply
 - [ ] 没有新增人格设置入口
 - [ ] 新输入口都过了 `lib/guard.js`
 - [ ] 加 / 改名 / 删了工具，`test/toolmap.test.mjs` 的 `MAP`（或 `lib/toolreg.js` 的 `SCENE_TOOLS`）跟着改了（见 §8）
-- [ ] `node --test` 3631 全绿
+- [ ] `node --test` 3636 全绿
 - [ ] 改了 `lib/client/*.js` 或 `lib/session-pressure-formulas.js` 的话，跑过 `node scripts/build-client.mjs` 重产 `lib/client.js`
 - [ ] 界面文案没有「他」「四道门」「三道门」；给她看的文本里指主人的字写的是 `{T}` 而不是写死「他」（见 §4）
 - [ ] 改了 `EVENT_SCHEMA_VERSION` 的话，`CHANGELOG.md` 里写了迁移说明
