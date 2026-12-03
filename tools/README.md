@@ -125,3 +125,14 @@ node tools/recall-bench.mjs --cases tools/recall-cases-user.json --verbose
 PR #195 的第二刀（BM25 打分 + MMR 去重 + gzip 统计头）评估过，没有并进来，两个文件也没有放进仓库——它们是开发材料，不该跟着 npm 包发到用户机器上。留着的位置在仓库外。
 
 不接的理由：作者那 200 题上，规则版已经是 88%，加 BM25 只多 1 题，再加 MMR 多 5 题，一共 3 个百分点，落在 ±6.9 个点的采样误差里；而话题查询的中位数从 27.6ms 涨到 59.3ms，「显式说话人 + 话题」从 6.5ms 退回 38.5ms。测得出来的代价，测不出来的收益。真需要时再回 PR #195 的第二刀取。
+
+## 「我做过 X」的观察账（issue #190）
+
+只读报表，给维护者和部署的人看：按日期列出 `events.jsonl` 里的 `claim:` 行，每条带原话（`refs` 指回去的那一句）和当时账上核到了什么（动过手 / 看过各命中几个字），末尾算四个数。
+
+```bash
+node tools/claim-report.mjs
+node tools/claim-report.mjs --root "C:\Users\你\.dsh-fish" --since 2026-12-02
+```
+
+**这条账不进她的检索。** `claim:` 是 `meta` 行，`lib/recall.js` 的 `SKIP_TYPES` 只对 `use:` / `seen:` / `mat:` / `did:` 四类开口，她翻不到——这不是漏掉的入口，是设计：一条她随时能打开、用来核自己说过的话的账，会把她变成被审的人。加入口之前先读 issue #190 里的讨论。

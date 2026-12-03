@@ -27,6 +27,7 @@ import {
 } from '../lib/didclaim.js'
 import { appendEvent, readEvents } from '../lib/store.js'
 import { makeWork } from '../lib/works.js'
+import { searchEvents } from '../lib/recall.js'
 
 const NOW = new Date(2026, 11, 1, 22, 0, 0).getTime()
 const DAY = 86_400_000
@@ -184,4 +185,54 @@ test('坏账只当空：没有事件流、没有作品表也不抛', async () =>
     assert.equal(r.found, 1)
     assert.equal(r.wrote, 1)
   })
+})
+
+test('取证：did: 账按类别分流——真产出算做过，看过算看过，读自己不算', () => {
+  const events = [
+    { type: 'meta', text: 'did:produce:her_make:ok:her_make:面包剑' },
+    { type: 'meta', text: 'did:consume:bili_watch:ok:bili_watch:红蝶折扇' },
+    { type: 'meta', text: 'did:self:her_recall:ok:her_recall:旧账' },
+    // 试过没成不算做成：fail 的行一条都不进。
+    { type: 'meta', text: 'did:produce:her_make:fail:her_make:纸剑' },
+  ]
+  const ev = evidenceOf({ events })
+  assert.ok(ev.did.some((t) => t.includes('面包剑')))
+  assert.ok(!ev.did.some((t) => t.includes('红蝶折扇')), '看视频不是动手')
+  assert.ok(ev.read.some((t) => t.includes('红蝶折扇')), '消耗类进「看过」这一摞')
+  assert.ok(!ev.read.some((t) => t.includes('旧账')) && !ev.did.some((t) => t.includes('旧账')), 'self 什么都不算')
+  assert.ok(!ev.did.some((t) => t.includes('纸剑')), '失败的那笔不算')
+
+  const one = (text) => classifyClaims({ text, events })[0]
+  assert.equal(one('面包剑是我做的').state, 'backed')
+  assert.equal(one('红蝶折扇是我抄的').state, 'borrowed')
+  assert.equal(one('纸剑是我折的').state, 'unbacked')
+})
+
+test('她自己把话收回去：同一件补一条 disputed，只认说得出名字的', async () => {
+  await withRoot(async (root) => {
+    await seedRead(root, '红蝶折扇')
+    await observeClaims({ root, text: '扇子剑刀是我折的', day: '2026-12-01', now: NOW })
+    const r = await observeClaims({ root, text: '那个扇子剑刀我没折过。', day: '2026-12-02', now: NOW + DAY })
+    assert.equal(r.disputed, 1)
+    const lines = (await readEvents(root)).events.filter((e) => e.type === 'meta' && String(e.text).startsWith('claim:'))
+    assert.ok(
+      lines.some((e) => e.text === 'claim:2026-12-02 disputed 折 扇子剑刀'),
+      '收回去的那条按同一件记下来，以后算误报样本',
+    )
+    // 同一件收过一次就够了；「那个我没做过」这种说不出名字的不认。
+    assert.equal((await observeClaims({ root, text: '扇子剑刀我没折过。', day: '2026-12-03', now: NOW + 2 * DAY })).disputed, 0)
+    assert.equal((await observeClaims({ root, text: '那个我没做过。', day: '2026-12-03', now: NOW + 2 * DAY })).disputed, 0)
+  })
+})
+
+test('这条账不进她的检索：claim 行永远翻不到（回归，2026-12-03）', () => {
+  const events = [
+    { id: 'u1', type: 'utterance', text: '我折了扇子', ts: '2026-12-01T10:00:00+08:00' },
+    { id: 'c1', type: 'meta', text: 'claim:2026-12-01 borrowed 折 扇子', ts: '2026-12-01T10:00:01+08:00' },
+  ]
+  const got = searchEvents(events, '扇子')
+  assert.ok(got.rows.some((r) => r.id === 'u1'), '她自己的话照常翻得到')
+  assert.ok(!got.rows.some((r) => r.id === 'c1'), 'claim 是 meta，不在她的放行表里')
+  const all = searchEvents(events, '')
+  assert.ok(!all.rows.some((r) => r.id === 'c1'), '按时间翻也不带出来')
 })
