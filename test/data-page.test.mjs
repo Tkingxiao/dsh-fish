@@ -363,7 +363,7 @@ test('恢复回执：只记了个数的那几个算进真实条数，「没列�
   assert.doesNotMatch(msg, /还有 \d+ 个没列出来/)
 })
 
-// ---- 2026-11-14 用户 m02555：点「往云端送」点不开，得说是缺什么 ----
+// ---- 2026-11-14 设计约束：点「往云端送」点不开，得说是缺什么 ----
 
 test('云端开关：一个地方都没有时不开，并且说清楚先去哪儿加', async () => {
   const { tree, sets } = await render({ tab: 'data', cloudOpen: true, cloudState: { targets: [], kinds: [] } })
@@ -374,7 +374,7 @@ test('云端开关：一个地方都没有时不开，并且说清楚先去哪�
   })
   assert.equal(posted, 0, '缺东西时不该把开关状态提交上去')
   assert.equal(last(sets, 'cloudOn'), undefined, '开关不该动')
-  // 2026-11-14 用户 m03127：这句必须贴在开关旁边，不能写到卡片最底下——云端那层很长，
+  // 这句必须贴在开关旁边，不能写到卡片最底下——云端那层很长，
   // 写了等于没写。所以断言它落在 cloudGate 里，而不是 cloudMsg。
   const msg = last(sets, 'cloudGate')
   assert.ok(msg, '点了必须有回话，不能只回弹')
@@ -401,7 +401,7 @@ test('云端开关：地方都列出来了但一个都没填完时，指到「�
 })
 
 test('云端开关：地方都在、但全被「先停一停」关着时，说清要先开一个', async () => {
-  // 2026-11-14 用户 m03127 报「关了之后点不开」：真正会踩到的是这一种——
+  // 2026-11-14 回归场景：「关了之后点不开」：真正会踩到的是这一种——
   // 目标还在、也填完了，只是每一条都被单独关了。原来这里只判 ready，会直接放行然后
   // 后端因为「没有能用目标」把开关顶回来，看着就像点不开。
   const { tree, sets } = await render({
@@ -437,7 +437,7 @@ test('云端开关：有一个能用的地方时正常打开，并清掉上一�
   assert.equal(last(sets, 'cloudGate'), '', '打开之后那句拦人的话要消失')
 })
 
-// ---- 2026-11-14 用户 m03127：「加一个」一进来就是灰的 ----
+// ---- 2026-11-14 设计约束：「加一个」一进来就是灰的 ----
 
 test('「加一个」一进页面就能点：下拉画着第一项，按钮就不能是灰的', async () => {
   // 原因：select 的 value 是空串时浏览器会把第一项**画**出来，看着像选中了、值还是空的，
@@ -453,12 +453,10 @@ test('「加一个」一进页面就能点：下拉画着第一项，按钮就�
   assert.equal(sel.props.value, 'folder', '下拉的值要落在第一项上，跟眼睛看到的一致')
 })
 
-// ---- 2026-11-14 用户 m03925：「删」一点就没了，说不出自己点了哪颗 ----
-// ---- 2026-11-14 用户 m04053：「这几个按钮根本搞不明白是干什么用的」 ----
+// 云端目标操作的展开与删除确认。
 
 test('每一处默认只露一颗「管理这一处」，五个动作和说明都藏在里面', async () => {
-  // 原来一排五颗两三个字的按钮（先别用它 / 改 / 测一下 / 删 / 看云上那几份），
-  // 用户原话是「五六个按钮，根本搞不明白是干什么用的」。现在默认一颗，点开才是一列整句。
+  // 默认仅显示管理入口，展开后各动作包含结果说明。
   const target = { id: 't1', kind: 'folder', name: '网盘', label: '文件夹', enabled: true, ready: true, problem: '' }
   const closed = await render({ tab: 'data', cloudOpen: true, cloudState: { targets: [target], kinds: [] } })
   assert.equal(button(closed.tree, '管理这一处').props.disabled, false)
@@ -483,8 +481,7 @@ test('每一处默认只露一颗「管理这一处」，五个动作和说明�
 })
 
 test('「删」要按两下：第一下只是问，第二下才真删', async () => {
-  // 这一颗是整排里唯一不可逆的。用户原话是「不知道点了什么，都点没了」，
-  // 所以第一下只把它变成「真的删掉」，而且还要先点开「管理这一处」才会看到。
+  // 删除需先展开管理入口，再二次确认。
   const target = { id: 't1', kind: 'folder', name: '网盘', label: '文件夹', enabled: true, ready: true, problem: '' }
   const { tree, sets } = await render({ tab: 'data', cloudOpen: true, cloudManage: 't1', cloudState: { targets: [target], kinds: [] } })
   const del = button(tree, '删掉这一处')
@@ -515,7 +512,7 @@ test('「删」要按两下：第一下只是问，第二下才真删', async ()
 })
 
 test('刷新状态：点了必须留下「刷过了 + 看到了什么 + 几点」，不能一声不吭', async () => {
-  // 用户 m03127：「刷新状态的按钮，点了之后好像也没有变化」——原来只重拉一次、写同样的字。
+  // 「刷新状态的按钮，点了之后好像也没有变化」——原来只重拉一次、写同样的字。
   const st = { enabled: false, targets: [], due: false, dueWhy: '关着', lastName: '', localDir: '', newest: null, queue: {} }
   const { tree, sets } = await render({ tab: 'data', cloudOpen: true, cloudState: st })
   const btn = button(tree, '刷新状态')
@@ -538,10 +535,10 @@ test('刷新状态：接口不通时也要说人话，不能静默', async () =>
   assert.match(String(msg), /连不上/)
 })
 
-// ---- 2026-11-14 用户 m03127：「只删它自己传上去的那些，别的东西不碰」看不懂 ----
+// ---- 2026-11-14 设计约束：「只删它自己传上去的那些，别的东西不碰」看不懂 ----
 
 test('「每个地方留几份」的说明要讲明白删的是哪些文件，别用「它自己」这种指代', async () => {
-  // 2026-11-14 用户 m03310：云端那层默认折叠，要展开才看得到这段说明。
+  // 云端那层默认折叠，要展开才看得到这段说明。
   const { tree } = await render({ tab: 'data', cloudOpen: true })
   const all = cardText(tree, '备份与恢复')
   assert.match(all, /每个地方留几份/)
@@ -560,7 +557,7 @@ test('备份与恢复是一张卡：手动、自动、云端三层都在里面',
   assert.equal(card.props.className, 'card full', '三层塞一窄列会挤成竖缝，这张要整行宽')
 })
 
-// ---- 2026-11-14 用户 m02795：自动备份那层只留「存在哪儿」，两个重复入口撤掉 ----
+// ---- 2026-11-14 设计约束：自动备份那层只留「存在哪儿」，两个重复入口撤掉 ----
 
 test('自动备份那层不再有「从这份恢复」和「现在存一份」——要存/要恢复都走上面手动那两颗', async () => {
   const autoState = {
@@ -597,7 +594,7 @@ test('自动备份那层：路径还没读到时按钮禁用，并说「刷新�
   assert.match(cardText(tree, '备份与恢复'), /刷新/)
 })
 
-// ---- 2026-11-14 用户 m03310：云端默认折叠 / 选目录走文件选择器 / 两个数字框并排 ----
+// ---- 2026-11-14 设计约束：云端默认折叠 / 选目录走文件选择器 / 两个数字框并排 ----
 
 test('云端那层默认折叠：一进来只有标题和一颗「展开」，设置项都不在页面上', async () => {
   const { tree } = await render({ tab: 'data', cloudState: { enabled: false, targets: [] } })
@@ -669,7 +666,7 @@ test('自动备份的两个数字框并排一格，不各占一行', async () =>
   assert.equal(sameRow.length, 1, '两个框要在同一个 row 里并排')
 })
 
-// ---- 2026-11-14 用户 m04003：云端那四个旋钮摆成 2×2，加密与渠道往下挪 ----
+// ---- 2026-11-14 设计约束：云端那四个旋钮摆成 2×2，加密与渠道往下挪 ----
 
 test('云端那四个旋钮摆成 2×2：左上开不开、右上多久、左下连不连最新、右下留几份', async () => {
   // 原来四个竖着排四行，要上下扫四遍才拼得出「现在到底怎么在送」。
@@ -758,7 +755,7 @@ test('取到本机：口令不对时原样端上来，不能变成一句「失�
 })
 
 test('没设口令时「没有口令就没法加密」只说一遍', async () => {
-  // 用户 m03579：那句话原来出现两次（手写文案一遍、passProblem 一遍）。
+  // 那句话原来出现两次（手写文案一遍、passProblem 一遍）。
   const { tree } = await render({
     tab: 'data',
     cloudOpen: true,
@@ -787,7 +784,7 @@ test('设过口令之后那句换成了「存在哪、丢了会怎样」', async
   assert.ok(!all.includes('没有口令就没法加密'), '设过了就不该再说这句')
 })
 
-// ---- 2026-11-14 用户 m03675 / m03709：从备份恢复要能直接吃下 .enc ----
+// ---- 2026-11-14 设计约束：从备份恢复要能直接吃下 .enc ----
 
 /** 冒充一个 File：够 restoreFromFile 用的那几个方法（slice/arrayBuffer/text）。 */
 function fakeFile(bytes, { name = '大肥鱼-自动-20261114-100429.json.enc' } = {}) {
@@ -804,7 +801,7 @@ function fakeFile(bytes, { name = '大肥鱼-自动-20261114-100429.json.enc' } 
 const ENC_HEAD = Buffer.from('DSHFISH1', 'ascii')
 
 test('选文件的对话框不再只列 json——不然 .json.enc 根本看不见', async () => {
-  // 用户 m03709：「点击之后是默认选择json文件，你得改成选择所有文件，这样才能显示enc文件」
+  // 「点击之后是默认选择json文件，你得改成选择所有文件，这样才能显示enc文件」
   const { tree, made } = await render({ tab: 'data' })
   button(tree, '从备份恢复').props.onClick()
   const input = made.find((el) => el.tag === 'input')

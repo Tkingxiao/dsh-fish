@@ -50,7 +50,7 @@ function fakeCtx({ allow = true, promptImpl } = {}) {
     sessionController: {
       async create({ sessionId, cwd }) { creates.push({ sessionId, cwd }); if (sessions.has(sessionId)) throw new Error('exists'); sessions.add(sessionId) },
       async prompt(payload) { prompts.push(payload); if (promptImpl) await promptImpl(payload) },
-      // 2026-11-04（用户 m00428）：叫醒不再走 prompt()——它内部写死 source.kind='user'，
+      // 叫醒不再走 prompt()——它内部写死 source.kind='user'，
       // 那条消息在前端永远是一句「他打的字」。现在走 resolveAgent() → agent.followup()。
       // 这里把 followup 收到的东西记成 { sessionId, content } 的形状，
       // 跟原来 prompt(payload) 的 payload 兼容，下面那些断言不用改写。
@@ -89,7 +89,7 @@ test('插件元信息：名字与 inject', () => {
   assert.equal(name, 'dsh-fish')
   assert.ok(Array.isArray(inject), 'inject 必须是数组（写成对象会让 sessionController 静默丢失）')
   for (const k of ['sessionController', 'tools', 'webServer', 'connection']) assert.ok(inject.includes(k), `缺 ${k}`)
-  // 2026-10-30（m02961）：可选服务不能写进 inject。cordis 的规则是「少一个就整个插件不启动」，
+  // 可选服务不能写进 inject。cordis 的规则是「少一个就整个插件不启动」，
   // 而且不报错——一个只影响一条功能的服务，不该有让插件整个消失的权力。
   assert.ok(!inject.includes('userQuestions'), 'userQuestions 必须运行时探测，不能进 inject')
 })
@@ -288,9 +288,7 @@ test('请求体里的中文即使被 TCP 切断也要完整还原（跨 chunk �
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/config'))
 
-    // 真机病史（2026-10-23）：她回「传过来的字是碎的，我认不出」。
-    // 根因是 readBody 用 `data += chunk`，Buffer 隐式 toString 按 latin1 逐字节拆中文
-    // → 送进去的是 \ufffd 一串替换符。这条测试就是钉死它：切点故意落在汉字中间。
+    // 切点位于 UTF-8 多字节字符内部，验证先合并 Buffer 再解码，避免逐块转换产生替换符。
     const payload = JSON.stringify({ avoid: { keywords: ['恐怖片', '血腥'] } })
     const bytes = Buffer.from(payload, 'utf8')
     const parts = []
@@ -356,7 +354,7 @@ test('日记默认不可见：只给日期，不给正文', async () => {
 })
 
 test('日记可见时一天一页：默认只给最新一天，?day= 取指定那天', async () => {
-  // 2026-10-26（用户 m01201）：日记攒到几十天之后，一次全发给前端既慢又没法看。
+  // 日记攒到几十天之后，一次全发给前端既慢又没法看。
   // 现在 /diary 只给「日期目录 + 最新一天」，翻页按 day 单独取。
   await withRoot(async (root) => {
     await writeConfig(normalizeConfig({ diary: { enabled: true, visible: true } }), root)
@@ -440,14 +438,14 @@ test('唤醒消息只剩一句触发语，处境走 system prompt 段不进对�
     assert.equal(prompts.length, 1)
     const text = prompts[0].content[0].text
 
-    // 2026-11-05（用户 m02223 真机复核）：这条消息是开启这一轮的「回合触发条」，
+    // 这条消息是开启这一轮的「回合触发条」，
     // 前端标题只看 source.kind；form/summary 对触发条无效，客户端也没有小胶囊那种画法。
     // 正文仍是空白信号 —— 写什么都会被她当成别人说的话。
     assert.equal(prompts[0].source.kind, 'fish-wake', '来源必须是 fish-wake，否则前端又画成用户气泡')
     assert.equal('form' in prompts[0].source, false, '触发条不读 form，别再加回来')
     assert.equal('summary' in prompts[0].source, false, '触发条不读 summary，别再加回来')
     assert.equal(text.trim(), '', `正文必须还是空白信号，现在是：${text.slice(0, 80)}`)
-    // 2026-10-26（用户 m00507）：原来是「……」，她当成用户发来的一句话去猜，
+    // 原来是「……」，她当成用户发来的一句话去猜，
     // 侧栏标题还被生成成「Error」。
     assert.ok(!text.includes('……'), '不能再拿省略号当触发语')
     assert.ok(!text.includes('醒一醒'), '触发语本身也不该出现——她读到的就是一句莫名其妙的话')
@@ -512,7 +510,7 @@ test('回归：手动唤醒的 dateKey 是纯日期，不污染 browse/日记/�
   })
 })
 
-// 2026-10-31（用户 m02943 / m03076）：手动点叫醒，卡池空了也得醒。
+// 手动点叫醒，卡池空了也得醒。
 // 原来手动这条路只把当天 counts 清零，模板冷却和 cond 一样要过；stage 1 五张卡
 // 一旦都出不来，点多少次都回「没有满足条件的事件模板（今天不打扰）」——
 // 人按了铃，里面说「今天没什么事」。
@@ -566,7 +564,7 @@ test('手动唤醒：当天次数已经用满，仍然拒绝（配额不因手�
   })
 })
 
-// 2026-11-04（用户 m01466）：设置页那个按钮点多少次就投多少次。
+// 设置页那个按钮点多少次就投多少次。
 //
 // 真机事故：13:32:38 叫醒一次，11 秒后又被点一次（两次都是 test_first 模板）。
 // 第一轮跑完 17 秒 → turn/end 把 fish:wake 处境清掉；第二次投出去时已经没处境了，
@@ -616,7 +614,7 @@ test('手动唤醒：隔得够久就照常叫（间隔不是把按钮关掉）',
   })
 })
 
-// 2026-11-05（用户 m03265）：这条原来断言 `creates.length === 1`，即每次叫醒都
+// 这条原来断言 `creates.length === 1`，即每次叫醒都
 // `sc.create({ sessionId, cwd: herDir })` 一次。那个 create 的语义是「我要用这一条」，
 // 宿主对跑过 turn 的会话给不出来，于是静默另开一条空白会话 —— 每叫醒一次多一条空壳。
 // 现在会话活着就**不建**，所以这里改成正向断言「一条都不建」；
@@ -654,7 +652,7 @@ test('探活失败才退回建会话，且 cwd 是她自己的空房间（不是
   })
 })
 
-// 回归（2026-10-26 用户 m00507「叫醒之后，对话到了未分组」）：
+// 回归（2026-10-26 「叫醒之后，对话到了未分组」）：
 // 手动唤醒原来每次都伪造一个 `fish-wake-<日期>-manual-<ts>` 当会话 id，
 // 宿主不认识它 → 按 cwd 新建一条 → 那条会话不在任何工作区的 sessionIds 里，
 // 侧栏只能把它丢进「未分组」，用户在「大肥鱼的家」里根本看不见。
@@ -802,7 +800,7 @@ test('工具面白名单：拼错的名字不许保存，合法名字按全角�
   })
 })
 
-// 2026-10-27 用户反馈（m00974）：她第一次醒来时自己猜「大概不是我的时段」，
+// 2026-10-27 用户反馈：她第一次醒来时自己猜「大概不是我的时段」，
 // 用户还以为是自己没给权限。叫醒先把「几点、谁让醒」说清楚，别留给她猜。
 test('叫醒的时间行：手动的说清谁按的，定时的说清是她自己醒的', () => {
   const at = (h, m) => new Date(2026, 9, 27, h, m)
@@ -849,7 +847,7 @@ test('调度器 skip 日志：同一小时同一原因只记一条，换小时�
   assert.match(nextDay, /^2026-10-29T22\|/)
 })
 
-// 0.7.4（用户 m00659 C）：手动叫醒也要认「她不在家」。
+// 0.7.4：手动叫醒也要认「她不在家」。
 // tick() 早就有这道闸门，理由写在调度器里：两条会话并行会互相踩 events.jsonl，
 // 还会在侧栏里凭空多出一条「家里醒了」的对话。手动 /wake 以前绕过去了。
 test('手动唤醒：她在外面时不该把家里那条叫醒', async () => {
@@ -881,7 +879,7 @@ test('手动唤醒：她在外面时不该把家里那条叫醒', async () => {
     assert.match(String(r.why), /家里这条先不叫她/, `要说清为什么没叫：${r.why}`)
     assert.equal(prompts.length, 0, '一条 prompt 都不许发出去')
 
-    // 0.7.7（用户 m02022）：被挡住时必须留一行日志。以前这里是静默 return，
+    // 0.7.7：被挡住时必须留一行日志。以前这里是静默 return，
     // 日志里什么都没有 → 事后分不清「用户没点」和「点了被挡回去」。
     const logged = await readFile(logFile(root), 'utf8')
     assert.match(logged, /叫醒被挡住了（outing）/, `被挡住要在 dsh-fish.log 里留痕：${logged.slice(-400)}`)
@@ -955,7 +953,7 @@ test('解禁申请真的会落盘（不再被 source 误判成她写的）', asy
   })
 })
 
-// 2026-10-29（用户 m02241）：出门期间 tick 每 60 秒跑一次，原来每次都写一条
+// 出门期间 tick 每 60 秒跑一次，原来每次都写一条
 // 「away 现在在外面：X · 已 N 分钟」。出门一整晚就是几百行同样的字，
 // 真正的异常（装备没挂上、台账冲突）被淹在里面看不见。
 // 现在只在这一趟第一次看到时记一行；台账冲突才是每次都要说的异常。

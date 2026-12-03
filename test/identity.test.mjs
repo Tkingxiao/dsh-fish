@@ -1,7 +1,7 @@
 /**
  * identity.test.mjs —— 身份走 system prompt，不走对话（2026-10-25 改）
  *
- * 背景（用户 m04984）：他在面板里看见她每轮都带着「规则约束 / 人格设定」，要求
+ * 背景：他在面板里看见她每轮都带着「规则约束 / 人格设定」，要求
  * 除开发环境外，用户绝对看不到提示词。
  *
  * 根因（内核 0.2.1-rc.3 已核实）：`home/AGENTS.md` 走的是宿主的「工作区指令」，
@@ -91,6 +91,26 @@ test('identityText：文件不存在返回空串，不抛', () => {
   assert.equal(identityText(root), '')
 })
 
+test('identityText：换 root 或文件删除后不返回上一份身份', () => {
+  resetIdentityCache()
+  const a = tmp()
+  const b = tmp()
+  try {
+    fs.mkdirSync(join(a, 'home'))
+    const file = selfDocPath(a)
+    fs.writeFileSync(file, 'A identity')
+    assert.equal(identityText(a), 'A identity')
+    assert.equal(identityText(b), '')
+    assert.equal(identityText(a), 'A identity')
+    fs.unlinkSync(file)
+    assert.equal(identityText(a), '')
+  } finally {
+    resetIdentityCache()
+    fs.rmSync(a, { recursive: true, force: true })
+    fs.rmSync(b, { recursive: true, force: true })
+  }
+})
+
 test('identityText：读到文件内容，改文件后（mtime 变）能拿到新内容', async () => {
   resetIdentityCache()
   const root = tmp()
@@ -128,7 +148,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   assert.equal(typeof sec.text, 'function', 'text 必须是函数：每轮组装时现读，文件变了立即生效')
   assert.equal(sec.text(), '我是她')
 
-  // 第一段：交接页（2026-11-15，用户 m01722）。平时空；只在换房后他开口的第一轮挂，
+  // 第一段：交接页。平时空；只在换房后他开口的第一轮挂，
   // 排 8450——在身份段（8500）前面，读起来像「先把上一间屋子接着」，而不是生平里的又一段。
   const handoff = calls[2]
   assert.equal(handoff.name, HANDOFF_SECTION)
@@ -163,7 +183,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   clearWakeSection()
   assert.equal(wakeNow.text(), '')
 
-  // 第三段：手边有什么（2026-10-29，用户 m01276）。收不窄的工具靠这段说清。
+  // 第三段：手边有什么。收不窄的工具靠这段说清。
   const tools = calls[3]
   assert.equal(tools.name, TOOLS_SECTION)
   assert.equal(tools.order, TOOLS_ORDER)
@@ -181,7 +201,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   assert.equal(typeof cue.text, 'function', '每一句都要现算，不能冻住')
   assert.equal(cue.text(), '', '这一句没碰到旧话就不占段位')
 
-  // 第五段：本子上记着什么（2026-11-14，用户 m00533）。只说有哪些东西可翻，一个数字都不报
+  // 第五段：本子上记着什么。只说有哪些东西可翻，一个数字都不报
   // （note.js/appoint.js 的「不吃状态」硬约束）；它排在最末（9500），内容会变——
   // system prompt 缓存按前缀算，只让它自己失效。
   const catalog = calls[4]
@@ -191,7 +211,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   assert.equal(typeof catalog.text, 'function', '本子改了下一轮就要生效，不能冻住')
   assert.equal(catalog.text(), '', '本子是空的就不占段位')
 
-  // 第七段：规矩 + 本子上还开着的事（2026-11-20，issue #159，用户 m01439）。
+  // 第七段：规矩 + 本子上还开着的事（issue #159）。
   // 排 9550：在 catalog 与 cue 之间——规矩几乎不变，放进稳定前缀不带走后面；
   // cue 每轮都可能变，它排在规矩后面才不会把规矩带掉。
   const rules = calls[5]
@@ -405,7 +425,7 @@ test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', () => {
   assert.equal(r2.ok, false)
 })
 
-// issue #110（2026-11-13 用户 m01547 的真机文档）：同一轮里工具回执之后，
+// issue #110：同一轮里工具回执之后，
 // 身份文档被 refreshSelfDoc 重写了，宿主第 2 步重新组装出**不一样**的 system prompt
 // 再下发一次——她把这个形状读成「又被叫醒了一次」，于是补一句话收尾。
 // 修法：身份段一轮只读一次盘，中途写盘只影响下一轮。
@@ -571,11 +591,11 @@ test('index.js：先写身份文本、再注册身份段、最后才建屋子', 
 })
 
 test('默认预算 1200 → 1800 → 2400 → 2800 → 3600，且三处（配置、常量、界面）一致', () => {
-  // 2026-11-03（用户 m00998）：1800 / 2000 都挤掉「你被打脸过」，2200 反而挤掉
+  // 1800 / 2000 都挤掉「你被打脸过」，2200 反而挤掉
   // 「你对自己的说法」（更糟），2400 才一段不丢。三个数必须一起动，否则界面里
   // 显示的和真正用的不是一个数。
-  // 2026-11-14（用户 m00533）：加「还没收尾的」一行后 2400 又开始挤打脸，提到 2800。
-  // 2026-11-24（用户 m05523）：加进「你认识的{T}」之后，把认识的人摆满再叠上
+  // 加「还没收尾的」一行后 2400 又开始挤打脸，提到 2800。
+  // 加进「你认识的{T}」之后，把认识的人摆满再叠上
   // 日常长的判断，实测要 3437 字才一段不丢；2800 会先丢「你对自己的说法」与
   // 「更早以前」，提到 3600（3437 + 一点余量）。
   assert.equal(DEFAULTS.memory.docBudget, 3600)
@@ -599,7 +619,7 @@ test('say.js 不再把身份/工具说明塞进 user 消息（否则用户能在
 })
 
 // ---------------------------------------------------------------------------
-// 0.8.5（用户 m01579 拍板 B 案）：宿主的 "You are a coding agent…" 排在
+// 0.8.5：宿主的 "You are a coding agent…" 排在
 // 她的身份段前面七千多字，她先认下那句空话。改部署配置会影响所有 agent，
 // 所以只在她那条会话的组装链上整改：摘掉那一段、把身份段提到最前。
 // ---------------------------------------------------------------------------
@@ -1016,7 +1036,7 @@ test('attachAssembleFix：整改过程炸了也必须原样放行（不能让她
   assert.equal(out, frozen, '抛了就把宿主原来那份原样交回去')
 })
 
-// ---- 四段最容易变的内容挪到最后（0.8.10，用户 m00315）----
+// ---- 四段最容易变的内容挪到最后（0.8.10）----
 
 const ID_DOC = [
   '## 你是谁',
@@ -1043,7 +1063,7 @@ test('splitVolatileIdentity：会变的那几段剪出来，其余原样、顺�
   assert.match(volatile, /## 你读到的一句话/)
   assert.match(volatile, /## 你被打脸过/)
   assert.match(volatile, /## 你对自己的说法/)
-  // 2026-11-27（用户 m00465）：那句话里的 N 每多一条判断就 +1，也剪走
+  // 那句话里的 N 每多一条判断就 +1，也剪走
   assert.match(volatile, /## 更早以前/, '「还有 N 条更早的」那一行会变')
   assert.ok(!stable.includes('你被打脸过'))
   assert.ok(!stable.includes('读到的一句话'))

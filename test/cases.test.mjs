@@ -119,7 +119,7 @@ test('CASE-WHO-03 不知道是谁说的：不记，宁缺不歪', async () => {
 })
 
 test('CASE-WHO-04 群里的主人说的进 heard，但不算「他来过」', async () => {
-  // 事故：群聊 heard 被当联系人事件，冷落检测永远不触发（2026-11-08，m00394）。
+  // 事故：群聊 heard 被当联系人事件，冷落检测永远不触发。
   await withRoot(async (root) => {
     const r = await rememberGroupWord(root, {
       text: '我回来了，群里先说一声',

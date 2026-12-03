@@ -14,6 +14,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promises as fs } from 'node:fs'
 
 import {
   appendEvent,
@@ -43,6 +44,65 @@ test('readEvents：同一份没变的文件，第二次不再回盘', async () =
     // 命中缓存时返回的是同一个结果对象——这正是「没有重新解析」的证据
     assert.equal(a, b, '第二次读应当命中缓存（同一个结果对象）')
     assert.equal(b.events[0].text, '起点', '命中也要给出完整内容')
+  })
+})
+
+test('readEvents：并发冷读和等价 root 共用一次读取与解析', async (t) => {
+  await withRoot(async (root, file) => {
+    await appendEvent({ type: 'seed', text: '起点' }, CTX, root)
+    resetEventsCache()
+    const read = fs.readFile.bind(fs)
+    let reads = 0
+    t.mock.method(fs, 'readFile', (...args) => {
+      if (args[0] === file) reads++
+      return read(...args)
+    })
+    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => readEvents(i % 2 ? root + '/.' : root)))
+    assert.equal(reads, 1)
+    for (const result of results) assert.equal(result, results[0])
+  })
+})
+
+test('readEvents：失败的冷读不污染后续重试', async (t) => {
+  await withRoot(async (root, file) => {
+    await appendEvent({ type: 'seed', text: '起点' }, CTX, root)
+    resetEventsCache()
+    const read = fs.readFile.bind(fs)
+    let fail = true
+    t.mock.method(fs, 'readFile', (...args) => {
+      if (args[0] === file && fail) { fail = false; return Promise.reject(new Error('temporary read error')) }
+      return read(...args)
+    })
+    await assert.rejects(readEvents(root), /temporary read error/)
+    assert.equal((await readEvents(root)).events[0].text, '起点')
+  })
+})
+
+test('readEvents：冷读在途时换文件，迟到结果不能覆盖新版本缓存', async (t) => {
+  await withRoot(async (root, file) => {
+    await appendEvent({ type: 'seed', text: '起点' }, CTX, root)
+    resetEventsCache()
+    const read = fs.readFile.bind(fs)
+    let ready
+    let release
+    const started = new Promise((resolve) => { ready = resolve })
+    const gate = new Promise((resolve) => { release = resolve })
+    let first = true
+    t.mock.method(fs, 'readFile', async (...args) => {
+      const raw = await read(...args)
+      if (args[0] === file && first) { first = false; ready(); await gate }
+      return raw
+    })
+    const old = readEvents(root)
+    try {
+      await started
+      await writeFile(file, JSON.stringify({ id: 'new', v: 1, type: 'meta', text: 'new version' }) + '\n')
+      const fresh = await readEvents(root)
+      release()
+      assert.equal((await old).events[0].text, '起点')
+      assert.equal(await readEvents(root), fresh)
+      assert.equal(fresh.events[0].text, 'new version')
+    } finally { release(); await old }
   })
 })
 

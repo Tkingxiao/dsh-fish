@@ -1,7 +1,7 @@
 /**
  * env.d.ts —— 零依赖环境下的 Node.js 内置模块与全局对象最小类型声明
  *
- * 铁律要求 `devDependencies` 保持 `{}`，不装 `@types/node`；
+ * 约束要求 `devDependencies` 保持 `{}`，不装 `@types/node`；
  * 本文件提供插件实际用到的 `node:*` 内置模块与 `Buffer`/`process` 声明，
  * 让本地 IDE 语言服务与 CI `npx tsc -p jsconfig.json --noEmit` 在零安装状态下直接通过。
  */

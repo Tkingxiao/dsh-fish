@@ -83,7 +83,7 @@ test('写过多次时取最后一次', () => {
   ]), '新名')
 })
 
-// 2026-12-01（用户 m01252）：星图上不再预设「主人」——她怎么叫{T}，那个点就写什么。
+// 星图上不再预设「主人」——她怎么叫{T}，那个点就写什么。
 test('星图上主人那个点写她叫他的名字，还没称呼时写「你」', async () => {
   const { buildViewData } = await import('../lib/memorymap.js')
   const at = '2026-11-01T10:00:00.000Z'
@@ -95,7 +95,7 @@ test('星图上主人那个点写她叫他的名字，还没称呼时写「你�
   assert.equal(blank.nodes.find((n) => n.id === 'person:owner').text, '你')
 })
 
-// 2026-12-01（用户 m01484）：听来的话要连到说话的人——以前 `heard` 只是带一行 `from`
+// 听来的话要连到说话的人——以前 `heard` 只是带一行 `from`
 // 的孤立点，图上看不出她在谁名下听到的。
 test('星图：听来的话连到说话的人（2026-12-01）', async () => {
   const { buildViewData } = await import('../lib/memorymap.js')

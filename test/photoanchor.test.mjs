@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile, mkdir, readdir } from 'node:fs/promises'
 import { writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 
 import { keepPhoto, pruneAnchors, anchorRelOf, anchorAbsOf, ANCHOR_REL, dayOf } from '../lib/photoanchor.js'
 import { validateEvent } from '../lib/schema.js'
@@ -52,8 +53,7 @@ test('收进来的图：复制到 home/seen/<日期>/，路径跨平台一致', 
     assert.equal(r.ok, true)
     assert.match(r.see.sha, /^[a-f0-9]{64}$/)
     assert.equal(r.see.ext, 'png')
-    // 目录按**本地日历日**分（photoanchor.dayOf），不能写死某一天：
-    // 写死 2026-12-03 的版本一过本机午夜就红（2026-12-04 00:07 实测）。
+    // 存储目录按图片记录中的本地日历日计算，避免跨日运行时失效。
     const day = dayOf(r.see.at)
     assert.equal(r.rel, `${ANCHOR_REL}/${day}/${r.see.sha.slice(0, 16)}.png`)
     assert.ok(r.abs.includes(join('home', 'seen', day)))
@@ -100,6 +100,36 @@ test('超出上限只删图，不删别的：最久没动过的先走', async ()
     assert.equal(removed, 1)
     const after = await readdir(join(root, ANCHOR_REL, day))
     assert.equal(after.length, 2)
+  })
+})
+
+test('jpeg 别名与大写扩展名存成 jpg', async () => {
+  await withRoot(async (root) => {
+    for (const ext of ['jpeg', 'JPEG', 'jpe']) {
+      const path = await putImage(root, `received.${ext}`)
+      const kept = await keepPhoto(root, { path })
+      assert.equal(kept.ok, true)
+      assert.equal(kept.see.ext, 'jpg')
+    }
+  })
+})
+
+test('新图保存存储日；更换时区后，新旧引用都能找回原图', async () => {
+  await withRoot(async (root) => {
+    const path = await putImage(root)
+    const kept = await keepPhoto(root, { path, now: Date.parse('2026-12-03T01:00:00Z') })
+    assert.equal(kept.ok, true)
+    const event = validateEvent({ type: 'utterance', text: '这张图。', see: kept.see }, { day: 1 })
+    assert.equal(event.see.day, kept.see.day)
+    const mod = new URL('../lib/photoanchor.js', import.meta.url).href
+    const code = `import { anchorRelOf } from ${JSON.stringify(mod)}; process.stdout.write(anchorRelOf(JSON.parse(process.argv[1]), process.argv[2]))`
+    const { day, ...legacy } = kept.see
+    for (const see of [event.see, legacy]) {
+      for (const TZ of ['Asia/Shanghai', 'America/Los_Angeles']) {
+        const rel = execFileSync(process.execPath, ['--input-type=module', '-e', code, JSON.stringify(see), root], { env: { ...process.env, TZ }, encoding: 'utf8' })
+        assert.equal(rel, kept.rel)
+      }
+    }
   })
 })
 

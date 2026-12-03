@@ -39,6 +39,7 @@ import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js
 import { listUnclaimed } from '../lib/unclaimed.js'
 
 const HER_SESSION = 's-her'
+const pendingCallbacks = new Set()
 
 async function tmpRoot(home = {}) {
   const root = await mkdtemp(join(tmpdir(), 'fish-turns-'))
@@ -71,7 +72,16 @@ function fakeCtx() {
       return () => set.delete(fn)
     },
     emit(ev, ...args) {
-      for (const fn of handlers.get(ev) ?? []) fn(...args)
+      const tasks = []
+      for (const fn of handlers.get(ev) ?? []) {
+        const task = fn(...args)
+        if (task?.then) {
+          pendingCallbacks.add(task)
+          task.finally(() => pendingCallbacks.delete(task))
+          tasks.push(task)
+        }
+      }
+      return Promise.all(tasks)
     },
     sessionController: {
       async create() {
@@ -166,8 +176,42 @@ async function waitFor(fn, timeout = 15000) {
 
 /** 给异步结账留一点时间，再断言"确实没记" */
 async function settled() {
+  while (pendingCallbacks.size) await Promise.all([...pendingCallbacks])
   await new Promise((r) => setTimeout(r, 80))
 }
+
+test('人话读盘尚未完成时连续收到回复与两次结束：按原顺序结账，不丢原话或轮数', async (t) => {
+  const fs = (await import('node:fs')).promises
+  const root = await tmpRoot()
+  const read = fs.readFile.bind(fs)
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  t.mock.method(fs, 'readFile', async (path, ...args) => {
+    if (String(path) === join(root, 'home.json')) await gate
+    return read(path, ...args)
+  })
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root, log: () => {} })
+  try {
+    ctx.emit('session/event', session(), humanMsg('第一轮的问题'))
+    ctx.emit('session/event', session(), herMsg([{ type: 'text', text: '第一轮的回答。' }]))
+    ctx.emit('session/event', session(), TURN_END)
+    ctx.emit('session/event', session(), humanMsg('第二轮的问题'))
+    ctx.emit('session/event', session(), herMsg([{ type: 'text', text: '第二轮的回答。' }]))
+    const done = ctx.emit('session/event', session(), TURN_END)
+    release()
+    await done
+    assert.equal((await homeStatus(root)).turns, 2)
+    const rows = await recentExchanges(root)
+    assert.equal(rows.length, 2)
+    assert.deepEqual(rows.map((r) => r.her).sort(), ['第一轮的回答。', '第二轮的回答。'].sort())
+  } finally {
+    release()
+    await settled()
+    off()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
 
 test('来源判据：真人 / 插件 / 上下文 / 外渠道 分得清', () => {
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'uuid-1', clientTimeZone: 'Asia/Shanghai' } }), 'human')
@@ -226,9 +270,9 @@ test('来源判据：真人 / 插件 / 上下文 / 外渠道 分得清', () => {
   assert.equal(classifyMessage({ source: { kind: 'qq', scene: 'private' } }), 'human')
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'uuid-5', clientTimeZone: 'Asia/Shanghai', scene: 'desk' } }), 'human')
 
-  // 2026-11-08（用户 m00394）：群里他本人说的那句。
+  // 群里他本人说的那句。
   // 桥按 QQ 号判、给 owner:true；插件一个字都不猜（nickname 自由字符串，猜错比不写更糟）。
-  // 它仍是 group 场次：进记忆，但不涨轮数、不写 seen——边界在 m00394 里点过名。
+  // 它仍是 group 场次：进记忆，但不涨轮数、不写 seen——遵循群聊不计联系的规则。
   assert.equal(classifyMessage({ source: { kind: 'qq', scene: 'group', owner: true } }), 'group-owner')
   // 标了 guest 的按外客走，owner 再多也不认——两句话打架时按更保守的那个
   assert.equal(classifyMessage({ source: { kind: 'qq', scene: 'group', owner: true, guest: true } }), 'group')
@@ -253,7 +297,7 @@ test('来源判据：桥先登记过的那一轮，按登记走（issue #96）',
     declareSource({ rpcId: 'bridge-p1', scene: 'private' })
     assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'bridge-p1' } }), 'human')
     // 桥自己发起的轮次（定时提醒、转发）：不是人说的话
-    // 2026-11-26（外部报告 m06323）：桥报了「谁说的」，却没报 scene。
+    // 桥报了「谁说的」，却没报 scene。
     // 现场是「群聊记下来全是{T}说的」——只带 speakerName 的群消息落到 human，
     // 经 hearTurn 记成 heard（他说过的话）。报了别人、又不是 owner:true，就是别人在说话。
     declareSource({ rpcId: 'bridge-s1', speakerId: 'qq:7', speakerName: '张三' })
@@ -318,7 +362,7 @@ test('来源判据：宿主拼的上下文和通知都不算人（2026-11-05）'
     { kind: 'repeat-tool-reminder', form: 'notice' },
     { kind: 'tool-goal', form: 'notice' },
     { kind: 'webhook', form: 'notice' },
-    // 2026-11-21（用户 m00612）：dsh-mnemon 的 runtime memory 注入漏网。
+    // dsh-mnemon 的 runtime memory 注入漏网。
     // kind 固定，form 是 memory-snapshot；两个都要挡住。
     { kind: 'dsh-mnemon' },
     { kind: 'dsh-mnemon', form: 'memory-snapshot' },
@@ -772,7 +816,7 @@ test('补写的 uncommitted 话只留证：不进信念、不覆盖自我叙述�
   }
 })
 
-// 2026-11-02（用户 m01280）：侧栏聊天也是「他来过」，结账时要写一条 meta seen:。
+// 侧栏聊天也是「他来过」，结账时要写一条 meta seen:。
 // 以前只有 capture.js / say.js 写，于是纯聊天聊得再多，冷落检测也看不见。
 test('在侧栏聊完一轮，要留下「他来过」的 seen 标记（冷落检测只认这个）', async () => {
   const root = await tmpRoot()
@@ -1247,7 +1291,7 @@ test('外渠道连着说三句：seen 只写一条，日志也只打一行（别
       const seen = events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:'))
       assert.equal(seen.length, 1, '同一分钟里连说几句只写一条 seen')
 
-      // 2026-11-04（用户 m02556）：日志以前写在这个 if 外面，于是三句就是三行。
+      // 日志以前写在这个 if 外面，于是三句就是三行。
       // 日志重复到看不出哪条是真的，等于这条日志白写。
       const about = lines.filter((l) => l.includes('认识的会话之外的动静'))
       assert.equal(about.length, 1, '同一分钟里连说几句只该打一行日志，不能刷屏')
@@ -1532,7 +1576,7 @@ test('换会话之后要叫醒新会话，不然人看不见它（issue #14 第�
         return raw.wokeFor === 's-new-1' ? raw : null
       })
       assert.equal(saved.wokeFor, 's-new-1')
-      // 2026-11-15（用户 m02909）：`carry-ask-`（问她留不留一句话给下一个房间）
+      // `carry-ask-`（问她留不留一句话给下一个房间）
       // 已经删了。换房之后只该发出这一条叫醒。
       assert.equal(prompted.length, 1, '换房只发叫醒这一条')
       const wakes = prompted
@@ -1572,7 +1616,8 @@ test('换会话之后人还在旧的那条里说话 → 屋子认回它，轮数
     )
 
     const { ctx } = fakeCtx()
-    const off = registerTurns(ctx, { root, log: () => {} })
+    const logs = []
+    const off = registerTurns(ctx, { root, log: (...args) => logs.push(args.join(' ')) })
     try {
       // 人在旧会话里说话——原来这里会被静默丢掉
       ctx.emit('session/event', session(HER_SESSION), humanMsg('我还在旧窗口里说话'))
@@ -1581,6 +1626,8 @@ test('换会话之后人还在旧的那条里说话 → 屋子认回它，轮数
       const h = await waitFor(async () => {
         const st = await homeStatus(root)
         return st.turns > 0 ? st : null
+      }).catch((err) => {
+        throw new Error(`${err.message}\n插件日志：\n${logs.join('\n') || '（空）'}`, { cause: err })
       })
       assert.equal(h.sessionId, HER_SESSION, '屋子该认回他实际在说话的那条')
       assert.equal(h.turns, 1, '轮数接着数，不该停')
@@ -1917,7 +1964,7 @@ test('rotatedTo 那条隔多久说话都认，carry 也留着', async () => {
       })
       assert.equal(h.sessionId, 's-new-1')
       assert.equal(h.turns, 6)
-      // 交接页只在这一轮出现一次（用户 m01722）：他在这间新房间里说的第一轮结完，
+      // 交接页只在这一轮出现一次：他在这间新房间里说的第一轮结完，
       // 那页就该撤掉，不能一直挂在 system prompt 里。
       const gone = await waitFor(async () => {
         const raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
@@ -2740,7 +2787,7 @@ test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m
   }
 })
 
-// 2026-11-30（外部报告：导入时写错的称呼再也改不回来；用户 m01825 拍板 A+B）：
+// 2026-11-30（外部报告：导入时写错的称呼再也改不回来； 拍板 A+B）：
 // 他本人在会话里说「以后叫我 X」，落一条 name-set —— 但只在她起过名之后。
 // 这两条钉的是「真机上那条路真的接上了」：事件从 session/event 进来、走 onHuman。
 test('他本人在会话里改口：她起过名之后，那句「以后叫我」才写成称呼（2026-11-30）', async () => {

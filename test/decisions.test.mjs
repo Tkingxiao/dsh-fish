@@ -1,4 +1,4 @@
-// 判决账（2026-11-29，用户 m00311）：只记不用，坏了不能连累她。
+// 判决账：只记不用，坏了不能连累她。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
