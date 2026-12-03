@@ -38,6 +38,10 @@ const REQUIRED = [
   'tools/',
   // 1.0.2 起文档随包发出：README 里教人打开 docs/，装到本机的人就得真有这几篇。
   'docs/',
+  // 1.1.8 起逐版发布说明搬进 docs/releases/，README 也指过去；包里必须有这一层和索引。
+  'docs/releases/',
+  'docs/releases/README.md',
+  'docs/releases/CHANGELOG.md',
 ];
 
 // 包里不该有的：测试、仓库维护者的东西。
@@ -52,7 +56,7 @@ for (const p of REQUIRED) if (!has(p)) bad.push('缺了 ' + p);
 // 浏览器那半边只认拼好的这一个文件：它一漏，装上的人打开设置页就是空白。
 // 只查 `lib/` 目录在不在不够——白名单改细之后漏掉一个文件，测试和 CI 都看不出来。
 if (!files.includes('lib/client.js')) bad.push('缺了 lib/client.js');
-if (!files.some((f) => /^RELEASE-NOTES-[^/]+\.md$/.test(f))) bad.push('缺了 RELEASE-NOTES-*.md');
+if (!files.some((f) => /^docs\/releases\/RELEASE-NOTES-[^/]+\.md$/.test(f))) bad.push('缺了 docs/releases/RELEASE-NOTES-*.md');
 for (const p of FORBIDDEN) if (has(p)) bad.push('不该有 ' + p);
 
 if (bad.length) {
