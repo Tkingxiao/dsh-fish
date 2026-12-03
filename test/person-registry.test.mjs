@@ -184,7 +184,7 @@ test('her_person：记一个人、看名单、加叫法、并掉记重的', asyn
     assert.match(list.note, /小周/)
     assert.match(list.note, /现实里的人/)
 
-    // 同名不同人（1.1.4，用户 m02973）：允许，靠那句「这是谁」区分。
+    // 同名不同人（1.1.4）：允许，靠那句「这是谁」区分。
     const same = await t.execute({ action: 'add', name: '小周', nature: 'real', note: '另一个小周，做木工的' })
     assert.equal(same.ok, true, '同名、但说清是另一个人，可以再记一个')
     assert.notEqual(same.id, add.id)
@@ -321,7 +321,7 @@ test('名额满了不静默：回一句「记满了」，并给出可以放掉�
   }
 })
 
-// 2026-11-29（用户 m03353）：名单从前固定截 24 条，50 个实名的人里后 26 个永远看不见。
+// 名单从前固定截 24 条，50 个实名的人里后 26 个永远看不见。
 test('her_person 名单不截断：记满 26 个人，最后一个也查得到', async () => {
   const root = await tmpRoot()
   try {
@@ -342,7 +342,7 @@ test('her_person 名单不截断：记满 26 个人，最后一个也查得到',
   }
 })
 
-// 2026-12-01（用户 m01484）：her_people 的第一行永远是{T}本人。
+// her_people 的第一行永远是{T}本人。
 // 名字跟着她此刻怎么叫走——改了称呼，这一行自动换；拿旧称呼去找人也找不到。
 test('her_person 名单第一行是你本人；改了称呼就跟着换（2026-12-01）', async () => {
   const root = await tmpRoot([

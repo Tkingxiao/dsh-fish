@@ -1,10 +1,5 @@
-// 发布前最后一道：核对 `npm pack` 到底装了什么。
-//
-// 起因（2026-11-13）：README 三处教用户跑 `node tools/check-install.mjs`，
-// 但 `package.json` 的 `files` 白名单里没有 `tools/`，装出去的人手里根本没有这个脚本。
-// 这种错只有人记得手动跑 `npm pack --dry-run` 才看得见，所以放进 CI 变红。
-//
-// 跑法：node .github/pack-check.mjs   （零依赖，任意平台）
+// 核对 npm pack 的文件白名单，确保公开安装入口存在且维护文件不进入发布包。
+// 用法：node .github/pack-check.mjs（零依赖，跨平台）。
 import { execFileSync } from 'node:child_process';
 
 // Windows 上 npm 是 .cmd，Node 20+ 不许直接 spawn（EINVAL），经 cmd.exe 起一次。
@@ -33,6 +28,16 @@ const REQUIRED = [
   'CHANGELOG.md',
   'cordis.patch.yml',
   'lib/',
+  'lib/memorymap-html.js',
+  'lib/webui/server.js',
+  'lib/webui/data.js',
+  'lib/webui/settings-store.js',
+  'lib/webui/config-view.js',
+  'lib/webui/ui/index.html',
+  'lib/webui/ui/app.js',
+  'lib/webui/ui/app.css',
+  'lib/webui/ui/icons.svg',
+  'lib/webui/ui/settings-schema.js',
   'media/',
   'scripts/',
   'tools/',
@@ -49,7 +54,8 @@ const REQUIRED = [
 // 前端分片（lib/client/*.js）只是 lib/client.js 的源码，包里已经有拼好的那份；
 // 两份一起发等于把前端带两遍。两个拼接脚本离开分片也跑不了，跟着一起不进包。
 const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md',
-  'lib/client/', 'scripts/build-client.mjs', 'scripts/sync-pressure-formulas.mjs'];
+  'lib/client/', 'scripts/build-client.mjs', 'scripts/sync-pressure-formulas.mjs',
+  'lib/memorymap-page.html', 'scripts/build-map-html.mjs'];
 
 const bad = [];
 for (const p of REQUIRED) if (!has(p)) bad.push('缺了 ' + p);

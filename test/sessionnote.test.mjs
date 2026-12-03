@@ -160,7 +160,7 @@ test('identity.js 里真的调了 deliverQueued（防止它再变回死代码）
   assert.match(src, /deliverQueued\(agent, root/)
 })
 
-// 2026-10-30（用户 m03179）：出门结束的交接句必须回到它自己那条会话，
+// 出门结束的交接句必须回到它自己那条会话，
 // 不能被顺手投进家里那条——那会变成一句没头没尾的噪音。
 test('deliverQueued：带 sessionId 的只投给它自己那条，投不到就留着', async () => {
   const root = tmp()

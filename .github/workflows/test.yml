@@ -24,15 +24,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      # 这个项目零依赖，没有 install 步骤——少一步就少一处会因为 lockfile 漂移而失败。
+      # 零依赖项目直接运行测试，不执行依赖安装。
       - name: 确认零依赖
         run: node -e "const p=require('./package.json');for(const k of ['dependencies','devDependencies','peerDependencies'])if(p[k]&&Object.keys(p[k]).length)throw new Error(k+' 不是空的');console.log('零依赖 OK')"
 
       - name: 跑测试
         run: npm test
 
-  # Windows 单独跑一轮：路径归一化、chmod 语义、ffmpeg 探测在这边和 Linux 不一样，
-  # 而这些正是这个插件最容易出问题的地方。
+  # 单独验证 Windows 的路径、权限及子进程行为。
   test-windows:
     runs-on: windows-latest
     steps:
@@ -42,25 +41,21 @@ jobs:
         with:
           node-version: '22'
 
-      # 失败时把失败的用例名打成 annotation：这一步的日志要登录才能看，
-      # 而 annotation 匿名也能读到——2026-11-21 查一个偶发失败时卡在这里。
+      # 保留测试退出码，并将失败用例输出为便于定位的 annotation。
       - name: 跑测试
         shell: bash
         run: |
           set -o pipefail
-          npm test 2>&1 | tee test-output.log
-          status=$?
+          status=0
+          npm test 2>&1 | tee test-output.log || status=$?
           if [ "$status" -ne 0 ]; then
-            grep -E '^(not ok|✖)' test-output.log | head -20 | while IFS= read -r line; do
+            grep -m 20 -E '^(not ok|✖)' test-output.log | while IFS= read -r line; do
               echo "::error::${line%$'\r'}"
-            done
+            done || true
           fi
           exit "$status"
 
-  # 白名单核对：`npm pack` 到底装了哪些文件。
-  # 2026-11-13 的事故——README 三处教用户跑 `node tools/check-install.mjs`，
-  # 但 `tools/` 不在 package.json 的 files 里，装出去的人手里没有这个脚本。
-  # 这种错只有人记得手动跑 `npm pack --dry-run` 才看得见，所以让它在 CI 里变红。
+  # 验证发布白名单，确保安装脚本和文档随包提供，维护文件不进入发布包。
   pack-check:
     runs-on: ubuntu-latest
     steps:
@@ -73,8 +68,7 @@ jobs:
       - name: 核对 npm pack 的内容
         run: node .github/pack-check.mjs
 
-  # 零依赖静态类型与客户端分片同步核对：package.json 仍保持全空依赖，
-  # CI 临时拉一次 typescript 对开启 // @ts-check 的核心中枢跑只读检查。
+  # 临时运行 TypeScript，不修改依赖声明；同时核对客户端生成文件。
   typecheck:
     runs-on: ubuntu-latest
     steps:
@@ -87,13 +81,13 @@ jobs:
       - name: 核对客户端分片拼接一致性
         run: node scripts/build-client.mjs --check
 
+      - name: 核对星图模板生成结果
+        run: node scripts/build-map-html.mjs --check
+
       - name: 跑静态类型检查（零安装污染）
         run: npx --yes -p typescript@5.8.3 tsc -p jsconfig.json --noEmit
 
-  # 文档里的基线数字核对：README / AGENTS / CONTRIBUTING / PR 模板里写死的
-  # 「全量 N 条」「基线 N」「N 个测试文件」必须等于实际跑出来的条数。
-  # 2026-11-13 的教训——README 里 1674、1512 两处陈年错挂了快十个版本，
-  # 因为没有任何东西会因为它们过时而变红。这类数字一旦手写就会漂，只能靠 CI 兜。
+  # 当前文档的测试总数与文件数必须匹配实际结果，历史发布记录不参与核对。
   doc-check:
     runs-on: ubuntu-latest
     steps:

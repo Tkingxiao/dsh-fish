@@ -98,7 +98,7 @@ test('回家时事件流变小 → ok:false（被删过行），这是必须拒�
     const v = verifyEvents(f, snap)
     assert.equal(v.checkable, true)
     assert.equal(v.ok, false)
-    // 2026-10-30（用户 m00650 第三版文案）：why 改成「记录比出门时短了（被删过行）」，
+    // why 改成「记录比出门时短了（被删过行）」，
     // 不再出现「事件流 / 变小」这些对内行话。
     assert.match(v.why, /短了/)
   } finally { done() }
@@ -115,7 +115,7 @@ test('回家时大小没变但内容被改写 → ok:false（原地篡改）', a
     writeFileSync(f, same, 'utf8')
     const v = verifyEvents(f, snap)
     assert.equal(v.ok, false)
-    // 2026-10-29 m02241 第③条：基线改成整文件哈希后判的是「开头那段变了」，
+    // 基线改成整文件哈希后判的是「开头那段变了」，
     // 不再只认尾部。2026-10-30 第三版文案把这句话改成「记录长度没变，但里面的字被改过。」
     assert.match(v.why, /长度没变/)
     assert.match(v.why, /被改过/)
@@ -222,12 +222,12 @@ test('建会话失败时撤掉空壳，否则她会一直「挂在门外」', as
 })
 
 test('出门页对所有人可见：服务端只多一个一次性确认，不再按 dev 藏', async () => {
-  // 2026-10-29 用户 m00608：早先按「代码路径里有没有 node_modules」猜安装形态，
+  // 早先按「代码路径里有没有 node_modules」猜安装形态，
   // 发布包被解包到插件目录 / 经 junction 指过去时路径里没有这一段，页签就漏给了所有人。
   const src = readObserveSourceSync()
   assert.ok(!src.includes('IS_DEV_INSTALL'), '不能再按安装形态算一次就定死')
   assert.ok(!src.includes("includes('node_modules')"), '安装路径判定会把页签漏给正式版')
-  // 2026-10-30 用户 m01904：可见性不再看 dev；GET 带回 ack，POST 能把它写下来。
+  // 可见性不再看 dev；GET 带回 ack，POST 能把它写下来。
   assert.ok(src.includes('ack: ((await loadConfig(root)'), '/outing 要带回一次性确认')
   assert.ok(src.includes("if (action === 'ack')"), '要能把确认写回配置')
   // dev 字段保留——本机还拿它做别的判断，只是不再用来藏页签。
@@ -249,7 +249,7 @@ test('已经绑了会话的那条不能被当空壳撤掉', async () => {
 })
 
 // ------------------------------------------------------------------
-// 0.6.16（用户 m01613 / m01677）：复用同一趟、驳回话术、想念天数
+// 0.6.16：复用同一趟、驳回话术、想念天数
 // ------------------------------------------------------------------
 
 test('想念天数按天向上取整：出门 5 分钟也算第 1 天（issue #68）', () => {
@@ -300,7 +300,7 @@ test('驳回话术：只否定那几条，不否定整趟，也不带惩罚口�
   assert.equal(rejectNoteText({}), '')
 })
 
-// 0.7.4（用户 m00659 A）：「整趟不算数」的话术不能逐条念——那不是挑几条，是这一趟全不收。
+// 0.7.4：「整趟不算数」的话术不能逐条念——那不是挑几条，是这一趟全不收。
 test('驳回话术：整趟不算数说的是「一条都不收」，不是逐条念墙', () => {
   const text = rejectNoteText({ items: [{ text: '第一句' }, { text: '第二句' }], total: 7, auto: true })
   assert.match(text, /这趟里的 7 条，我一条都不收/)
@@ -312,7 +312,7 @@ test('驳回话术：整趟不算数说的是「一条都不收」，不是逐�
 })
 
 // ------------------------------------------------------------------
-// 0.6.26（用户 m03194）：复用的那趟要能说清「第几趟」，装配失败不能留幽灵记录
+// 0.6.26：复用的那趟要能说清「第几趟」，装配失败不能留幽灵记录
 // ------------------------------------------------------------------
 
 test('第几趟：同一条会话复用两次，第二次就是第 2 趟', () => {
@@ -350,7 +350,7 @@ test('出门 start：先写日志再装配，装配失败强制撤掉，不留�
   const attachAt = src.indexOf('attachIdentity(live, root, {')
   assert.ok(logAt > 0 && attachAt > 0 && logAt < attachAt, '日志要排在装配之前')
   // 0.7.3：装配这两个入口都必须把 herDir 传下去，否则「手边有什么」分不清
-  // 家里与外面，出门那条会话会继续念家里的白名单（用户 m00339）。
+  // 家里与外面，出门那条会话会继续念家里的白名单。
   assert.ok(
     src.includes('attachIdentity(live, root, { frozen: identity, herDir: paths(root).herDir })'),
     '接回老会话那一路要传 herDir',

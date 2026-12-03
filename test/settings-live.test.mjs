@@ -6,7 +6,7 @@ import path from 'node:path'
 import { pruneDiary, paths } from '../lib/store.js'
 import { buildSections, keepCount, foldOlderBeliefs } from '../lib/persona.js'
 
-// 2026-11-08（用户 m00585）：有人指出设置页上「日记留多久」与「总共留几条自述」
+// 有人指出设置页上「日记留多久」与「总共留几条自述」
 // 改了什么都不会变。查下来是真的：两个键从 0.1.0 起只存在于默认值/白名单/界面，
 // 没有任何一行代码读它。这个文件守住「现在有人读了，而且行为对得上说法」。
 

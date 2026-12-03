@@ -85,7 +85,7 @@ node tools/check-install.mjs
 1. **Five-Step Cognitive Loop**: *State → Collide → Discrepancy → Revise → Reflect*. Judgments verified twice (through revision chains or verified check-in cards citing concrete sources) solidify into long-term cognition.
 2. **Four Stages & Three Bottlenecks**: *Trust* (write ≥1 judgment) → *Autonomy* (genuinely refuse ≥2 requests) → *Initiative* (revise ≥2 prior judgments) → *Integration* (consciously recognize her own change). Only after clearing all four stages does she begin forming an explicit **Stance List** (`her_stance`) and up to 6 self-authored **Rules**.
 3. **Weighted Memory & Forgetting**: What survives fading defines who she is. Built-in read-only memory diagnostics (**Settings → Memory**) surface contradictions and fading entries without exposing scores to her.
-4. **Autonomous Bilibili Exploration**: Browses feeds/search, extracts 9-frame video grids (`bili_watch`), reads timestamped subtitles (`bili_sub`), and replies to `@` mentions while keeping credentials strictly local (`~/.dsh-fish/owner.json`, `0600`, masked in logs).
+4. **Autonomous Bilibili Exploration**: Browses feeds/search, extracts 9-frame video grids (`bili_watch`), reads timestamped subtitles (`bili_sub`), and replies to `@` mentions. Credentials are stored in `~/.dsh-fish/owner.json` with mode `0600` where supported and masked in logs; authenticated requests send them to Bilibili. Manual full backups include credentials, while automatic and cloud backups scrub them by default.
 
 ---
 
@@ -107,7 +107,7 @@ node tools/check-install.mjs
 All state lives under `~/.dsh-fish/` (`events.jsonl` append-only source of truth, rebuildable `state.json`, `diary/`, `works/`), movable via **Settings → Data** or `DSH_FISH_HOME`.
 
 - **Dual-Leg Local Auto-Backup**: Rolling `latest` snapshot on boot/shutdown + dated history snapshots, stripping cover caches and scrubbing credentials by default (`backup.withSecrets: false`).
-- **Serverless End-to-End Encrypted Cloud Backup (AES-256-GCM + `scrypt`)**: Supports synced cloud folders, private Git repos / GitHub Release assets, WebDAV, SMTP email, custom HTTP, or CLI tools (`rclone`), keeping `cloud-key.txt` strictly outside every backup archive.
+- **Optional Cloud Backup, Encrypted by Default (AES-256-GCM + `scrypt`)**: Supports synced cloud folders, private Git repos / GitHub Release assets, WebDAV, SMTP email, custom HTTP, or CLI tools (`rclone`). Users can disable encryption; `cloud-key.txt` is always excluded from backup archives. See [SECURITY.md](https://github.com/mochi-fish/dsh-fish/blob/main/SECURITY.md) for the data and execution boundaries.
 
 ---
 

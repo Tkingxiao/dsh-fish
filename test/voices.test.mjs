@@ -12,7 +12,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-// 评论区里别人的话（2026-10-24，用户 m02454）
+// 评论区里别人的话
 // 用户的原话：评论可以算认知/判断/记忆的一部分，但占比要小（可以随机抽、或挑重复率高的），
 // 并进入认知循环，她可能会来问我。
 

@@ -67,7 +67,7 @@ test('判据要早于判空醒算，且这一天照常把这句推进正文', ()
   const table = src.indexOf('if (staleOn && !sleepDue')
   assert.ok(at >= 0 && table >= 0 && at < table, 'sleepDue 必须先算、table 才判')
   // 0.9.9（S-B）：这一天除了时机句，还要把那句问法一起递出去。
-  // 1.0（用户 m01648）：问哪一句由 `sleepAsk` 定（跟着素材走），月末那句由 `monthDue` 决定。
+  // 1.0：问哪一句由 `sleepAsk` 定（跟着素材走），月末那句由 `monthDue` 决定。
   assert.match(src, /if \(sleepDue\) \{/)
   assert.match(
     src,
@@ -164,7 +164,7 @@ test('真的叫醒两次（零点前、零点后，同一个成长日）：「�
       memory: { sleepEveryDays: 7 },
     }), root)
     await appendEvent({ type: 'seed', text: '种子' }, { day: 1, stage: 1, source: 'system' }, root)
-    // 1.0（用户 m01648）：没素材就不递卡——先放一句她说的话，窗口里才有东西可问。
+    // 1.0：没素材就不递卡——先放一句她说的话，窗口里才有东西可问。
     await appendEvent({ type: 'utterance', text: '今天不太想解释' }, { day: 13, stage: 2, source: 'system' }, root)
 
     const wakeAt = async (ms) => {
@@ -194,7 +194,7 @@ test('真的叫醒两次（零点前、零点后，同一个成长日）：「�
   }
 })
 
-// 1.0（用户 m01648 / m01650）：月末那句收束只在「这个月已经真问过两次以上」时加。
+// 1.0：月末那句收束只在「这个月已经真问过两次以上」时加。
 // 只测函数不够：这条的风险在接线——卡上到底加没加，要真递一次才看得见。
 test('真机叫醒：这个月已经问过两次，这次多一句收束（不再写 monthnar）', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-month-'))

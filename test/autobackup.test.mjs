@@ -1,5 +1,5 @@
 /**
- * autobackup.test.mjs —— 自动备份（2026-11-14，用户 m00002）
+ * autobackup.test.mjs —— 自动备份
  *
  * 为什么要有：
  *   ① 「人不用记得」这件事本身没法靠按钮测，能测的是它的判断：「现在该不该存」
@@ -38,6 +38,9 @@ import {
 } from '../lib/autobackup.js'
 import { checkBundle, collectBackup, BACKUP_FORMAT } from '../lib/backup.js'
 import { readConfig } from '../lib/store.js'
+import { startScheduler } from '../lib/scheduler.js'
+import { folder } from '../lib/clouddrive.js'
+import { normTarget } from '../lib/cloudtargets.js'
 
 const DAY = 86_400_000
 
@@ -50,6 +53,49 @@ async function makeRoot() {
   await writeFile(join(root, 'diary', '2026-10-25.md'), '# 日记\n今天看到了海。\n')
   return root
 }
+
+test('云上传超过一拍时，下一次 tick 不并发上传同一份；完成后能继续 tick', async (t) => {
+  const root = await makeRoot()
+  const target = normTarget({ id: 'slow', kind: 'folder', name: 'slow', dir: join(root, 'remote') }, 0)
+  await runAutoBackup(root)
+  await writeFile(join(root, 'config.json'), JSON.stringify({
+    backup: { enabled: false }, cloud: { enabled: true, encrypt: false, targets: [target] },
+  }))
+  await writeFile(join(root, 'outings.json'), JSON.stringify({
+    version: 1, outings: [{ sessionId: 'away', status: 'active', startedAt: Date.now() }],
+  }))
+  let now = Date.now()
+  let release
+  let started
+  const gate = new Promise((resolve) => { release = resolve })
+  const entered = new Promise((resolve) => { started = resolve })
+  let calls = 0
+  t.mock.method(Date, 'now', () => now)
+  t.mock.method(folder, 'put', async () => { calls++; started(); await gate; return { bytes: 1 } })
+  const scheduler = startScheduler({ on: () => () => {} }, { root, log: () => {} })
+  const first = scheduler.tick()
+  try {
+    await entered
+    now += 60_001
+    await scheduler.tick()
+    assert.equal(calls, 1)
+    release()
+    await first
+    // 清掉 lastName 才会再次上传，以便确认整拍互斥确实释放了。
+    const config = await readConfig(root)
+    config.cloud.lastName = ''
+    config.cloud.lastAt = ''
+    await writeFile(join(root, 'config.json'), JSON.stringify(config))
+    now += 60_001
+    await scheduler.tick()
+    assert.equal(calls, 2)
+  } finally {
+    release()
+    scheduler.dispose()
+    await first
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
 
 const cfgOf = (backup) => ({ backup: { enabled: true, everyDays: 1, keep: 2, lastAt: '', ...backup } })
 
@@ -306,7 +352,7 @@ test('没攒过的时候给人的那句是「还没有」', () => {
   assert.match(autoBackupSizeText({ count: 1, bytes: 40_000 }), /^1 份，一共 \d+KB$/)
 })
 
-// ---- 兜底那份（用户 m00597：谁也不知道哪次启动是最后一次）----
+// ---- 兜底那份（谁也不知道哪次启动是最后一次）----
 
 test('兜底那份的名字固定，不随时间变，也不会被当成历史档去清理', () => {
   assert.equal(LATEST_NAME, '大肥鱼-自动-最新.json')
@@ -421,7 +467,7 @@ test('状态里能看出「只有最新那一份」——这时候不该说「�
   }
 })
 
-// ---- 不带封面缓存（2026-11-14 用户 m00862）----
+// ---- 不带封面缓存----
 
 test('自动备份不带 out/covers/：省下那三十来兆，别的照旧一个不少', async () => {
   const root = await makeRoot()
@@ -505,7 +551,7 @@ test('自动备份范围同时用于历史档和最新档，手动备份仍使�
     const fullBundle = (await readAutoBackup(full.name, root)).bundle
     const fullPaths = fullBundle.files.map((file) => file.path)
     assert.ok(fullPaths.includes('owner.json'))
-    // 2026-11-15（用户 m01641）：自动备份默认不带媒体与桥接附件；手动备份仍是全量。
+    // 自动备份默认不带媒体与桥接附件；手动备份仍是全量。
     assert.ok(!fullPaths.includes('media/picture.png'), '自动备份默认不带媒体')
     assert.ok(fullBundle.excluded.includes('media/'))
 

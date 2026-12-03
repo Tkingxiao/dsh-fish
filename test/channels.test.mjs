@@ -1,5 +1,5 @@
 /**
- * channels.test.mjs —— 一条鱼多间房（2026-11-03，用户 m00584 / m00597）
+ * channels.test.mjs —— 一条鱼多间房
  *
  * 要守住的是四件事，缺一条这个设计就塌：
  *   1. **场次要能落进事件流**，但 `desk` 是默认值，不许落库（老档不涨字段）。
@@ -698,7 +698,7 @@ test('POST /dsh-fish/say：桥只发 HTTP 就能开房，room/title/guest 原样
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// ------------------------ 2026-11-08（用户 m00394）：群里他本人的话进记忆，群友的一句都不进
+// ------------------------ 2026-11-08：群里他本人的话进记忆，群友的一句都不进
 
 test('群里他本人说的那句（owner:true）：进记忆，仍不算他来过', async () => {
   const root = await tmpRoot()
@@ -766,7 +766,7 @@ test('「记你原话的间隔」设成 0：群里主人本人说的那句也不
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// ------------------------------------------------------------------ 交接页（2026-11-25，用户 m00663）
+// ------------------------------------------------------------------ 交接页
 //
 // 外部报告：「换房后 carry 正常生成，但交接页从不 arm、carry 也从没被清」。
 // 根因不在 sessionIdOf：armHandoffFor 只挂在 turns.js 的 onHuman 里，而 /say 的

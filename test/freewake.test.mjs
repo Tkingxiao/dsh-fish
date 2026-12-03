@@ -24,7 +24,7 @@ test('只有空白的材料不算摆料', () => {
 })
 
 test('空窗满七天：兜底补一次空醒', () => {
-  // 2026-11-05（用户 m02008）：触发从「每 3 天一次」的日历改成兜底窗口——
+  // 触发从「每 3 天一次」的日历改成兜底窗口——
   // 过去 QUIET_DAYS 天她一件事都没动过，才补这一次。
   const r = freeWakeFor({ events: [old(QUIET_DAYS + 1)], dk: '2026-11-05', now: NOW })
   assert.equal(r.kind, 'think')
@@ -84,7 +84,7 @@ test('空醒的收尾句不派活、不提梦、也不催', () => {
 })
 
 test('摆料那一轮不摆世界：只有 think 和普通叫醒才看 B 站、才摆桌子', () => {
-  // 2026-11-05（用户 m01128）：table 那轮连 B 站和惦记清单都不带。
+  // table 那轮连 B 站和惦记清单都不带。
   assert.equal(keepWorldOnWake({ kind: 'table', note: FREE_NOTE }), false)
   assert.equal(keepWorldOnWake({ kind: 'think', note: FREE_NOTE }), true)
   assert.equal(keepWorldOnWake(null), true)
@@ -93,25 +93,25 @@ test('摆料那一轮不摆世界：只有 think 和普通叫醒才看 B 站、�
 test('叫醒拼装处：不再整段摆世界，只留一行「今天又翻到了什么」，常驻工具句已经撤掉', () => {
   const here = dirname(fileURLToPath(import.meta.url))
   const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')
-  // 0.9.0（用户 m02562）：刷站不再挂在唤醒上；2026-11-07（用户 m00365）恢复自动刷，
+  // 0.9.0：刷站不再挂在唤醒上；2026-11-07 恢复自动刷，
   // 但走另开的一趟（quietBrowse），也不往正文里塞十几条标题简介热评。
   assert.doesNotMatch(src, /const showWorld = false/, '唤醒里不该再有「摆不摆世界」这颗开关')
   assert.doesNotMatch(src, /parts\.push\('', look\.intro/, '唤醒里不该再整段塞素材')
   assert.match(src, /browseDigestLine\(pending, \{ max: namesMax, stale \}\)/, '只留一行便条')
-  // 2026-11-11（用户 m01004）：条数不再写死，按「每天刷进多少 ÷ 每天醒几次」算。
+  // 条数不再写死，按「每天刷进多少 ÷ 每天醒几次」算。
   assert.match(src, /const namesMax = digestNamesFor\(config\)/, '每趟念几条要跟着配置走')
   // 2026-11-11（用户反馈）：便条不再问「上次醒来是什么时候」——那个口径只认当天那一行，
   // 跨零点就把前一晚刷到的全作废，而且念不完的几条永远轮不到。改成一个跨天的队列。
   assert.doesNotMatch(src, /const since = lastWakeAt\(evs, dk\)/, '便条不该再按「上次醒来」切时间段')
   assert.match(src, /const pending = pendingGlances\(evs, \{ now: now\.getTime\(\) \}\)/, '便条要的是「还没念过的」，跨天接着排')
-  // 2026-11-11（用户 m00690 第 2 条）：掉出 7 天窗的那批不再无声消失，数出来补一句「还有 N 条更早的」。
+  // 掉出 7 天窗的那批不再无声消失，数出来补一句「还有 N 条更早的」。
   assert.match(src, /const stale = staleGlances\(evs, \{ now: now\.getTime\(\) \}\)/, '窗外的也得数出来')
   assert.match(src, /import \{[^}]*staleGlances[^}]*\} from '\.\/whatseen\.js'/, 'staleGlances 要从 whatseen 引进来')
-  // 2026-11-08（用户 m00187 第 4 条）：提过的不再提，这一层挪进了 pendingGlances。
+  // 提过的不再提，这一层挪进了 pendingGlances。
   assert.match(src, /pending\.slice\(0, namesMax\)/, '念出去的才划掉，没念的留着')
   const desk = src.indexOf('const desk = deskFor({')
   assert.ok(desk > 0, '桌子还在')
-  // 2026-11-07（用户 m01602 拍板 B + D）：原来每次醒来都 push 的 TOOL_ASK_NOTE 撤了。
+  // 原来每次醒来都 push 的 TOOL_ASK_NOTE 撤了。
   // 它读两天就成了系统的吩咐，不是她的念头。现在两处代替它：
   //   B —— blockedTalk() 末尾补一句（lib/restrict.js），只在被拦下那一下出现；
   //   D —— 攒进劲儿里，醒的时候作为桌上一行（wishesOf + deskFor 的 wishes）。

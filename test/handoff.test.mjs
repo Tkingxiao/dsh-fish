@@ -150,7 +150,7 @@ test('handoffTextSync：读 home.json 里的 carry，读不到就是空串', () 
   assert.match(handoffTextSync(root), /旧话/)
 }))
 
-// 2026-11-28（外部反馈 m00618）：没读到就不撤开关之后，开关会跨轮活着，
+// 没读到就不撤开关之后，开关会跨轮活着，
 // 必须有一道过期判断，否则很久之后的一次重拼还会把半月前那页翻出来念。
 test('交接页过期：满 8 轮或超 3 天就不再念，缺 rotatedAt 不算过期', () => withRoot(async (root) => {
   const home = join(paths(root).root, 'home.json')

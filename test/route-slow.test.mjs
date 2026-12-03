@@ -92,6 +92,18 @@ test('信任校验没过：不量、不记 route slow', async () => {
   })
 })
 
+test('connection 存在但没有可调用的信任校验器时，一律 503', async () => {
+  await withRoot(async (root) => {
+    for (const conn of [null, {}, { requestRejection: true }]) {
+      let called = false
+      const res = fakeRes()
+      await makeGuarded(ctxWith(conn), root)(() => { called = true })({ method: 'GET' }, res)
+      assert.equal(res.code, 503)
+      assert.equal(called, false)
+    }
+  })
+})
+
 test('handler 抛错时耗时照样记', async () => {
   await withRoot(async (root) => {
     const guarded = makeGuarded(ctxWith({ requestRejection: () => null }), root, { slowMs: 0 })

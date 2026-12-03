@@ -3,7 +3,7 @@
  *
  * ① 这趟多出什么（eventsSince）：只摊开，不判好坏。
  * ② 取消勾选的条目（outing-reject 标记）：deriveSelf 跳过它们，但原文不删。
- *    第 5 条铁律是「事件流只能追加」，所以「不收下」必须靠读的时候跳过。
+ *    第 5 条约束是「事件流只能追加」，所以「不收下」必须靠读的时候跳过。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -125,7 +125,7 @@ test('deriveSelf：一条标记可以带多个 id（空白或逗号分隔都认�
 })
 
 /**
- * 2026-10-29 真机事故（用户 m03011）：她明明用 growth_commit 写了
+ * 2026-10-29 真机事故：她明明用 growth_commit 写了
  * `ev_01M625WYHEECKM2YEGVZNC2232`，回家审查还是「这趟多出 0 条」。
  *
  * 根因不在判据的语义，而在时间字段的形态：schema 把 `ts` 写成
