@@ -117,3 +117,13 @@ test('her_recall：kind 的说明不再暗示「只看他说过的话」', async
     assert.match(desc, /不填就是两边一起翻/)
   })
 })
+
+test('回忆：他转来的那句标「转来的」，没标的照旧', () => {
+  const rows = [
+    { id: 'evt_c', type: 'heard', date: '2026-12-03', text: '阿辰下周去出差', relay: true },
+    { id: 'evt_d', type: 'heard', date: '2026-12-03', text: '今天很累' },
+  ]
+  const txt = renderRecall(rows)
+  assert.match(txt, /他说（转来的）：阿辰下周去出差/)
+  assert.match(txt, /他说：今天很累/)
+})

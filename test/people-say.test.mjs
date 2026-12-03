@@ -471,4 +471,47 @@ test('一轮说了两段：合成一条，不写两条', async () => {
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
+// 2026-12-03（用户 m04727）：桥标了「这条是他转来的」——账本要留痕，递给她的话要说清。
+test('/say 标了 relay：账本里那句带 relay，递给她的话写着「转来的」', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    await config(root, { enabled: false }, { memory: { hearEvery: 1 } })
+    const { ctx, calls, emit } = fakeCtx()
+    speak(ctx, emit, '好，我记着。')
+    // speak() 换掉了 prompt，calls 里就没有这一条了；自己记一份递进去的内容。
+    const seen = []
+    const deliver = ctx.sessionController.prompt
+    ctx.sessionController.prompt = async (req, signal) => { seen.push(req); return deliver(req, signal) }
+    const r = await sayToHer(ctx, '阿辰下周要去出差。', { root, waitMs: 5_000, relay: true })
+    assert.equal(r.ok, true)
+    const { events } = await readEvents(root)
+    const heard = events.filter((e) => e.type === 'heard')
+    assert.equal(heard.length, 1, 'hearEvery=1 时这一轮要落一句')
+    assert.equal(heard[0].text, '阿辰下周要去出差', '拾句时句号会被去掉，正文不因此变')
+    assert.deepEqual(heard[0].flags, ['relay'], '要能认出这是转来的')
+    const sent = seen[0].content.map((p) => p.text ?? '').join('\n')
+    assert.match(sent, /（他转来的）/, '递给她的话要说清是转来的')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
 
+test('/say 没标 relay：账本那句不带标记，递给她的话也不写「转来的」', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    await config(root, { enabled: false }, { memory: { hearEvery: 1 } })
+    const { ctx, calls, emit } = fakeCtx()
+    speak(ctx, emit, '好，我记着。')
+    const seen = []
+    const deliver = ctx.sessionController.prompt
+    ctx.sessionController.prompt = async (req, signal) => { seen.push(req); return deliver(req, signal) }
+    const r = await sayToHer(ctx, '今天下午开会开了三个小时，累死我了。', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    const { events } = await readEvents(root)
+    const heard = events.filter((e) => e.type === 'heard')
+    assert.equal(heard.length, 1)
+    assert.deepEqual(heard[0].flags, [], '老桥不传 relay，账本一个字都不该多')
+    const sent = seen[0].content.map((p) => p.text ?? '').join('\n')
+    assert.doesNotMatch(sent, /转来的/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
