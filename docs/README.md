@@ -21,7 +21,7 @@
 | [工具残留诊断 v2](tool-retention-diagnostics-v2.md) | 同请求、同估算口径 |
 | [历史预测回测 v0.1](pressure-backtest-v0.1.md) | 共同样本和预测误差 |
 | [综合压力 v0.2](composite-pressure-v0.2.md) / [v0.1](composite-pressure-v0.1.md) | 计算与缓存的演进背景 |
-| [检索考卷与对照工具](../tools/README.md) | 100 题冻结集、复跑命令、指标与样本限制 |
+| [检索考卷与对照工具](../tools/README.md) | 200 题冻结集、各版本实测、容量与耗时、样本限制 |
 
 ## 版本与贡献
 

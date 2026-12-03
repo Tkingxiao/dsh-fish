@@ -1,0 +1,301 @@
+{
+  "name": "C2-200 synthetic retrieval diagnostics v1",
+  "extends": "recall-cases-100.json",
+  "now": "2026-12-01T12:00:00+08:00",
+  "timezone": "Asia/Shanghai",
+  "provenance": {
+    "officialCommit": "9fcee9a0793b97c8aa2a5f997af8bf3d5211a91a",
+    "rulesCommit": "9eba365f3e8496b72b6d455d14966e35deba48cf",
+    "pr194Commit": "59f94aab2bad825a80def829ee8722edd830ba9a",
+    "source": "Original synthetic scenarios. No private ledger, local vector database, model calls or copied benchmark answers.",
+    "protocol": "Previous 100 unchanged as regression; 50 new development and 50 new held-out questions in 50 indivisible scenario clusters. Freeze before new ranking development. Same author created all scenarios: not an independent blind test."
+  },
+  "scenarios": [
+    {
+      "id": "c2-speaker-mist", "split": "development",
+      "events": [
+        ["a", "voice", "雾港接驳车停在东门。", {"who":{"id":"qq:9201","name":"陆遥"}}],
+        ["b", "utterance", "陆遥 雾港接驳车，我只是在复述站牌。"],
+        ["c", "voice", "雾港接驳车我会去西门等。", {"who":{"id":"qq:9202","name":"陆遥"}}]
+      ],
+      "cases": [
+        {"family":"attribution","query":"qq:9201 雾港接驳车","expectFirst":"a","forbid":["b","c"]},
+        {"family":"attribution","query":"陆遥 接驳车","expectAll":["a","c"],"forbid":["b"]}
+      ]
+    },
+    {
+      "id": "c2-speaker-tile", "split": "holdout",
+      "events": [
+        ["a", "voice", "拼花砖样品留在南侧货架。", {"who":{"id":"qq:9301","name":"余照"}}],
+        ["b", "voice", "我改用余晴这个昵称。", {"who":{"id":"qq:9301","name":"余晴"}}],
+        ["c", "voice", "拼花砖样品留在北侧货架。", {"who":{"id":"qq:9302","name":"余晴"}}],
+        ["d", "utterance", "余晴说拼花砖样品，这是排版占位文字。"]
+      ],
+      "cases": [
+        {"family":"attribution","query":"qq:9301 拼花砖样品","expectFirst":"a","forbid":["c","d"]},
+        {"family":"attribution","query":"余照说拼花砖","expectFirst":"a","forbid":["c","d"]}
+      ]
+    },
+    {
+      "id": "c2-speaker-sail", "split": "development",
+      "events": [
+        ["a", "utterance", "我说过风帆模型要收起来。"],
+        ["b", "voice", "我说过风帆模型要收起来，这是我的决定。", {"who":{"id":"qq:9401","name":"罗简"}}],
+        ["c", "heard", "风帆模型不用拆，放在窗边。"]
+      ],
+      "cases": [
+        {"family":"attribution","query":"我说过风帆模型","expectFirst":"a","forbid":["b","c"]},
+        {"family":"attribution","query":"他说风帆模型","expectFirst":"c","forbid":["a","b"]}
+      ]
+    },
+    {
+      "id": "c2-speaker-felt", "split": "holdout",
+      "events": [
+        ["a", "voice", "羊毛毡用冷水清洗。", {"who":{"id":"qq:9501","name":"安澄"}}],
+        ["b", "utterance", "安澄 羊毛毡用冷水清洗，这句是我记的广告。"],
+        ["c", "voice", "圆规在笔筒里。", {"who":{"id":"qq:9502","name":"周宁"}}]
+      ],
+      "cases": [
+        {"family":"attribution","query":"安澄说羊毛毡","expectFirst":"a","forbid":["b"]},
+        {"family":"negative","query":"周宁说羊毛毡"}
+      ]
+    },
+    {
+      "id": "c2-speaker-coral", "split": "development",
+      "events": [
+        ["a", "voice", "海盐饼干分给值班的人。", {"who":{"id":"qq:9601","name":"魏朔"}}],
+        ["b", "voice", "海盐饼干分给来访的人。", {"who":{"id":"qq:96010","name":"魏槐"}}],
+        ["c", "utterance", "海盐饼干是展柜里的摆件。"]
+      ],
+      "cases": [
+        {"family":"attribution","query":"qq:9601 海盐饼干","expectFirst":"a","forbid":["b","c"]},
+        {"family":"attribution","query":"魏槐的海盐饼干","expectFirst":"b","forbid":["a","c"]}
+      ]
+    },
+    {
+      "id":"c2-literal-wasm","split":"development",
+      "events":[["a","utterance","render.wasm 导出预览。"],["b","utterance","render.wasm.map 是调试信息。"],["c","utterance","render.wasm.old 不再使用。"]],
+      "cases":[{"family":"literal","query":"render.wasm","expectFirst":"a","forbid":["b","c"]},{"family":"literal","query":"render.wasm.map","expectFirst":"b","forbid":["a","c"]}]
+    },
+    {
+      "id":"c2-literal-release","split":"holdout",
+      "events":[["a","utterance","v8.12.3 新增字幕校验。"],["b","utterance","v8.12.30 修复时间轴缩放。"],["c","utterance","v8.12.3-beta 是内部测试标记。"]],
+      "cases":[{"family":"literal","query":"v8.12.3","expectFirst":"a","forbid":["b","c"]},{"family":"literal","query":"v8.12.3-beta","expectFirst":"c","forbid":["a","b"]}]
+    },
+    {
+      "id":"c2-literal-route","split":"development",
+      "events":[["a","utterance","api/queue/pop 取出下一项。"],["b","utterance","api/queue/popup 负责弹窗。"],["c","utterance","api/queue/push 添加任务。"]],
+      "cases":[{"family":"literal","query":"api/queue/pop","expectFirst":"a","forbid":["b","c"]},{"family":"literal","query":"api/queue/push","expectFirst":"c","forbid":["a","b"]}]
+    },
+    {
+      "id":"c2-literal-command","split":"holdout",
+      "events":[["a","meta","did:produce:atlas_pack:ok:atlas_pack:图集"],["b","utterance","atlas_packer 只检查尺寸。"],["c","utterance","ATLAS_PACKER_V2 不负责合并。"]],
+      "cases":[{"family":"literal","query":"atlas_pack","expectFirst":"a","forbid":["b","c"]},{"family":"negative","query":"atlas_pack_v2"}]
+    },
+    {
+      "id":"c2-literal-ticket","split":"holdout",
+      "events":[["a","utterance","TICKET-486 已完成验证。"],["b","utterance","TICKET-4860 等待补图。"],["c","utterance","TICKET-486/A 是归档的子任务。"]],
+      "cases":[{"family":"literal","query":"ticket-486","expectFirst":"a","forbid":["b","c"]},{"family":"literal","query":"ticket-486/a","expectFirst":"c","forbid":["a","b"]}]
+    },
+    {
+      "id":"c2-time-enamel","split":"development",
+      "events":[["a","utterance","珐琅盒先放在大厅。",{"ts":"2026-11-30T09:00:00+08:00"}],["b","utterance","珐琅盒搬进储藏室。",{"ts":"2026-11-30T16:00:00+08:00"}],["c","utterance","珐琅盒带去了展厅。",{"ts":"2026-12-01T09:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"昨天下午珐琅盒","expectFirst":"b","forbid":["a","c"]},{"family":"time","query":"最早说珐琅盒","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-time-loom","split":"holdout",
+      "events":[["a","utterance","织机先装好了梭子。",{"ts":"2026-11-10T09:00:00+08:00"}],["b","utterance","织机换了脚踏板。",{"ts":"2026-11-29T09:00:00+08:00"}],["c","utterance","织机织机织机，今天做保养。",{"ts":"2026-12-01T09:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"最早说织机","expectFirst":"a"},{"family":"time","query":"最近一次说织机","expectFirst":"c"}]
+    },
+    {
+      "id":"c2-time-shadow","split":"development",
+      "events":[["a","dream","梦见影偶穿过树林。",{"ts":"2026-11-30T22:00:00+08:00"}],["b","utterance","影偶已经送到后台。",{"ts":"2026-11-30T15:00:00+08:00"}],["c","dream","梦见影偶坐上飞船。",{"ts":"2026-12-02T22:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"昨天影偶","typeFilter":"dream","expectFirst":"a","forbid":["b","c"]},{"family":"time","query":"最近影偶","typeFilter":"dream","expectFirst":"a","forbid":["b","c"],"note":"Retains the known default API future-cutoff limitation."}]
+    },
+    {
+      "id":"c2-time-ferry","split":"holdout",
+      "events":[["a","utterance","渡轮售票窗提前开放。",{"ts":"2026-12-01T10:30:00+08:00"}],["b","utterance","渡轮还没开始检票。",{"ts":"2026-12-01T09:30:00+08:00"}],["c","utterance","渡轮昨天停航。",{"ts":"2026-11-30T10:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"刚才渡轮","expectFirst":"a","forbid":["b","c"]},{"family":"time","query":"昨天渡轮","expectFirst":"c","forbid":["a","b"]}]
+    },
+    {
+      "id":"c2-time-etching","split":"development",
+      "events":[["a","refusal","不借铜版画刻刀。",{"ts":"2026-12-01T09:00:00+08:00"}],["b","refusal","不接临时改灯的活。",{"ts":"2026-11-25T09:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"几天前铜版画","typeFilter":"refusal","expectFirst":"a"},{"family":"negative","query":"昨天下午铜版画","typeFilter":"refusal"}]
+    },
+    {
+      "id":"c2-revise-vase","split":"development",
+      "events":[["a","utterance","陶瓶包装用纸箱。"],["b","revise","改用木箱。",{"refs":["a"],"verdict":"refined"}],["c","revise","最终选用带缓冲层的铝箱。",{"refs":["b"],"verdict":"refined"}]],
+      "cases":[{"family":"revise","query":"陶瓶包装","expectFirst":"a","expectLinks":["c"]},{"family":"revise","query":"带缓冲层的铝箱","expectFirst":"c","expectLinks":["b"]}]
+    },
+    {
+      "id":"c2-revise-silk","split":"holdout",
+      "events":[["a","utterance","丝网作品允许转印。"],["b","revise","撤回这项许可。",{"refs":["a"],"verdict":"refuted"}],["c","utterance","丝网作品的包装费另计。"]],
+      "cases":[{"family":"revise","query":"丝网作品允许转印","expectFirst":"a","expectLinks":["b"]},{"family":"revise","query":"撤回这项许可","expectFirst":"b","expectLinks":["a"]}]
+    },
+    {
+      "id":"c2-revise-lens","split":"development",
+      "events":[["a","utterance","微距镜头借到周四。"],["b","revise","核实过，期限没变。",{"refs":["a"],"verdict":"confirmed"}]],
+      "cases":[{"family":"revise","query":"微距镜头","expectFirst":"a","expectLinks":["b"]},{"family":"revise","query":"期限没变","expectFirst":"b","expectLinks":["a"]}]
+    },
+    {
+      "id":"c2-revise-bell","split":"holdout",
+      "events":[["a","utterance","铜铃演出安排在中庭。"],["b","revise","先改到小剧场。",{"refs":["a"],"verdict":"refined"}],["c","revise","最后改在露台举行。",{"refs":["b"],"verdict":"refined"}]],
+      "cases":[{"family":"revise","query":"铜铃演出","expectFirst":"a","expectLinks":["c"]},{"family":"revise","query":"露台举行","expectFirst":"c","expectLinks":["b"]}]
+    },
+    {
+      "id":"c2-revise-oar","split":"holdout",
+      "events":[["a","utterance","桨板课程费用两百元。",{"ts":"2026-11-27T09:00:00+08:00"}],["b","revise","费用改为一百八十元。",{"refs":["a"],"verdict":"refined","ts":"2026-12-04T09:00:00+08:00"}]],
+      "cases":[{"family":"time","query":"桨板课程","expectFirst":"a","forbidLinks":["b"]},{"family":"noise","query":"一百八十元","forbid":["b"]}]
+    },
+    {
+      "id":"c2-multi-brocade","split":"development",
+      "events":[["a","heard","锦缎计划由陶安负责校色。"],["b","heard","锦缎计划周三送印。"],["c","heard","锦缎计划先印五十份。"]],
+      "cases":[{"family":"multi_fact","query":"锦缎计划","expectAll":["a","b","c"]},{"family":"multi_fact","query":"锦缎计划送印","expectAll":["a","b","c"]}]
+    },
+    {
+      "id":"c2-multi-crate","split":"holdout",
+      "events":[["a","utterance","漆器木箱在三号仓。"],["b","utterance","漆器木箱钥匙由前台保管。"],["c","utterance","漆器木箱周末才能搬走。"]],
+      "cases":[{"family":"multi_fact","query":"漆器木箱","expectAll":["a","b","c"]},{"family":"multi_fact","query":"漆器木箱搬走","expectAll":["a","b","c"]}]
+    },
+    {
+      "id":"c2-multi-fair","split":"development",
+      "events":[["a","utterance","版画市集摊位费六十元。"],["b","utterance","版画市集每摊提供一张桌子。"],["c","utterance","版画市集需要自备台灯。"]],
+      "cases":[{"family":"multi_fact","query":"版画市集","expectAll":["a","b","c"]},{"family":"multi_fact","query":"版画市集准备","expectAll":["a","b","c"]}]
+    },
+    {
+      "id":"c2-multi-orbit","split":"holdout",
+      "events":[["a","heard","轨道模型底座用黑色。"],["b","heard","轨道模型电池藏在底座里。"],["c","heard","轨道模型开关放在背面。"]],
+      "cases":[{"family":"multi_fact","query":"轨道模型","expectAll":["a","b","c"]},{"family":"multi_fact","query":"轨道模型底座","expectAll":["a","b","c"]}]
+    },
+    {
+      "id":"c2-multi-stencil","split":"development",
+      "events":[["a","utterance","蜡纸印刷先试蓝墨。"],["b","utterance","蜡纸印刷纸张需要提前晾干。"],["c","utterance","蜡纸印刷完成后再裁边。"]],
+      "cases":[{"family":"multi_fact","query":"蜡纸印刷","expectAll":["a","b","c"]},{"family":"multi_fact","query":"蜡纸印刷步骤","expectAll":["a","b","c"]}]
+    },
+    {
+      "id":"c2-length-mosaic","split":"development",
+      "events":[["a","utterance","马赛克修复需要低温固化。"],["b","utterance","马赛克展区安排：入口放地图，过道放雨伞，右侧摆长椅，墙上贴说明，左侧留通道，出口安排登记。修复工作另外讨论，临时清单尚未确认。"],["c","utterance","马赛克修复咨询纪要：大家先谈排班，再谈灯光，再谈器材借用，然后谈运输和保险，最后谈到修复这个主题，具体方式没有记录。"]],
+      "cases":[{"family":"length","query":"马赛克修复","expectFirst":"a"},{"family":"length","query":"马赛克修复 低温","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-length-sundial","split":"holdout",
+      "events":[["a","utterance","日晷校准要先找正北方向。"],["b","utterance","日晷校准会议摘要：先清点入场人员，再介绍展厅布局，接着统计工具，记录交通安排，讨论午餐，核对工牌，最后散会。没有留下定位方向的具体结论。"],["c","utterance","日晷的说明牌很长，讲了古代工匠、材料运输、展台布置、志愿者轮班，还有很多背景。校准工作由另一组负责。"]],
+      "cases":[{"family":"length","query":"日晷校准","expectFirst":"a"},{"family":"length","query":"日晷 正北方向","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-length-theremin","split":"development",
+      "events":[["a","utterance","特雷门琴调音先固定天线。"],["b","utterance","特雷门琴调音记录很简短。"],["c","utterance","特雷门琴调音说明：先检查插头，确认电源接地，关闭附近无线设备，取下身上的金属饰物，固定天线，保持手的位置稳定，等振荡器预热后再慢慢调整参考频率。"]],
+      "cases":[{"family":"length","query":"特雷门琴调音 固定天线","expectFirst":"a"},{"family":"length","query":"参考频率 振荡器预热","expectFirst":"c","note":"Long relevant evidence must remain retrievable; length penalty is not a hard cutoff."}]
+    },
+    {
+      "id":"c2-length-relief","split":"holdout",
+      "events":[["a","utterance","浮雕清理只用软毛刷。"],["b","utterance","浮雕清理方案包含展台维护、仓库清单、借展手续、观众动线、消防安排、运费结算和收据归档，会议里也提了一次清理，具体工具未确定。"],["c","utterance","浮雕清理先收集背景资料。"]],
+      "cases":[{"family":"length","query":"浮雕清理","expectFirst":"a"},{"family":"length","query":"浮雕 软毛刷","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-length-emboss","split":"holdout",
+      "events":[["a","utterance","压纹辊维修先断电。"],["b","utterance","压纹辊维修资料：设备采购、安装运输、入库登记、工位安排、维修培训、值班名单、资产盘点、报废流程、收款登记、领料签字、维修会议、报表归档。"],["c","utterance","压纹辊维修等待排期。"]],
+      "cases":[{"family":"length","query":"压纹辊维修 断电","expectFirst":"a"},{"family":"length","query":"压纹辊维修","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-frequency-cobalt","split":"development",
+      "events":[["a","utterance","钴蓝釉烧成需要还原气氛。"],["b","utterance","钴蓝釉 钴蓝釉 钴蓝釉 钴蓝釉 钴蓝釉，只讨论展签。"],["c","utterance","烧成 烧成 烧成 烧成，只讨论玻璃器皿。"],["d","utterance","钴蓝釉烧成需要氧化气氛。"]],
+      "cases":[{"family":"frequency","query":"钴蓝釉烧成 还原气氛","expectFirst":"a"},{"family":"frequency","query":"钴蓝釉 烧成","expectAll":["a","d"],"expectFirst":"a"}]
+    },
+    {
+      "id":"c2-frequency-riso","split":"holdout",
+      "events":[["a","utterance","孔版套色先对齐定位孔。"],["b","utterance","孔版 孔版 孔版 孔版 孔版，场地清洁另说。"],["c","utterance","套色 套色 套色 套色，只记了这个标题。"],["d","utterance","孔版套色需要等待上一层干透。"]],
+      "cases":[{"family":"frequency","query":"孔版套色 定位孔","expectFirst":"a"},{"family":"frequency","query":"孔版 套色","expectAll":["a","d"]}]
+    },
+    {
+      "id":"c2-frequency-reed","split":"development",
+      "events":[["a","utterance","簧片修整必须保留根部厚度。"],["b","utterance","簧片 簧片 簧片 簧片 簧片 簧片修整展板标题。"],["c","utterance","簧片修整要顺着纤维方向。"]],
+      "cases":[{"family":"frequency","query":"簧片修整 根部厚度","expectFirst":"a"},{"family":"frequency","query":"簧片 修整","expectAll":["a","c"]}]
+    },
+    {
+      "id":"c2-frequency-fresco","split":"holdout",
+      "events":[["a","utterance","湿壁画补色要先测试颜料。"],["b","utterance","湿壁画 湿壁画 湿壁画 湿壁画补色，这是检索用标签。"],["c","utterance","湿壁画补色不能直接覆盖原稿。"]],
+      "cases":[{"family":"frequency","query":"湿壁画补色 测试颜料","expectFirst":"a"},{"family":"frequency","query":"湿壁画 补色","expectAll":["a","c"]}]
+    },
+    {
+      "id":"c2-frequency-silver","split":"development",
+      "events":[["a","utterance","银盐冲洗温度保持二十度。"],["b","utterance","银盐 银盐 银盐 银盐 银盐，只谈胶片包装。"],["c","utterance","冲洗 冲洗 冲洗 冲洗，只谈水槽清洁。"],["d","utterance","银盐冲洗结束后避光晾干。"]],
+      "cases":[{"family":"frequency","query":"银盐冲洗 温度","expectFirst":"a"},{"family":"frequency","query":"银盐 冲洗","expectAll":["a","d"]}]
+    },
+    {
+      "id":"c2-diversity-paper","split":"development",
+      "events":[["a","utterance","纸浆灯罩要先自然晾干。"],["b","utterance","纸浆灯罩要先自然晾干。"],["c","utterance","纸浆灯罩要先自然晾干。"],["d","utterance","纸浆灯罩要先自然晾干。"],["e","utterance","纸浆灯罩要先自然晾干。"],["f","utterance","纸浆灯罩电线需要加绝缘套。"],["g","utterance","纸浆灯罩装配使用木圈。"]],
+      "cases":[{"family":"diversity","query":"纸浆灯罩","expectAll":["a","f","g"],"note":"a is the canonical first of exact duplicate statements; repeated evidence has equal timestamp."},{"family":"diversity","query":"最早说纸浆灯罩","expectFirst":"a","note":"Chronological intent must bypass diversity reranking."}]
+    },
+    {
+      "id":"c2-diversity-ink","split":"holdout",
+      "events":[["a","utterance","烟墨研磨时少量多次加水。"],["b","utterance","烟墨研磨时少量多次加水。"],["c","utterance","烟墨研磨时少量多次加水。"],["d","utterance","烟墨研磨时少量多次加水。"],["e","utterance","烟墨研磨时少量多次加水。"],["f","utterance","烟墨研磨后砚台及时洗净。"],["g","utterance","烟墨研磨工具放进密封盒。"]],
+      "cases":[{"family":"diversity","query":"烟墨研磨","expectAll":["a","f","g"]},{"family":"diversity","query":"最早说烟墨研磨","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-diversity-chime","split":"development",
+      "events":[["a","utterance","编钟支架要锁紧螺栓。"],["b","utterance","编钟支架要锁紧螺栓。"],["c","utterance","编钟支架要锁紧螺栓。"],["d","utterance","编钟支架要锁紧螺栓。"],["e","utterance","编钟支架要锁紧螺栓。"],["f","utterance","编钟支架底部贴防滑垫。"],["g","utterance","编钟支架运输时需要拆开。"]],
+      "cases":[{"family":"diversity","query":"编钟支架","expectAll":["a","f","g"]},{"family":"diversity","query":"最早说编钟支架","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-diversity-stamp","split":"holdout",
+      "events":[["a","utterance","火漆配色选墨绿。"],["b","utterance","火漆配色选墨绿。"],["c","utterance","火漆配色选墨绿。"],["d","utterance","火漆配色选墨绿。"],["e","utterance","火漆配色选墨绿。"],["f","utterance","火漆配色试样贴在白卡上。"],["g","utterance","火漆配色封存前记下批次。"]],
+      "cases":[{"family":"diversity","query":"火漆配色","expectAll":["a","f","g"]},{"family":"diversity","query":"最早说火漆配色","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-diversity-marble","split":"holdout",
+      "events":[["a","utterance","石粉模型脱模前要静置。"],["b","utterance","石粉模型脱模前要静置。"],["c","utterance","石粉模型脱模前要静置。"],["d","utterance","石粉模型脱模前要静置。"],["e","utterance","石粉模型脱模前要静置。"],["f","utterance","石粉模型接缝用细砂纸打磨。"],["g","utterance","石粉模型涂装前先除尘。"]],
+      "cases":[{"family":"diversity","query":"石粉模型","expectAll":["a","f","g"]},{"family":"diversity","query":"最早说石粉模型","expectFirst":"a"}]
+    },
+    {
+      "id":"c2-paraphrase-kiln","split":"development",
+      "events":[["a","utterance","窑炉停机以后等到完全冷却才能开门。"],["b","utterance","古琴练习安排在太阳升起以前。"]],
+      "cases":[{"family":"paraphrase","query":"窑炉 开门条件","expectFirst":"a"},{"family":"paraphrase","query":"黎明抚弦","expect":["b"],"note":"Zero lexical overlap; no synonym patch based on gold."}]
+    },
+    {
+      "id":"c2-paraphrase-pin","split":"holdout",
+      "events":[["a","utterance","胸针送修后放在紫色绒盒里。"],["b","utterance","每到假期会去海边捡漂亮的石头。"]],
+      "cases":[{"family":"paraphrase","query":"胸针 收纳位置","expectFirst":"a"},{"family":"paraphrase","query":"度假采集矿物","expect":["b"],"note":"Intentional lexical capability boundary."}]
+    },
+    {
+      "id":"c2-paraphrase-sugar","split":"development",
+      "events":[["a","utterance","杏仁露我只喝温热的。"],["b","utterance","舞台灯光",{"topic":"演出"}]],
+      "cases":[{"family":"paraphrase","query":"杏仁露 温度喜好","expectFirst":"a"},{"family":"topic","query":"演出","expect":["b"]}]
+    },
+    {
+      "id":"c2-paraphrase-canvas","split":"holdout",
+      "events":[["a","utterance","帆布鞋淋湿后放在通风处阴干。"],["b","utterance","果园的主人不允许带宠物进去。"]],
+      "cases":[{"family":"paraphrase","query":"帆布鞋 弄湿以后怎么处理","expectFirst":"a"},{"family":"paraphrase","query":"携犬游园限制","expect":["b"]}]
+    },
+    {
+      "id":"c2-paraphrase-chest","split":"development",
+      "events":[["a","utterance","榉木柜的备用钥匙放在门框上。"],["b","utterance","风筝尾部",{"topic":"手工"}]],
+      "cases":[{"family":"paraphrase","query":"榉木柜 钥匙位置","expectFirst":"a"},{"family":"topic","query":"手工","expect":["b"]}]
+    },
+    {
+      "id":"c2-negative-clay","split":"development",
+      "events":[["a","utterance","高岭土装在绿桶里。"],["b","utterance","蓝色杯子摆在橱窗。"],["c","meta","background-audit: 白榆安全巡检"],["d","heard","Browser time zone for this request: Europe/Paris."]],
+      "cases":[{"family":"negative","query":"高岭土过敏","note":"Partial evidence is not proof of allergy; strict empty-result diagnostic, not an answer-hallucination measurement."},{"family":"noise","query":"白榆安全巡检","forbid":["c"]}]
+    },
+    {
+      "id":"c2-negative-harp","split":"holdout",
+      "events":[["a","utterance","竖琴弦盒是借来的。"],["b","utterance","借展保险已经到期。"],["c","utterance","琥珀调色盘在这里。",{"ts":"not-a-date"}]],
+      "cases":[{"family":"negative","query":"竖琴弦盒丢失"},{"family":"noise","query":"琥珀调色盘","forbid":["c"]}]
+    },
+    {
+      "id":"c2-negative-config","split":"development",
+      "events":[["a","utterance","matrix.toml.bak 是备份。"],["b","utterance","CODE_E640 是设备码。"],["c","heard","Browser time zone for this request: Europe/Berlin."]],
+      "cases":[{"family":"negative","query":"matrix.toml"},{"family":"noise","query":"Browser time zone","forbid":["c"]}]
+    },
+    {
+      "id":"c2-negative-needle","split":"holdout",
+      "events":[["a","utterance","绣针收在磁吸盒里。"],["b","refusal","不借电烙铁。"],["c","meta","internal-only-maintenance: 钛白库存校验"]],
+      "cases":[{"family":"negative","query":"绣针","typeFilter":"refusal"},{"family":"noise","query":"钛白库存校验","forbid":["c"]}]
+    },
+    {
+      "id":"c2-negative-sponge","split":"holdout",
+      "events":[["a","utterance","海绵滚筒已经清洗。"],["b","utterance","版号 4.19.20 更新了导引线。"],["c","meta","audit-only: 蛋白胶抽检"]],
+      "cases":[{"family":"negative","query":"4.19.2"},{"family":"noise","query":"蛋白胶抽检","forbid":["c"]}]
+    }
+  ]
+}

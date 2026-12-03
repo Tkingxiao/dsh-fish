@@ -1,0 +1,19 @@
+{
+  "sealedOn": "2026-12-03",
+  "sources": {
+    "lib/recall.js": "9825b43b2df8fecc31533ea58e95a5d702129b2dcbcdd068cf2c4b786b022c69",
+    "lib/recall-query.js": "ad80f66239608ced72836f2be8fe90a9ed60b386e8e8fe910da1229a2d76dda2",
+    "lib/recall-rank.js": "30cb9fc7e3e66a445469759222b8db3bd62cd3bd3179483f3c51094e11ce28ce",
+    "lib/recall-index.js": "d7e120aa8040e5055db42d520c4fb9b6217a27a8079640aeb4cb8d0bdf42a1b3",
+    "tools/recall-compare-200.mjs": "626b9f5dbec7a1e02ccd468cd76037c1dfe49237cc576a4aaf1f9ca59282f5c4",
+    "tools/recall-suite-200.mjs": "cfbd7df314917d148d6679cd91c6f34448453b0d34642a23f5bfcda19f7a4953",
+    "tools/recall-eval.mjs": "6e6aee200db4d5c79cf89f9d5cd45308ae3c1e3412dc1bb2d7b2c3d0023f3cbc",
+    "tools/recall-snapshot.mjs": "eb9afa48a88518987bd6b3714ad8e215c09c3ab07fb756104b52ffc6d4d9b80c"
+  },
+  "hashes": {
+    "original": "bd4e54010b2175697916179ea18d74e01bc4e02adc3871711f47e5f69ebe2806",
+    "expanded": "875ca2560eed6da4ae5680f571f6648886a713b8d60ed2297fbb7c9f8d984d09",
+    "c2": "ec1913e4a8ace3f20f7fd4cc91dfbd2726c885075dbff988fa5ac38b532bb98e"
+  },
+  "protocol": "Sealed after development, before retrieving new holdout scores. Author-created synthetic diagnostic, not independent blind validation."
+}

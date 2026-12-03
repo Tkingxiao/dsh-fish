@@ -36,11 +36,13 @@ if (sha256(readFileSync(officialFile)) !== sha256(officialBytes)) throw new Erro
 process.env.TZ = suite.timezone
 suite.asOf = argv.includes('--as-of') ? suite.now : undefined
 const baseline = await import(pathToFileURL(officialFile).href)
-const candidateFile = join(ROOT, 'lib/recall.js')
+// C1 remains reproducible after new experiments change the working branch.
+const candidateRoot = resolve(arg('--candidate', ROOT))
+const candidateFile = join(candidateRoot, 'lib/recall.js')
 const candidate = await import(pathToFileURL(candidateFile).href)
 const candidateHashes = {
   recall: sha256(readFileSync(candidateFile)),
-  query: sha256(readFileSync(join(ROOT, 'lib/recall-query.js'))),
+  query: sha256(readFileSync(join(candidateRoot, 'lib/recall-query.js'))),
 }
 const candidateFreezeFile = join(ROOT, 'tools/recall-candidate.freeze.json')
 if (argv.includes('--seal')) {
@@ -118,7 +120,7 @@ const payload = {
   clock: new Date(suite.now).toISOString(), timezone: process.env.TZ, split,
   cutoffMode: suite.asOf === undefined ? 'existing API (no asOf)' : 'new optional asOf=now',
   hashes: { ...suite.hashes, baselineSource: sha256(officialBytes), candidateSource: sha256(readFileSync(candidateFile)),
-    candidateQuerySource: sha256(readFileSync(join(ROOT, 'lib/recall-query.js'))),
+    candidateQuerySource: sha256(readFileSync(join(candidateRoot, 'lib/recall-query.js'))),
     harnessSource: sha256(readFileSync(fileURLToPath(import.meta.url))),
     scoringSource: sha256(readFileSync(join(ROOT, 'tools/recall-eval.mjs'))) },
   officialCommit: freeze.officialCommit,
