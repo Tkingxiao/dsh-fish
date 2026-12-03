@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeConfig, DEFAULTS, inWindow, dateKey, wakeDayKey, windowProblem, pickWakeTime, updateConfig, loadConfig, biliOn, CARRY_MAX } from '../lib/settings.js'
+import { normalizeConfig, DEFAULTS, inWindow, dateKey, wakeDayKey, windowProblem, pickWakeTime, updateConfig, loadConfig, configCache, biliOn, CARRY_MAX } from '../lib/settings.js'
+import { promises as fs } from 'node:fs'
 import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -151,6 +152,30 @@ test('配置文件不存在时返回默认值，且不主动写盘', async () =>
     const r = await loadConfig(root)
     assert.equal(r.fresh, true)
     await assert.rejects(readFile(join(root, 'config.json'), 'utf8'))
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('updateConfig：保存完成前不发布新缓存，写盘失败时保持已保存值', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cfg-cache-'))
+  const file = join(root, 'config.json')
+  const originalWrite = fs.writeFile.bind(fs)
+  try {
+    await updateConfig({ cue: { enabled: false } }, root)
+    t.mock.method(fs, 'writeFile', async (target, ...args) => {
+      if (String(target).startsWith(file + '.')) {
+        assert.equal(configCache().cue.enabled, false, '未落盘的值不能供同步调用方读取')
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      }
+      return originalWrite(target, ...args)
+    })
+    await assert.rejects(updateConfig({ cue: { enabled: true } }, root), { code: 'ENOSPC' })
+    assert.equal(configCache().cue.enabled, false)
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).cue.enabled, false)
+    fs.writeFile.mock.restore()
+    await updateConfig({ cue: { enabled: true } }, root)
+    assert.equal(configCache().cue.enabled, true, '失败不能阻塞下一次保存')
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
