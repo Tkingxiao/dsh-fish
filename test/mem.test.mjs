@@ -632,7 +632,7 @@ test('换房时宿主不认这个 preset：回落默认建、日志说清楚、h
   assert.equal((await homeStatus(root)).preset, '', '继承旧值会把上次的组合当成这次的')
 }))
 
-test('没配 preset 就照宿主的默认建：老行为一个字不变', () => withRoot(async (root) => {
+test('没配 preset 就按 standard 建（2026-12-04 外部报告：宿主默认是 PTC 时，换房后整片工具面被吃空）', () => withRoot(async (root) => {
   const { writeAtomic, paths } = await import('../lib/store.js')
   const homeFile = join(paths(root).root, 'home.json')
   await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 'sess-old', turns: 120 }))
@@ -641,8 +641,24 @@ test('没配 preset 就照宿主的默认建：老行为一个字不变', () => 
   const r = await rotateTalkSession(ctx, { root })
   assert.equal(r.ok, true)
   assert.equal(ctx.calls.create.length, 1)
-  assert.equal(ctx.calls.create[0].agentPreset, undefined)
-  assert.equal((await homeStatus(root)).preset, '')
+  assert.equal(ctx.calls.create[0].agentPreset, 'standard', '留空 = 按标准打开，不跟宿主当前选中走')
+  assert.equal((await homeStatus(root)).preset, 'standard')
+}))
+
+test('没配 preset 而宿主不认 standard：回落不带 preset 建、日志说清楚，不静默', () => withRoot(async (root) => {
+  const { writeAtomic, paths } = await import('../lib/store.js')
+  const homeFile = join(paths(root).root, 'home.json')
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 'sess-old', turns: 120 }))
+
+  const notes = []
+  const ctx = fakeCtx({ presetReject: true })
+  const r = await rotateTalkSession(ctx, { root, log: (m) => notes.push(String(m)) })
+  assert.equal(r.ok, true, '换房不能因为这个失败')
+  assert.equal(ctx.calls.create.length, 2)
+  assert.equal(ctx.calls.create[0].agentPreset, 'standard')
+  assert.equal(ctx.calls.create[1].agentPreset, undefined)
+  assert.ok(notes.some((n) => /standard/.test(n) && /没被接受/.test(n)), '要说清是 standard 没被接受')
+  assert.equal((await homeStatus(root)).preset, '', '实际没用上就得如实记空')
 }))
 
 // 病历（2026-11-06，用户反馈的截图）：换会话失败时，那条「要不要给下一个房间
@@ -688,7 +704,7 @@ test('换会话失败之后冷却一会儿，别每轮都重试', async () => {
     }
     const first = await rotateTalkSession(ctx, { root })
     assert.equal(first.ok, false)
-    assert.equal(created, 1)
+    assert.equal(created, 2, '留空时先试 standard，被拒再回落不带 preset：两次都失败才算这次没换成')
     const saved = JSON.parse(await readFile(homeFile, 'utf8'))
     assert.ok(saved.rotateFailAt, '失败要记一笔时间')
     assert.match(String(saved.rotateFailWhy), /建会话失败/)
@@ -697,7 +713,7 @@ test('换会话失败之后冷却一会儿，别每轮都重试', async () => {
     const second = await rotateTalkSession(ctx, { root })
     assert.equal(second.ok, false)
     assert.equal(second.cooled, true)
-    assert.equal(created, 1, '冷却期内不该再建一次')
+    assert.equal(created, 2, '冷却期内不该再建一次')
   })
 })
 
