@@ -173,3 +173,29 @@ test('段表都带 id：装配计划里没有空账的段', async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+test('导出的判断带「哪天写下的」和来源：听说的不许印成知道的', async () => {
+  const root = await makeRoot({ docBudget: 4000 })
+  try {
+    const base = Date.now() - 5 * DAY
+    const lines = [
+      { id: 'ev_seed', type: 'seed', text: '起点。', ts: iso(base - 20 * DAY), day: 1, stage: 1, source: 'system' },
+      { id: 'ev_r1', type: 'utterance', text: '阿辰下周要去出差。', basis: ['relayed'], ts: iso(base), day: 2, stage: 1, source: 'her', confidence: 0.8 },
+      { id: 'ev_o1', type: 'utterance', text: '我不太喜欢一上来就问「在吗」。', ts: iso(base + DAY), day: 3, stage: 1, source: 'her', confidence: 0.7 },
+    ]
+    await writeFile(paths(root).events, lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+    await writeSelfDoc(root)
+
+    const r = await writeTurnExport(root)
+    assert.equal(r.ok, true)
+    const md = await readFile(r.file, 'utf8')
+    assert.ok(md.includes('## 判断的来路'), '导出要给判断标来路')
+    assert.match(md, /那天写下的/, '要有「哪天写下的」这个时间标签')
+    assert.match(md, /来源：听人转述的/, '转述来的判断必须标出来')
+
+    const noSource = md.split('\n').find((l) => l.startsWith('- ') && l.includes('在吗'))
+    assert.ok(noSource, '没有来源的那条也要列出来')
+    assert.ok(!noSource.includes('来源：'), '没填来源的不许替她编一个')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
