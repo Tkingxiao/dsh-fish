@@ -217,3 +217,91 @@ test('小名也能算「关于这个人」', () => {
   assert.ok(got.includes('j'), '小名没把她自己的判断带回来')
   assert.ok(got.includes('v'))
 })
+
+test('点名时，拒绝、日记、梦、提问这些不按 who 归属的类型不能被整类筛掉（2026-12-03，三刀复查）', () => {
+  const events = [
+    event('v1', '我最近总熬夜。', { type: 'voice', who: { id: 'qq:11', name: '小周' } }),
+    event('r1', '小周熬夜我不劝了，说过一次就够。', { type: 'refusal' }),
+    event('d1', '夜里想起小周还在熬夜。', { type: 'diary' }),
+    event('a1', '小周问我要不要一起熬夜写代码。', { type: 'ask' }),
+    event('n1', '关于小周熬夜这件事，我没什么可说的。', { type: 'narration' }),
+    event('dr1', '梦到小周熬夜把台灯烧了。', { type: 'dream' }),
+  ]
+  // 带人名 + 别的词：这些类型都按正文匹配，不能被 speakerOnly 一刀切掉。
+  const got = new Set(ids(events, '小周 熬夜'))
+  for (const id of ['v1', 'r1', 'd1', 'a1', 'n1', 'dr1']) assert.ok(got.has(id), `${id} 被筛掉了`)
+  // 带 kind 也一样。
+  assert.deepEqual(ids(events, '小周 熬夜', { kind: 'refusal' }), ['r1'])
+  assert.deepEqual(ids(events, '小周 熬夜', { kind: 'diary' }), ['d1'])
+  // 只给一个人名、没有别的词时，正文里确实提到这个人的那几条也要算——
+  // 不能因为加了说话人约束，把她的日记、拒绝记录整类弄丢。
+  const only = new Set(ids(events, '小周'))
+  for (const id of ['v1', 'r1', 'd1', 'a1', 'n1', 'dr1']) assert.ok(only.has(id), `只给名字时 ${id} 丢了`)
+})
+
+test('登记过这个人之后，她自己写的那条 about 判断仍然翻得回来（2026-12-03，三刀复查）', () => {
+  const events = [
+    event('add', '群里那个总熬夜的人。', { type: 'person_add', pid: 'p_zz01', name: '周舟' }),
+    event('v', '我又熬夜了。', { type: 'voice', who: { id: 'qq:11', name: '周舟' } }),
+    event('j', '周舟总熬夜，劝了也不听。', { about: 'p_zz01', topic: '周舟' }),
+    event('j2', '他熬夜我管不着。', { about: 'p_zz01' }),
+  ]
+  const got = new Set(ids(events, '周舟 熬夜'))
+  assert.ok(got.has('j'), 'topic 也挂在这人身上时被筛掉了')
+  assert.ok(got.has('v'))
+  // 只写 about、没有 topic 的那条，靠 person_add 把 pid 接回 who.id 才能留下。
+  const only = ids(events, '周舟 熬夜', { kind: 'utterance' })
+  assert.ok(only.includes('j2'), '没有 topic 的判断没被 person_add 接回来')
+})
+
+test('只有名字、没有稳定 id 的原话也算这个人说的（2026-12-03，三刀复查）', () => {
+  const events = [event('v1', 'I keep staying up late.', { type: 'voice', who: { name: 'Alice' } })]
+  assert.equal(speakerScopeOf(events, 'Alice').isSpeaker(events[0]), true)
+  assert.deepEqual(ids(events, 'Alice'), ['v1'])
+  assert.deepEqual(ids(events, 'alice'), ['v1'])
+})
+
+test('正文提到名字不等于此人说的：原话排第一，讨论不是凭证（2026-12-03，100 题卷 A09）', () => {
+  const events = [
+    event('v1', '我最近总熬夜。', { type: 'voice', who: { id: 'qq:11', name: '小周' } }),
+    // 她自己在别处顺口提到这个名字 —— 不是小周说的，不该被当成「小周说的」。
+    event('u1', '小周熬夜劝不动。'),
+    event('h1', '小周昨天熬夜到三点。', { type: 'heard' }),
+  ]
+  // 原话排第一；她自己那句顺口提到名字的讨论不是凭证，不进结果。
+  const got = ids(events, '小周 熬夜')
+  assert.equal(got[0], 'v1')
+  assert.ok(!got.includes('u1'))
+  // 他的话里点名说到这个人（heard）仍算「关于这个人」——第一刀之前就是这样，
+  // 不能在加了约束之后把这类凭据弄丢。
+  assert.ok(got.includes('h1'))
+  // 问「小周说过」时是他自己开的口：只认 who 对得上的，heard 不再兜进来。
+  assert.deepEqual(ids(events, '小周说过熬夜'), ['v1'])
+  // 同一句话只给名字时，正文里确实提到这个人的那几条仍要算
+  // （日记、拒绝记录这类不按 who 归属的类型不能整类消失）。
+  const only = new Set(ids(events, '小周'))
+  assert.ok(only.has('v1') && only.has('u1') && only.has('h1'))
+  // 同名不止一个人时认不出写的是谁，宁可漏挂。
+  const two = [
+    event('a', '围棋用黑子。', { type: 'voice', who: { id: 'qq:11', name: '夏禾' } }),
+    event('b', '围棋用白子。', { type: 'voice', who: { id: 'qq:110', name: '夏禾' } }),
+    event('j2', '夏禾老是下棋。'),
+  ]
+  assert.deepEqual(new Set(ids(two, '夏禾 围棋')), new Set(['a', 'b']))
+})
+
+test('短数字 id 不会被当成「正文提到这个人」（2026-12-03，三刀复查）', () => {
+  // 有的桥 `who.id` 给的是 `1` 这种短号。只查一个人名时，如果拿 id 去比正文子串，
+  // 「今天 11 点开会」「1Q84」「1 小时搞定」全会被当成「提过这个人」端上来。
+  const events = [
+    event('v1', '我最近总熬夜。', { type: 'voice', who: { id: '1', name: '小周' } }),
+    event('other1', '今天 11 点开会。', { ts: '2026-11-26T10:00:00+08:00' }),
+    event('other2', '读了半本《1Q84》。', { ts: '2026-11-27T10:00:00+08:00' }),
+    event('other3', '我不接「1 小时搞定」这种活。', { type: 'refusal', ts: '2026-11-28T10:00:00+08:00' }),
+    // 日记里真写了名字的，还是要算。
+    event('d1', '小周今天没来。', { type: 'diary', ts: '2026-11-29T10:00:00+08:00' }),
+  ]
+  assert.deepEqual(new Set(ids(events, '小周')), new Set(['v1', 'd1']))
+  // 带上别的词时照旧只认他说的。
+  assert.deepEqual(ids(events, '小周 熬夜'), ['v1'])
+})
