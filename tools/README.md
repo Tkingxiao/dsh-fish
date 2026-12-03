@@ -118,12 +118,8 @@ node tools/recall-bench.mjs --cases tools/recall-cases-user.json --verbose
 - `U21` 用 `qq:5011` 点名：同名另一个人（`qq:5077`）的原话不能压过本人。
 - `U16`「Browser time zone」：时区注入的系统文本一条都不该返回。
 
-## 留着没接的：BM25 与压缩索引
+## 没接的：BM25 重排与压缩索引
 
-`recall-rank.js`（BM25 打分、TF 饱和与 MMR 去重）和 `recall-index.js`（gzip 压缩的统计头）来自 PR #195 的第二刀，**评估后没有并进来**，原样放这里当实验件：
+PR #195 的第二刀（BM25 打分 + MMR 去重 + gzip 统计头）评估过，没有并进来，两个文件也没有放进仓库——它们是开发材料，不该跟着 npm 包发到用户机器上。留着的位置在仓库外。
 
-- 它们不 import `lib/` 里的任何东西，`lib/` 也不 import 它们，不进默认路径；
-- 没有测试、没有配置项、不上 CI，不影响 `node --test`；
-- 真要用，得自己接线：`searchEvents(events, q, { ranking: 'bm25' })` 才会走 BM25，`{ mmr: true }` 才开去重，索引靠 `ensureIndex(root, events, { surface: recallSurfaceOf })` 在 `root/index/recall-v2.json.gz` 落一份。
-
-不接的理由记在提交信息里：200 题上基线已经 134/200，只加 BM25 是 177（+1 相对规则版），再加 MMR 是 182（+42 里 41 个是规则版拿的）；同时话题查询中位数从 27.6ms 涨到 59.3ms、「显式说话人 + 话题」从 6.5ms 涨回 38.5ms。收益落在噪声里，代价是确定的多出来的三个系数（TF 饱和、长度归一、覆盖率）和一份要跟随 `recallSurfaceOf()` 走的统计量。
+不接的理由：作者那 200 题上，规则版已经是 88%，加 BM25 只多 1 题，再加 MMR 多 5 题，一共 3 个百分点，落在 ±6.9 个点的采样误差里；而话题查询的中位数从 27.6ms 涨到 59.3ms，「显式说话人 + 话题」从 6.5ms 退回 38.5ms。测得出来的代价，测不出来的收益。真需要时再回 PR #195 的第二刀取。
