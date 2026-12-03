@@ -493,6 +493,8 @@ export interface ObserveStatePayload {
   rules: any
   pending: { id: string; rule?: string; title: string; text: string; day: number | null } | null
   grants: any
+  /** 观测站（lib/webui/）开着没有：false 时连 /dsh-fish-webui 都不会注册（2026-12-04）。 */
+  webui: { enabled: boolean }
   config: {
     window: TimeWindow
     windows: TimeWindow[]

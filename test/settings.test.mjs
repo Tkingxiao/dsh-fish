@@ -241,3 +241,13 @@ test('她一次读多少字幕：只认 page / whole，坏值退回 page（issue
   assert.equal(normalizeConfig({ bili: { read: 'all' } }).bili.read, 'page')
   assert.equal(normalizeConfig({ bili: { read: '' } }).bili.read, 'page')
 })
+
+test('观测站默认关，只有明确写 true 才开（2026-12-04）', () => {
+  // 第二套前端还是本地 beta：缺项与坏值（字符串 true、1、null）一律按关闭处理。
+  assert.equal(DEFAULTS.webui.enabled, false)
+  assert.equal(normalizeConfig({}).webui.enabled, false)
+  for (const bad of [1, 'true', null, [], {}]) {
+    assert.equal(normalizeConfig({ webui: { enabled: bad } }).webui.enabled, false, String(bad))
+  }
+  assert.equal(normalizeConfig({ webui: { enabled: true } }).webui.enabled, true)
+})

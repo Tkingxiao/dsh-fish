@@ -102,7 +102,8 @@ test('client.js 能被 ModuleLoader 装载，且导出了 apply / inject', async
 })
 
 test('观测站入口是可聚焦卡片，沿用同源路径并在应用内打开', async () => {
-  const { exports } = await loadClient({ react: fakeReact() })
+  // 2026-12-04：入口只在 /state 说观测站开着时出现（config.webui.enabled，默认关）。
+  const { exports } = await loadClient({ react: fakeReact({ 0: stateWith({ webui: { enabled: true } }) }) })
   const page = exports.FishSection()
   const collect = (node) => [...(node?.props?.className === 'webui-entry' ? [node] : []),
     ...(node?.children ?? []).flatMap(collect)]
@@ -111,6 +112,17 @@ test('观测站入口是可聚焦卡片，沿用同源路径并在应用内打�
   assert.equal(entry.props.href, '/dsh-fish-webui/')
   assert.equal(typeof entry.props.onClick, 'function')
   assert.ok(textOf(entry).includes('打开观测站'))
+})
+
+test('观测站关着时不摆入口（默认关，2026-12-04）', async () => {
+  // 关着时后端连 /dsh-fish-webui 都不注册；摆一个点开 404 的按钮比没有更糟。
+  for (const state of [stateWith(), stateWith({ webui: { enabled: false } })]) {
+    const { exports } = await loadClient({ react: fakeReact({ 0: state }) })
+    const page = exports.FishSection()
+    const collect = (node) => [...(node?.props?.className === 'webui-entry' ? [node] : []),
+      ...(node?.children ?? []).flatMap(collect)]
+    assert.deepEqual(collect(page), [], '/state 没开 webui（或缺这一项）就不该有入口')
+  }
 })
 
 
