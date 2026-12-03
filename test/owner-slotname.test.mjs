@@ -16,7 +16,7 @@ import {
   resetPronounCache, slotNameOf,
 } from '../lib/pronoun.js'
 import { loadConfig, normalizeConfig, updateConfig } from '../lib/settings.js'
-import { writeConfig } from '../lib/store.js'
+import { appendEvent, readEvents, writeConfig } from '../lib/store.js'
 import { withUseDuringRegistration } from '../lib/use.js'
 import { forgetRegisteredTools } from '../lib/toolreg.js'
 import { registerHerPerson } from '../lib/herperson.js'
@@ -199,5 +199,22 @@ test('ask_pronoun 当场答了：写了称呼时照实说「代称记下了、�
     } finally {
       drop(root)
     }
+  }
+})
+
+test('称呼只换填进 {T} 的字，不参与认称呼（认称呼仍看 owner.pronoun）', async () => {
+  // 2026-12-04：这条守的是「两套名字」的边界——`owner.slotName` 只是替换 {T} 的填字，
+  // 她怎么称呼你（`model.name`）仍由 `owner.pronoun` 与事件流决定。
+  const root = tmpHome({ owner: { pronoun: '她', slotName: '兔' } })
+  try {
+    await appendEvent({ type: 'utterance', text: '以后叫你阿辰。' }, { day: 1, stage: 1, source: 'tool' }, root)
+    const { events } = await readEvents(root)
+    assert.equal(pronounFor(root), '兔', '填 {T} 用的是称呼')
+
+    const model = deriveSelf(events, { owner: { pronoun: '她', slotName: '兔' } })
+    assert.equal(model.name, '阿辰', '认称呼只看事件流与 owner.pronoun，不看 slotName')
+    assert.equal(model.namedByHer, true)
+  } finally {
+    drop(root)
   }
 })
