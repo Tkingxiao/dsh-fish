@@ -14,6 +14,7 @@
     "THIRD-PARTY-NOTICES.md",
     "lib",
     "!lib/client/",
+    "!lib/memorymap-page.html",
     "media",
     "cordis.patch.yml",
     "README.md",
@@ -22,11 +23,15 @@
     "docs",
     "scripts",
     "!scripts/build-client.mjs",
+    "!scripts/build-map-html.mjs",
     "!scripts/sync-pressure-formulas.mjs",
     "tools"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build:client": "node scripts/build-client.mjs",
+    "build:map": "node scripts/build-map-html.mjs",
+    "webui:serve": "node scripts/serve-webui.mjs"
   },
   "dsh": {
     "bundle": {

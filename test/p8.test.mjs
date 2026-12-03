@@ -8,7 +8,7 @@ import { personaLine, SELF_DOC_BUDGET, BELIEF_SHOWN } from '../lib/persona.js'
 import { ruleById } from '../lib/rules.js'
 
 // P0-1 判断之间要能打架 / P0-2 显著性遗忘与固化 / P1 自我叙述 / P2 黑名单口径
-// 用户 m01429 批准的四项（2026-10-24）。
+// 四项设计约束（2026-10-24）。
 
 const T0 = Date.parse('2026-10-01T00:00:00Z')
 
@@ -222,7 +222,7 @@ test('冲突与固化都要进她的身份文档，而且冲突不给结论', ()
   assert.match(text, /## 你有两句话对不上/)
   assert.match(text, /不能同时算数/)
   assert.match(text, /## 你反复想起过的事/)
-  // 2026-11-02（用户 m00335）：固化会掉档了，措辞从「不会淡掉」改成「到现在还热着」。
+  // 固化会掉档了，措辞从「不会淡掉」改成「到现在还热着」。
   // 说死「不会淡」在掉档之后就是假话——这个改的是事实，不是措辞口味。
   assert.match(text, /这些到现在还热着/)
   assert.doesNotMatch(text, /不会因为你没提就淡掉/)

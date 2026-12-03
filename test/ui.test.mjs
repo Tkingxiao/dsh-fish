@@ -38,7 +38,7 @@ test('封面：lazyCover 从 view() 的 data 里取 pic', async () => {
 
 test('观看历史：条目全部摊平后再分页，没有「只给前 8 条」', async () => {
   const src = await readFile(CLIENT, 'utf8')
-  // 2026-10-28（用户 m00416）：从「按天分组、一天只给前 8 条」改成
+  // 从「按天分组、一天只给前 8 条」改成
   // 「所有天的条目摊平 → 按条翻页」；2026-12-01 改成两列大图卡片后，一页最多 8 条（四行）。
   // 所以不许再有 slice(0, 8)，并且必须把每组的 items 全部摊进来（不是取第一条、也不是截前几条）。
   assert.ok(!src.includes('g.items.slice(0, 8)'), '旧的 slice(0, 8) 已经拿掉')
@@ -84,7 +84,7 @@ test('关于卡：检查更新按钮只在点击时查，不自动轮询', async
   const src = await readFile(CLIENT, 'utf8')
   assert.ok(src.includes("jget('/update?ms=8000')"), '检查更新走 /update 路由')
   // 关键：不能放进 load() 的 Promise.all（那样一打开设置就天天往 GitHub 发请求）
-  const loadBody = src.match(/const load = useCallback\(async \(\) => \{([\s\S]*?)\n {6}\}, \[\]\)/)
+  const loadBody = src.match(/const load = useCallback\(async \([^)]*\) => \{([\s\S]*?)\n {6}\}, \[\]\)/)
   assert.ok(loadBody, '要能定位到 load()')
   assert.ok(!loadBody[1].includes('/update'), 'load() 里不该自动查更新')
   // 也不能有定时器
@@ -172,15 +172,16 @@ test('工具分组：四组 chips 都挂进 toolsCard，且排在白名单输入
   }
 })
 
-test('工具分组：页面一打开就拉 /tools（以前只在点保存时才拉，清单永远是空的）', async () => {
+test('工具分组：进入插件或成长页就拉 /tools（不必先点保存）', async () => {
   const src = await readFile(CLIENT, 'utf8')
-  const loadAt = src.indexOf('const load = useCallback(')
+  const loadAt = src.indexOf('const loadTab = useCallback(')
   assert.ok(loadAt > 0)
-  const loadBody = src.slice(loadAt, loadAt + 6000)
-  assert.ok(loadBody.includes("jget('/tools')"), 'load() 里要拉一次工具名单')
+  const loadBody = src.slice(loadAt, src.indexOf('const load = useCallback(', loadAt))
+  assert.ok(loadBody.includes("id === 'env' || id === 'grow'"), '插件卡和成长页的梦提示都需要名单')
+  assert.ok(loadBody.includes("jget('/tools')"), 'loadTab() 里要拉一次工具名单')
   // 四个字段都要灌进 state，缺一个界面上就有一组永远是空的
   for (const setter of ['setToolsKnown', 'setToolsOwnLayer', 'setToolsHerTools', 'setToolsBlocked']) {
-    assert.ok(loadBody.includes(`${setter}(`), `load() 要灌 ${setter}`)
+    assert.ok(loadBody.includes(`${setter}(`), `loadTab() 要灌 ${setter}`)
   }
 })
 

@@ -110,7 +110,13 @@ async function mount(seed = {}) {
     assert.ok(e, '要能认得读盘那一个 effect')
     await e.deps[0]()
   }
-  return { render, runAutosave, runLoad, effects: () => react.effects() }
+  const runTabLoad = async () => {
+    const e = react.effects().find((x) => Array.isArray(x.deps) && x.deps.length === 2
+      && typeof x.deps[0] === 'string' && typeof x.deps[1] === 'function')
+    assert.ok(e, '要能认出页签取数那个 effect')
+    await e.deps[1](e.deps[0])
+  }
+  return { render, runAutosave, runLoad, runTabLoad, effects: () => react.effects() }
 }
 
 /** 假的同源接口：没登记的路径一律 404。 */
@@ -636,7 +642,7 @@ test('她的请求：放一天没人答会自动记成以后再说，之后补�
 })
 
 test('这事已经过去了：第一下只把话说明白，按了确定才记账', async () => {
-  // 2026-11-20 用户 m00849：不加撤销，改成二次确认——先把这一笔记什么、记完她会怎样说清楚。
+  // 不加撤销，改成二次确认——先把这一笔记什么、记完她会怎样说清楚。
   const ask = { id: 'ask_1', question: '想要一个能读 PDF 的工具', verdict: null, done: false }
   const posted = []
   const restore = stubFetch({
@@ -758,8 +764,6 @@ test('重开成功之后这一屏要重新读一遍盘：看过的视频、账�
         : { exists: false, events: 0, diaries: 0, reports: 0, hasHome: false, bytes: 0 }
     },
     '/state': s,
-    // 读盘那一段会 await 这四条（别的都自己 catch 住了），缺一条整段就中断，
-    // 走到 /reset 之前就进了 catch——那样这条用例会以「读不到重置前的账本」红。
     '/beliefs': {},
     '/diary': {},
     '/config': { config: {} },
@@ -773,14 +777,22 @@ test('重开成功之后这一屏要重新读一遍盘：看过的视频、账�
     app.render()
     await app.runLoad()
     await flush()
+    button(app.render(), '上网').props.onClick()
+    app.render()
+    await app.runTabLoad()
+    button(app.render(), '数据').props.onClick()
+    app.render()
     const before = seen.history
     assert.match(card(app.render(), '重置大肥鱼').all, /账本 2440 行/, '重置前的这一份要读得到')
     await button(app.render(), '确定，重开').props.onClick()
     await flush()
-    assert.ok(seen.history > before, '重置成功后要重新拉一次 /history，不能还挂着重置前那一份')
     // 回执还在，没有被重新读盘冲掉
     assert.match(noteOf(app.render()), /^已重开。/, '重新读盘不该把回执挤掉')
     assert.match(card(app.render(), '重置大肥鱼').all, /账本 0 行/, '账本行数要跟着回到 0')
+    button(app.render(), '上网').props.onClick()
+    app.render()
+    await app.runTabLoad()
+    assert.ok(seen.history > before, '重置后再次进入上网页要重新拉 /history，不能复用上一局缓存')
   } finally { restore() }
 })
 
@@ -802,7 +814,7 @@ test('导出报告时没有正文：别让人去点只管显示的「展开报�
 })
 
 // ---------------------------------------------------------------------------
-// 字幕一次读多少（issue #155，2026-11-21 用户 m01746）
+// 字幕一次读多少（issue #155）
 // ---------------------------------------------------------------------------
 
 test('她一次读多少字幕：页面上两档可选，选完界面跟着变', async () => {
@@ -834,7 +846,7 @@ test('她一次读多少字幕：页面上两档可选，选完界面跟着变',
 })
 
 // ---------------------------------------------------------------------------
-// 每日报告的日期条：收成两行（2026-11-24，用户 m01411 / m01579）
+// 每日报告的日期条：收成两行
 // ---------------------------------------------------------------------------
 
 /** 往前数 n 天，写成 YYYY-MM-DD（含当天）。 */
@@ -945,7 +957,7 @@ test('每日报告：直接写一个日期——没报告的那天跳到那个�
 
 
 // ---------------------------------------------------------------------------
-// 看过的视频：搜索 / 挑一天 / 三类分开标（2026-11-24，用户 m01923）
+// 看过的视频：搜索 / 挑一天 / 三类分开标
 // ---------------------------------------------------------------------------
 
 function histSample() {
@@ -964,7 +976,7 @@ function histSample() {
   }
 }
 
-/** 服务端那侧的形状：`?q=` 的每个词都要命中标题 / UP / BV（2026-11-24，用户 m02329）。 */
+/** 服务端那侧的形状：`?q=` 的每个词都要命中标题 / UP / BV。 */
 function histQ(q) {
   const sample = histSample()
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -1115,7 +1127,7 @@ test('看过的视频：一天一页装得下时不多出翻页条，每天各�
 
 
 // ---------------------------------------------------------------------------
-// 成长天数（2026-11-25，用户 m00361 选 A）
+// 成长天数
 // 天数没有上限：走过成长周期就是 31、50、100 天。分母 growthDays 是「成长周期」
 // （7–180 可调的节奏参数），不是配额，所以不能拼成「31 / 30」——那看着像进度溢出。
 // ---------------------------------------------------------------------------

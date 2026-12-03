@@ -1,5 +1,5 @@
 /**
- * proactive.test.mjs —— 她主动开口（0.8.1 本机实验，用户 m04610，只在 .dev 下启用）
+ * proactive.test.mjs —— 她主动开口（0.8.1）
  *
  * 为什么单独测：这一层最容易长成「系统命令她说话」。
  * 这里钉住四条边界：
@@ -176,13 +176,13 @@ test('空手回合的正文只说事实和许可，不写「你应该」', () =>
   // 2026-11-06（issue #41）：原文写「他看得见」，装了渠道路由插件就不成立。
   // 保留的意图是「这句话有收件人，不是只记一笔」——改成她能验证的那个事实：字会进你们的对话。
   assert.match(text, /落进你们俩这条对话里/, '得说她的话有收件人，不然她以为只是记一笔')
-  // 2026-11-05（用户 m02937）：「什么都不做」在文本界面上不成立，改成明确的不写。
+  // 「什么都不做」在文本界面上不成立，改成明确的不写。
   assert.match(text, /什么都别写/)
   assert.match(text, /不要写任何字/)
   assert.match(text, /1–6 条/)
   assert.doesNotMatch(text, /你应该/)
   assert.match(text, /\[ev_a\]/)
-  // 2026-11-04（用户 m00428）：触发语从「（现在没有人跟你说话。）」改成一个空格。
+  // 触发语从「（现在没有人跟你说话。）」改成一个空格。
   // 那句话被宿主按真人发言画成用户气泡，用户怎么都能看见；现在这条消息走
   // `source.kind='fish-wake'`，前端画成收起的折叠条，正文越空越好 ——
   // 以前那句「没有人跟你说话」还会被她在 reasoning 里当成「谁发了这句话给我」去解释。
@@ -206,7 +206,7 @@ test('材料只取她自己的话与听见的东西，悬着的事只列未答�
   const answered = [...events, ev({ id: 'ev_ans', type: 'answer', ts: new Date(now - 1000).toISOString(), ask: { askId: 'ev_ask', verdict: 'reject' } })]
   assert.equal(looseEnds(answered, { now }).length, 0, '「这次不行」就不摆：再提一次就成了追问')
 
-  // 2026-11-07（用户 m01602）：答了却没兑现的，线索不能断。
+  // 答了却没兑现的，线索不能断。
   // 「以后再说」是「先放着」而不是否决，得继续摆着，否则她开口了、被答了、
   // 然后这件事永远消失——2026-10-29 那张看整条视频的卡就是这么断的。
   const later = [...events, ev({ id: 'ev_l', type: 'answer', ts: new Date(now - 1000).toISOString(), ask: { askId: 'ev_ask', verdict: 'later' } })]
@@ -312,7 +312,7 @@ test('her_say 写下的 day/stage 是真实成长坐标，不是写死的 1/1（
 test('her_say 在 0.9.0 起对所有人注册', () => {
   const src = readFileSync(new URL('../lib/proactive.js', import.meta.url), 'utf8')
   assert.match(src, /name: 'her_say'/)
-  // 2026-11-07（用户 m01602）：原来每次醒来都摆的 TOOL_ASK_NOTE 常量已经撤掉。
+  // 原来每次醒来都摆的 TOOL_ASK_NOTE 常量已经撤掉。
   // 只许在注释里提到它为什么消失，不许再有这个导出。
   assert.doesNotMatch(src, /export const TOOL_ASK_NOTE/)
 
@@ -357,7 +357,7 @@ test('turnsToday / lastTurnAt 只认当日与最近一次，不把别人的 meta
   assert.equal(turnsToday(events, dk), 1)
   assert.equal(lastTurnAt(events), now - 3_600_000)
   // 那条 diary 是一秒前写的，但它是系统记账、不是谁说的话：idle 时钟停在 1 小时前那个空手回合上。
-  // 改之前这里会算成「一秒前刚说过话」——2026-11-01 用户 m02507 修的就是这个。
+  // 改之前这里会算成「一秒前刚说过话」——2026-11-01 对应回归场景。
   assert.ok(idleHoursOf(events, now) > 0.9, '系统记账不许把 idle 时钟往回拨')
   const withSpeak = [...events, ev({ id: 'ev_u', type: 'utterance', ts: new Date(now - 300).toISOString() })]
   assert.ok(idleHoursOf(withSpeak, now) < 0.1, '她真的说了话，才算「刚才说过」')
@@ -385,7 +385,7 @@ test('meta:watched 也不刷新 idle：她看了条视频，不等于她说过�
   for (const type of ['utterance', 'revise', 'heard', 'voice', 'ask', 'answer', 'dream']) {
     assert.equal(countsForIdle(ev({ type })), true, `${type} 应该算`)
   }
-  // 2026-11-05 真机（用户 m02797）：`seen:` 不算。它会被别的会话的用户活动误写，
+  // 2026-11-05 真机：`seen:` 不算。它会被别的会话的用户活动误写，
   // 一写就把 idle 清零 → `minIdleHours` 永远不满足 → 主动搭话一次都开不出来。
   assert.equal(countsForIdle(ev({ type: 'meta', text: `seen:${new Date(now).toISOString()}` })), false, 'seen: 不进 idle（会被别的会话误写）')
   const seenOnly = [ev({ id: 'ev_s', type: 'meta', text: `seen:${new Date(now - 2_000).toISOString()}` })]

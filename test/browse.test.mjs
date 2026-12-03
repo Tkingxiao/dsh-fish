@@ -249,7 +249,7 @@ test('seenBvids 只认 looked: 前缀', async () => {
   assert.deepEqual([...seenBvids(events)].sort(), ['BV1', 'BV2'])
 })
 
-// issue #16 第一半（2026-11-01，用户 m03454）：看过不是永久判决。
+// issue #16 第一半：看过不是永久判决。
 test('seenBvids：过了时效的就放回去，别再永久封着', async () => {
   const now = Date.parse('2026-11-01T12:00:00.000Z')
   const day = 86400000

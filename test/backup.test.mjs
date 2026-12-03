@@ -12,7 +12,8 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, stat, rm, readdir } from 'node:fs/promises'
+import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 
@@ -48,6 +49,50 @@ async function makeRoot() {
   await writeFile(join(root, 'backups', 'old.json'), '{}')
   return root
 }
+
+test('恢复拒绝重复、大小写冲突、文件目录冲突和平台特殊路径，原库不动', async () => {
+  const root = await makeRoot()
+  try {
+    const before = await readFile(join(root, 'events.jsonl'), 'utf8')
+    const file = (path) => ({ path, enc: 'utf8', data: 'incoming' })
+    for (const extra of [
+      ['events.jsonl'], ['Events.jsonl'], ['home', 'home/identity.md'],
+      ['home/identity.md', 'home'], ['Home/a', 'home/b'], ['C:/outside'], ['home/CON'],
+    ]) {
+      const bundle = { format: BACKUP_FORMAT, files: [file('events.jsonl'), ...extra.map(file)] }
+      assert.equal(checkBundle(bundle).ok, false, extra.join(', '))
+      assert.equal((await restoreBackup(bundle, root)).ok, false)
+      assert.equal(await readFile(join(root, 'events.jsonl'), 'utf8'), before)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('恢复暂存写盘失败：正式库完整，暂存文件清掉，旧事件不封存也不覆盖', async (t) => {
+  const parent = await mkdtemp(join(tmpdir(), 'fish-restore-stage-'))
+  const root = join(parent, 'live')
+  await mkdir(root)
+  await writeFile(join(root, 'events.jsonl'), 'original-history\n')
+  const write = fs.writeFile.bind(fs)
+  t.mock.method(fs, 'writeFile', async (path, ...args) => {
+    if (String(path).endsWith(join('home', 'identity.md'))) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    return write(path, ...args)
+  })
+  try {
+    const r = await restoreBackup({ format: BACKUP_FORMAT, files: [
+      { path: 'events.jsonl', enc: 'utf8', data: 'incoming-history\n' },
+      { path: 'home/identity.md', enc: 'utf8', data: 'incoming' },
+    ] }, root)
+    assert.equal(r.ok, false)
+    assert.match(r.why, /disk full/)
+    assert.equal(await readFile(join(root, 'events.jsonl'), 'utf8'), 'original-history\n')
+    assert.match(await readFile(join(root, 'logs', 'dsh-fish.log'), 'utf8'), /恢复失败.*disk full/)
+    assert.deepEqual(await readdir(parent), ['live'])
+  } finally {
+    await rm(parent, { recursive: true, force: true })
+  }
+})
 
 test('备份：该拿的都拿到，日志与旧备份不进包', async () => {
   const root = await makeRoot()
@@ -321,7 +366,7 @@ test('界面与路由都接上了（别只写了个模块）', async () => {
   // 打包时把恢复上限也带进去（collectBackup(root, { restoreLimit })），还是这一个 root
   assert.match(o, /collectBackup\(root[,)]/)
   // 恢复必须走「先封存」那条路，不许直接覆盖；skipBad 是 issue #65 的「人看过名单才跳过」
-  // 2026-11-14（用户 m03675）：恢复调用收进 `runRestore(bundle, skipBad)` 了，
+  // 恢复调用收进 `runRestore(bundle, skipBad)` 了，
   // 三条入口（普通 / 加密 / 云端）共用，所以第一参是 bundle 不再是 b。
   assert.match(o, /restoreBackup\((bundle|b), root[,)]/)
   assert.match(o, /skipBad/)

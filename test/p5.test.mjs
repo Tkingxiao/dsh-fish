@@ -388,7 +388,7 @@ test('/config 收得下「一天最多几版」（用户 m01320）', async () =>
     assert.equal(payload.config.works.versionsPerDay, 20)
     assert.equal(payload.config.works.keepVersions, true, '默认每一版都留着')
 
-    // 同一个群组里的「只留最后一版」也要存得进去（用户 m01616）。
+    // 同一个群组里的「只留最后一版」也要存得进去。
     const body3 = JSON.stringify({ works: { keepVersions: false } })
     const req3 = {
       method: 'POST',
