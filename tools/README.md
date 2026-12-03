@@ -36,6 +36,8 @@ node tools/recall-bench.mjs --live --root "C:\Users\你\.dsh-fish"
 
 `recall-cases-100.json` 通过 `extends` 引用原卷，原卷题目、事件、判据一个字都没动；新增 68 题按场景簇切成开发集 70 题 / 保留集 30 题，同一场景簇不跨集合。题由作者自己写，**不是第三方盲测**。
 
+**这四套都不在 `node --test` 里，CI 也不跑。** 全部手动执行：`node tools/recall-bench.mjs` 跑默认的 32 题，`--cases tools/recall-cases-100.json` 跑诊断卷，`--cases tools/recall-cases-user.json` 跑我们自己的卷子，`--live` 对当前真实账本跑 13 题。唯一被测试盯住的是 100 题卷的**题数**（`test/recall-evidence.test.mjs`：100 题 / 开发 70 / 保留 30 / 原卷 32，场景簇不跨 split），不跑检索、不看分数。
+
 冻结夹具里五类：
 
 - **正题**：有这句话，应该翻得到。
