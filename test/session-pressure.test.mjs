@@ -9,6 +9,27 @@ import { analyzePressureEvents } from '../lib/session-pressure-analysis.js'
 import { pressureScore, registerSessionPressure, summarizePressure } from '../lib/session-pressure.js'
 import { pressureDefaults, scoreDiagnostic, sameRoundDiagnostic } from '../lib/session-pressure-formulas.js'
 
+test('pressure summary handles 150000 samples and distinguishes missing scores from zero', () => {
+  const rows = Array.from({ length: 150_000 }, (_, seq) => ({
+    seq, turn: seq + 1, tokens: 50 + seq % 10, contextWindow: 1000,
+  }))
+  rows[12_345].tokens = 1500
+  rows.at(-1).tokens = 0
+  const result = summarizePressure({
+    long: rows,
+    missing: [{ seq: 1, tokens: null, contextWindow: 1000 }, { seq: 2, tokens: 1, contextWindow: null }],
+    zero: [{ seq: 1, tokens: 0, contextWindow: 1000 }],
+    empty: [],
+  }, { sessionId: 'active' }, 123)
+  const history = Object.fromEntries(result.history.map((row) => [row.id, row]))
+  assert.equal(history.long.peak, 100)
+  assert.equal(history.long.count, 150_000)
+  assert.equal(history.missing.peak, null)
+  assert.equal(history.zero.peak, 0)
+  assert.equal(history.empty.peak, null)
+  assert.equal(rows[12_345].tokens, 1500)
+})
+
 test('composite history replays the exact completed round and saves versioned diagnostics', async t => {
   const root = await mkdtemp(join(tmpdir(), 'fish-pressure-'))
   t.after(() => rm(root, { recursive: true, force: true }))

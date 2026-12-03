@@ -9,9 +9,27 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { MEMORY_MAP_HTML_B64 } from '../lib/memorymap-html.js'
-import { renderMemoryMapHtml, herNameOf, scriptJson } from '../lib/memorymap.js'
+import { renderMemoryMapHtml, herNameOf, scriptJson, buildViewData } from '../lib/memorymap.js'
 
 const template = () => Buffer.from(MEMORY_MAP_HTML_B64, 'base64').toString('utf8')
+
+test('星图数据：十五万条事件保留全部有效时间刻度，最早时间不受记录顺序影响', () => {
+  const now = Date.parse('2026-12-04T00:00:00Z')
+  const first = Date.parse('2026-11-01T00:00:00Z')
+  const events = Array.from({ length: 150_000 }, (_, i) => ({
+    id: `m${i}`, type: 'meta', ts: '2026-12-02T00:00:00Z',
+  }))
+  events[0].ts = 'invalid'
+  events.at(-1).ts = new Date(first).toISOString()
+  const view = buildViewData(Object.freeze(events), {}, [], now)
+  assert.equal(view.meta.t0, first)
+  assert.equal(view.meta.t1, now)
+  assert.equal(view.meta.ticks.length, 149_999)
+  assert.equal(view.meta.ticks.at(-1), first)
+  assert.deepEqual(view.nodes, [])
+  const empty = buildViewData([], {}, [], now)
+  assert.deepEqual(empty.meta, { t0: now, t1: now, counts: {} })
+})
 
 test('记忆图模板：两个页签、体检那一栏、顶上那颗搜索框都在', () => {
   const h = template()

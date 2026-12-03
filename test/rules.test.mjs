@@ -18,7 +18,7 @@ import { personaLine, buildSections, HARD_BANS } from '../lib/persona.js'
 import { appendEvent, readEvents } from '../lib/store.js'
 import { deriveSelf, consistency, novelty } from '../lib/derive.js'
 import {
-  assess, offerDueDay, offerLimits, pendingOffer, offerHistory, activeGrants, grantableRules, ruleStatus, EVIDENCE,
+  assess, evidenceLastDay, offerDueDay, offerLimits, pendingOffer, offerHistory, activeGrants, grantableRules, ruleStatus, EVIDENCE,
 } from '../lib/unlock.js'
 
 const NOW = Date.parse('2026-10-24T12:00:00+08:00')
@@ -105,6 +105,21 @@ test('证据不够时不出卡', () => {
   const m = modelOf(events)
   assert.equal(assess('learn-affection', m, events).ready, false)
   assert.equal(offerDueDay('learn-affection', m, events), null)
+})
+
+test('规则证据：十五万条记录仍按相关事件的有效成长日计算跨度', () => {
+  const events = Array.from({ length: 150_000 }, (_, i) => ({
+    type: ['revise', 'refusal', 'narration'][i % 3], day: 4 + i % 9,
+  }))
+  events.push(null, { type: 'utterance', day: 1000 }, { type: 'meta', day: 1 },
+    { type: 'revise', day: '100' }, { type: 'refusal', day: -1 })
+  const model = { facts: { revises: 2, corrected: 1, refusals: 2, narrations: 1 } }
+  const result = assess('learn-affection', model, Object.freeze(events))
+  assert.deepEqual(result.checks.find((c) => c.key === 'spanDays'), { key: 'spanDays', need: 3, have: 9, ok: true })
+  assert.equal(result.ready, true)
+  assert.equal(evidenceLastDay(events), 12)
+  assert.equal(evidenceLastDay([]), 0)
+  assert.equal(assess('learn-affection', model, []).checks.find((c) => c.key === 'spanDays').have, 0)
 })
 
 test('证据够了才有 due day，且落在证据最后一天之后', () => {

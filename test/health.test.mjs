@@ -48,6 +48,21 @@ test('体检：空账本说还太早，不报错', () => {
   assert.deepEqual(r.nearSolid, [])
 })
 
+test('体检：十五万条事件仍能统计跨天数，忽略无效时间戳', () => {
+  const now = Date.parse('2026-12-04T00:00:00Z')
+  const events = Array.from({ length: 150_000 }, (_, i) => ({
+    id: `m${i}`, type: 'meta', text: 'seen:2026-12-02', ts: '2026-12-02T00:00:00Z',
+  }))
+  events[0].ts = 'invalid'
+  events[1].ts = new Date(now - 40 * DAY).toISOString()
+  events.at(-1).ts = new Date(now + DAY).toISOString()
+  const r = examine(Object.freeze(events), { now })
+  assert.equal(r.ok, true)
+  assert.equal(r.events, 150_000)
+  assert.equal(r.days, 40)
+  assert.deepEqual(r.byType, [], '系统 meta 不进入类型构成展示')
+})
+
 test('体检：两句话对不上会被列出来', () => {
   const events = [
     said('我喜欢安静的地方', 3),
