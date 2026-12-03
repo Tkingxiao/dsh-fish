@@ -189,6 +189,23 @@ test('关于某人的判断即使只有 topic 也要留下，同名多人时不�
   assert.deepEqual(new Set(got), new Set(['a', 'b']))
 })
 
+test('说「某人说过」时原话排在她的判断前面，但两条都留着（2026-12-03，尺子 U05）', () => {
+  const events = [
+    event('v', '我最近总熬夜，凌晨两三点才睡。', { type: 'voice', who: { id: 'qq:11', name: '小周' } }),
+    event('j', '小周总熬夜，劝了也不听。', { topic: '小周' }),
+  ]
+  // 「说过」问的是那个人自己开的口：原话第一。
+  assert.deepEqual(ids(events, '小周说过熬夜'), ['v', 'j'])
+  // 不带「说过」时，判断和原话都算「关于这个人」，谁先谁后按时间。
+  assert.deepEqual(new Set(ids(events, '小周的熬夜')), new Set(['v', 'j']))
+  // 用 id 点名还能把同名中的另一个人排除掉。
+  const two = [
+    ...events,
+    event('v2', '我姓周，但我不熬夜。', { type: 'voice', who: { id: 'qq:77', name: '小周' } }),
+  ]
+  assert.deepEqual(ids(two, 'qq:11 说过熬夜'), ['v'])
+})
+
 test('小名也能算「关于这个人」', () => {
   const events = [
     event('add', '群里那个总熬夜的人。', { type: 'person_add', pid: 'p_zz01', name: '周舟' }),

@@ -32,6 +32,7 @@ node tools/recall-bench.mjs --live --root "C:\Users\你\.dsh-fish"
 | `recall-cases-100.json` | 诊断卷：引用原卷 32 题 + 111 条新事件 68 题，共 100 题 | 不会 |
 | `recall-cases-100.freeze.json` | 100 题的字节指纹（防题目被悄悄改） | 不会 |
 | `recall-live-cases.json` | 当前真实事件里挑的 13 道题 | 会 |
+| `recall-cases-user.json` | 我们自己的卷子：16 条事件、21 道题，按本机真实账本的形态造（长文小节、只剩时间串的行、同名不同人、判断与原话分开、改口、创作名、标识符） | 不会 |
 
 `recall-cases-100.json` 通过 `extends` 引用原卷，原卷题目、事件、判据一个字都没动；新增 68 题按场景簇切成开发集 70 题 / 保留集 30 题，同一场景簇不跨集合。题由作者自己写，**不是第三方盲测**。
 
@@ -98,3 +99,31 @@ node tools/recall-compare.mjs --baseline ../fish-official-9fcee9a --json
 - **时间顺序优先**：没有关键词时走时间线，不打分；带关键词时按相关度，同分才看新旧。不要把「最近」做成 topic 权重。
 - **不写侧账**：工具只读；「被翻到几次」不记账，避免把检索变成复习。
 - **失败是数据，不是红灯**：32 题的 `recall-bench.mjs` 同样默认退出码 0，不当 CI 门槛。
+
+## 我们自己的卷子（`recall-cases-user.json`）
+
+上面那三套是上游 PR #195 带来的题目，题材统一是手工艺（马赛克、日晷、特雷门琴这类），造出来是为了对照排序公式，不是照着这个插件的真实账本长的。这一套反过来：事件按本机 `~/.dsh-fish/events.jsonl` 里真实出现过的形态造，只写我们自己的场景。
+
+```bash
+node tools/recall-bench.mjs --cases tools/recall-cases-user.json --verbose
+```
+
+21 道题分七族：正题 9、归属 4、改口 1、标识符 2、时间 1、负题 2、噪声 2。它**独立成文件**，不 `extends` 也不并进 `recall-cases-100.json`——那个文件的题数是写死的（100 题、原卷 32 题），往里塞会让对照跑不起来。
+
+当前结果：R@5 17/17，MRR@5 0.94，首条命中 2/2，负题与噪声题一条都没返回。
+
+这套卷子有三道题是专门盯着 1.1.8 的改动写的，改排序时**先跑它们**：
+
+- `U05`「小周说过熬夜」：原话要排在她自己那条判断前面，但两条都得留着。
+- `U21` 用 `qq:5011` 点名：同名另一个人（`qq:5077`）的原话不能压过本人。
+- `U16`「Browser time zone」：时区注入的系统文本一条都不该返回。
+
+## 留着没接的：BM25 与压缩索引
+
+`recall-rank.js`（BM25 打分、TF 饱和与 MMR 去重）和 `recall-index.js`（gzip 压缩的统计头）来自 PR #195 的第二刀，**评估后没有并进来**，原样放这里当实验件：
+
+- 它们不 import `lib/` 里的任何东西，`lib/` 也不 import 它们，不进默认路径；
+- 没有测试、没有配置项、不上 CI，不影响 `node --test`；
+- 真要用，得自己接线：`searchEvents(events, q, { ranking: 'bm25' })` 才会走 BM25，`{ mmr: true }` 才开去重，索引靠 `ensureIndex(root, events, { surface: recallSurfaceOf })` 在 `root/index/recall-v2.json.gz` 落一份。
+
+不接的理由记在提交信息里：200 题上基线已经 134/200，只加 BM25 是 177（+1 相对规则版），再加 MMR 是 182（+42 里 41 个是规则版拿的）；同时话题查询中位数从 27.6ms 涨到 59.3ms、「显式说话人 + 话题」从 6.5ms 涨回 38.5ms。收益落在噪声里，代价是确定的多出来的三个系数（TF 饱和、长度归一、覆盖率）和一份要跟随 `recallSurfaceOf()` 走的统计量。
