@@ -47,7 +47,7 @@ test('nextWakeAt：今天还没醒过不拦；醒过之后把剩下的摊到时�
 /**
  * 假宿主。
  *
- * 2026-11-04 起，叫醒不再走 `sessionController.prompt()` ——
+ * 2026-11-04（用户 m00428）起，叫醒不再走 `sessionController.prompt()` ——
  * 宿主的 `prompt()` 内部写死 `source.kind = 'user'`，那条消息在前端永远是一句
  * 「他打的字」，我们怎么盖都盖不掉（详见 `lib/deliver.js` 顶部注释）。
  * 现在走 `resolveAgent()` → `agent.followup(message)`，所以这个假宿主必须
@@ -68,7 +68,7 @@ function fakeHost(onCreate) {
     sessionController: {
       create: async () => { await onCreate?.(); throw new Error('exists') },
       resolveAgent: async (sessionId) => {
-        // 叫醒不再靠 `create({ sessionId })` 探会话在不在，
+        // 2026-11-05（用户 m03265）：叫醒不再靠 `create({ sessionId })` 探会话在不在，
         // 改成 resolveAgent 探活。所以「准备叫醒的这几秒里她刚好开始了别的一轮」
         // 这个时机要挂在探活上 —— 挂 create 上的话那条用例就永远不触发了。
         await onCreate?.()
@@ -248,7 +248,7 @@ test('调度器收摊之后兜底不再重排：叫醒窗口当场关上', async
 })
 
 // ---- 叫醒必须跟着「屋子现在那条会话」走，不能跟着启动那一刻的快照 ----
-// 满 40 轮自动换会话之后，
+// 2026-11-03（用户 m01596 与随后一条补充反馈）：满 40 轮自动换会话之后，
 // 自动醒一醒还发进旧对话，手动点一次却会落到新对话。
 // 差别就在落点怎么定：wakeNow 一直是现取 talkSessionId()，wake() 却先看
 // deps.sessionId——那是 index.js 启动时抄下来的 home.json 快照，轮换之后过期了。

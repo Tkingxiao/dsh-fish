@@ -109,7 +109,7 @@ test('自检按 registry 里真的在不在判断，而不是配置名单', asyn
   const okItem = ok.items.find((i) => i.id === 'tools')
   assert.equal(okItem.ok, true, okItem.detail)
 
-  // 2026-10-28 深夜改写：
+  // 2026-10-28 深夜改写（用户 m05885 的真机反证）：
   // 原先这里断言「全局工具表里没有 read_image ⇒ 必须报红」。那个判据是**必然误报**——
   // 宿主把 read_image 注册在 agent 平面（由 attachments 服务挂着），全局表里根本查不到。
   // 用户同一条会话里 read_image 明明取到了 1096x622 的 PNG、她还照着画面把内容讲了，

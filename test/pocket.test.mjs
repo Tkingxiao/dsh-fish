@@ -96,7 +96,7 @@ test('没有 workspaceRegistry 也不炸：目录照建，registered:false', asy
   mkdirSync(dir, { recursive: true })
 })
 
-// ---- 侧栏顺序：口袋要排在她的家下面----
+// ---- 侧栏顺序：口袋要排在她的家下面（2026-10-30 用户 m01078）----
 
 /** 假注册表：按宿主 workspaceRegistry.insertBefore(id, beforeId) 的真实语义改顺序。 */
 function fakeReg(ids, paths = {}) {

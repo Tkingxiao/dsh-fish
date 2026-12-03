@@ -1,5 +1,5 @@
 /**
- * autobackup.test.mjs —— 自动备份
+ * autobackup.test.mjs —— 自动备份（2026-11-14，用户 m00002）
  *
  * 为什么要有：
  *   ① 「人不用记得」这件事本身没法靠按钮测，能测的是它的判断：「现在该不该存」
@@ -352,7 +352,7 @@ test('没攒过的时候给人的那句是「还没有」', () => {
   assert.match(autoBackupSizeText({ count: 1, bytes: 40_000 }), /^1 份，一共 \d+KB$/)
 })
 
-// ---- 兜底那份（谁也不知道哪次启动是最后一次）----
+// ---- 兜底那份（用户 m00597：谁也不知道哪次启动是最后一次）----
 
 test('兜底那份的名字固定，不随时间变，也不会被当成历史档去清理', () => {
   assert.equal(LATEST_NAME, '大肥鱼-自动-最新.json')
@@ -467,7 +467,7 @@ test('状态里能看出「只有最新那一份」——这时候不该说「�
   }
 })
 
-// ---- 不带封面缓存----
+// ---- 不带封面缓存（2026-11-14 用户 m00862）----
 
 test('自动备份不带 out/covers/：省下那三十来兆，别的照旧一个不少', async () => {
   const root = await makeRoot()
@@ -551,7 +551,7 @@ test('自动备份范围同时用于历史档和最新档，手动备份仍使�
     const fullBundle = (await readAutoBackup(full.name, root)).bundle
     const fullPaths = fullBundle.files.map((file) => file.path)
     assert.ok(fullPaths.includes('owner.json'))
-    // 自动备份默认不带媒体与桥接附件；手动备份仍是全量。
+    // 2026-11-15（用户 m01641）：自动备份默认不带媒体与桥接附件；手动备份仍是全量。
     assert.ok(!fullPaths.includes('media/picture.png'), '自动备份默认不带媒体')
     assert.ok(fullBundle.excluded.includes('media/'))
 

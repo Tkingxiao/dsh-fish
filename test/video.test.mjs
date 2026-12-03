@@ -38,7 +38,7 @@ function fakeClient(over = {}) {
 /** 恒失败的 ffmpeg：指向一个不存在的二进制，spawn 会发 'error' */
 const NO_SUCH_BIN = { ok: true, bin: join(tmpdir(), 'definitely-not-ffmpeg-xyz', 'ffmpeg.exe') }
 
-// ---- 帧时刻（2026-11-01 ：等距九帧 → 分段抖动 + at）----
+// ---- 帧时刻（2026-11-01 用户 m02712：等距九帧 → 分段抖动 + at）----
 // 等距的问题是每次取到的都是那同九张图，反复看等于看同一张拼图。
 
 test('sampleTimes：分段抖动，每段必有帧、严格递增、不出头尾 4%', () => {

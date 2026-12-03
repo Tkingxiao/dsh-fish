@@ -669,13 +669,13 @@ test('重置是改名封存：旧事件一个字节不少地留在 backups 里',
 })
 
 test('重置把钥匙留下：owner.json 与 config.json 抄回新状态库，备份里也还有一份', async () => {
-  // 旧代码把整个 root 一起 rename，
+  // 2026-10-26（用户 m00751）：旧代码把整个 root 一起 rename，
   // 于是「重开一局」之后 cookie 进了备份目录，B 站当场变成未登录。
   // 她是换了一辈子，不是换了台机器——钥匙得跟人走。
   await withRoot(async (root) => {
     const key = { uid: 12345, name: '某人', cookie: 'SESSDATA=abc; bili_jct=def' }
     await writeFile(paths(root).owner, JSON.stringify(key), 'utf8')
-    // 设置页那些旋钮（上网时段、每天几醒、成长节奏）
+    // 2026-10-26（用户 m01201）：设置页那些旋钮（上网时段、每天几醒、成长节奏）
     // 说的是「这台机器怎么待她」，不是「她经历过什么」。重开一局不该把养法也恢复出厂。
     const cfg = { wakesPerDay: 3, browse: { perDay: 5 }, memory: { sleepEveryDays: 14 } }
     await writeFile(paths(root).config, JSON.stringify(cfg), 'utf8')
@@ -753,7 +753,7 @@ test('targetsToday 只认今天的 browse 记账', async () => {
   })
 })
 
-// ------------------- 2026-11-06 设计约束：开了「看评论」却一次都没看到 -------------------
+// ------------------- 2026-11-06 用户 m01641：开了「看评论」却一次都没看到 -------------------
 
 test('repliesScanDue：「多久看一次」真的按间隔生效，0 = 不主动问', () => {
   const now = new Date(2026, 10, 6, 12, 0, 0).getTime()

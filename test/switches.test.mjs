@@ -1,4 +1,4 @@
-// 梦 / 主动性 / 兴趣 各有一个开关，默认全开。
+// 2026-11-05（用户 m02634）：梦 / 主动性 / 兴趣 各有一个开关，默认全开。
 // 开关只决定「以后还做不做」，已经发生的记录一条都不删。
 import test from 'node:test'
 import assert from 'node:assert/strict'

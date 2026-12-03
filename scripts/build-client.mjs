@@ -4,7 +4,7 @@
  * scripts/build-client.mjs —— 把 `lib/client/*.js` 按序拼成浏览器单入口 `lib/client.js`
  *
  * 为什么这样拆而不引打包器：
- *   1. 零依赖约束（dependencies / peerDependencies / devDependencies 全空），不能引 esbuild / rollup；
+ *   1. 零依赖铁律（dependencies / peerDependencies / devDependencies 全空），不能引 esbuild / rollup；
  *   2. 支持 `dsh plugin add "github:mochi-fish/dsh-fish"` 与 `link:` 源码直连，仓库里必须直接有可跑的 `lib/client.js`；
  *   3. 宿主客户端加载器（`window.__ModuleLoader__.load`）按 `./client` 单脚本装载。
  *

@@ -53,7 +53,8 @@ test('收进来的图：复制到 home/seen/<日期>/，路径跨平台一致', 
     assert.equal(r.ok, true)
     assert.match(r.see.sha, /^[a-f0-9]{64}$/)
     assert.equal(r.see.ext, 'png')
-    // 存储目录按图片记录中的本地日历日计算，避免跨日运行时失效。
+    // 目录按**本地日历日**分（photoanchor.dayOf），不能写死某一天：
+    // 写死 2026-12-03 的版本一过本机午夜就红（2026-12-04 00:07 实测）。
     const day = dayOf(r.see.at)
     assert.equal(r.rel, `${ANCHOR_REL}/${day}/${r.see.sha.slice(0, 16)}.png`)
     assert.ok(r.abs.includes(join('home', 'seen', day)))

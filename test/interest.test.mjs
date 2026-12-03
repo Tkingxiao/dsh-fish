@@ -107,7 +107,7 @@ test('selfmod 只挡 utterance：拒绝里反复说到的还算', () => {
   assert.equal(interestOf([refused(1), refused(2)], NOW).length, 1)
 })
 
-// 兴趣门：同一件事反复出现、七天没因它起过、
+// 兴趣门（2026-11-17，用户 m04366）：同一件事反复出现、七天没因它起过、
 // 劲儿到 0.9 才允许为它单独起一轮。
 const gateOn = { proactive: { interestGate: true } }
 const threeTimes = () => [

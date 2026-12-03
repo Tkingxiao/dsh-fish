@@ -157,7 +157,7 @@ test('/outing 复核：GET 的 warning 能指出「这趟没挂上装备」（0.
   }
 })
 
-// 0.7.4：「这趟不算数」必须真的不算数。
+// 0.7.4（用户 m00659 A）：「这趟不算数」必须真的不算数。
 // 病根：0.6.12 起 kept=false 只把台账写成 rejected，而 deriveSelf 压根不读台账，
 // 它只认 meta 里的 outing-reject: —— 于是「不算数」是一条都不跳过的空操作（真机三趟都是）。
 test('/outing 回家：点「这趟不算数」会把这一趟写下的条目全部标上', async () => {
@@ -246,7 +246,7 @@ test('/outing 回家：逐条取消勾选只跳被挑中的，不该变成整趟
   }
 })
 
-// 新用户第一次点进门页：说明卡没确认过时三个入口按钮先灰着。
+// 新用户第一次点进门页（2026-10-30，用户 m01904）：说明卡没确认过时三个入口按钮先灰着。
 // 这里只测服务端那一半：ack 默认 false、点一次落进配置、之后 GET 带回 true。
 test('/outing 确认门：ack 默认 false，点一次才写进配置', async () => {
   const root = mkdtempSync(join(tmpdir(), 'fish-outing-route-'))
@@ -274,7 +274,7 @@ test('/outing 确认门：ack 默认 false，点一次才写进配置', async ()
   }
 })
 
-// 回家后工作园区那条会话还以「大肥鱼」的身份说话。
+// 2026-10-30（用户 m03179 真机）：回家后工作园区那条会话还以「大肥鱼」的身份说话。
 // 根因：回家只拆挂载（detachOutside），没往那条会话补交接句——请神路径补过，出门漏了。
 test('/outing 回家：把「这一段结束了」写回那条会话（2026-10-30 用户 m03179）', async () => {
   const root = mkdtempSync(join(tmpdir(), 'fish-outing-route-'))

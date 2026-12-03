@@ -1,73 +1,61 @@
-# 贡献指南
+# 想改这个插件？先读这页
 
-本项目接受功能、缺陷修复、性能和文档贡献。变更必须遵守 [AGENTS.md](AGENTS.md) 中的设计与工程约束，尤其是零依赖、事件流只追加、人格由事件形成和外部输入防护。测试通过不能替代设计审查。
+**欢迎功能 PR。** 这个插件现在的样子有一大半是别人提上来的——B 站扫码登录就是外部提交的功能（PR #17），后来那些提速、界面修正、边角修补也大多来自 issue 和 PR。有人愿意为它写东西，是这个项目能长下去的原因。
 
-## 开发环境
+只是这里的审查会比一般项目严：它管着一个人几十天的事件流，`events.jsonl` 只能追加，删一行就等于改她的记忆。所以功能 PR 会按下面的硬约定逐条看，也会实际跑一遍、想清楚它跟现有机制的相互作用——**评估通过就会合并，慢不等于不收**。提前按下面的约定写，来回的次数会少很多。
 
-使用 Node.js 20 或更高版本。仓库不需要安装项目依赖；CI 在 Node.js 20、22、24 上运行测试。
+**动手之前先读 [`AGENTS.md`](AGENTS.md)。** 那份写的是「不能做什么」——零依赖、不许加人格设置界面、四条黑名单是代码级硬禁、`events.jsonl` 只能追加。违背其中任何一条，即使测试全绿也算改坏了。
 
-在仓库根目录执行：
+## 环境
 
-```bash
-node --test
-node scripts/build-client.mjs --check
-node scripts/build-map-html.mjs --check
-node .github/pack-check.mjs
-node .github/doc-check.mjs --actual 3819
-```
-
-当前基线 **3819 条**，共 **268 个测试文件**。`--actual` 应填写本次完整测试的实际总数，不能用它代替测试运行。新增或删除测试时，同步更新 README、AGENTS、本文件和 PR 模板中的当前基线。
-
-Node.js 20 不展开带引号的测试 glob，不使用 `node --test "test/*.test.mjs"`。为保持跨版本兼容，也不使用 `node --test test/`。受限环境的替代运行方式、跨文件干扰和子进程限制见 [AGENTS.md §6](AGENTS.md#6-验证要求)。所有测试失败都必须在提交前查明原因。
-
-类型检查使用 JSDoc、`jsconfig.json` 和 `lib/types.d.ts`。按 CI 的固定版本执行，不将 TypeScript 写入项目依赖：
+不需要装任何东西。Node 20 以上，零依赖，没有 install 步骤。
 
 ```bash
-npx --yes -p typescript@5.8.3 tsc -p jsconfig.json --noEmit
+node --test        # 在仓库根目录，约 45 秒，当前基线 3763 条
 ```
 
-## 变更要求
+别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。
 
-1. `dependencies`、`peerDependencies`、`devDependencies` 必须保持 `{}`，使用 Node.js 内置模块和宿主服务。
-2. 设置页只提供环境参数，不新增人格、好感度或关系分数设置。
-3. 新工具、新接口和外部文本来源必须经过 `lib/guard.js`，不得绕过既有输入防护。
-4. `events.jsonl` 只追加；修订通过新事件表达，重置和恢复必须封存旧数据。
-5. 新增、改名或删除工具时，同步更新 `test/toolmap.test.mjs` 的 `MAP` 或 `lib/toolreg.js` 的 `SCENE_TOOLS`。
-6. 客户端修改位于 `lib/client/*.js`，完成后运行 `node scripts/build-client.mjs`，提交同步生成的 `lib/client.js`。
-7. 星图页面修改位于 `lib/memorymap-page.html`，运行 `node scripts/build-map-html.mjs` 并提交生成模板。观测站入口、接口与数据边界见 [维护说明](docs/webui.md)。
+**任何一条红都不许提交**，包括看起来"不是我弄的"那条。
 
-界面文案统一使用“你”，不使用独立的第三人称“他”；“其他”等词素不受此限。成长机制统一称为“四个阶段 / 三道瓶颈”，立场仅在四个阶段完成后形成。相关检查见 `test/p5.test.mjs`、`test/principle.test.mjs`、`test/principle-zoom.test.mjs` 和 `test/stance.test.mjs`。
+## 提 PR 之前
 
-模型读取的模板句使用 `{T}` 表示主人，由 `fillOwner(text, pronoun)` 填充；旁观者固定文案的称谓规则见 [AGENTS.md §4](AGENTS.md#4-文案与称谓)。这些规则不用于改写对话、日记、引用或事件原文。
+跑一遍 `AGENTS.md` 末尾的自检清单。这里再强调三条最常被踩的：
 
-## 注释与文档规范
+1. **三个依赖字段保持 `{}`。** 多挂一个包就可能把宿主在用的旧核心包拖进依赖树，装完重启宿主直接崩。
+2. **不加人格设置入口。** 设置页只放环境参数（几点醒、醒几次、刷不刷 B 站）。人格只能通过事件长出来。
+3. **新输入口必须过 `lib/guard.js`。** 新工具、新接口、新的外部文本源，都要在 `guard.js` 里过一遍，否则秘密外发和提示词注入没有兜底。
 
-- 注释说明职责、约束、实现原因、兼容性或失败行为；删除重复代码含义的叙述。
-- 使用简洁、客观的技术表述。聊天编号、临时方案代号、反馈转述和修复过程不作为长期注释保留。
-- 必要的兼容版本、接口样例、时间边界和可追踪的 issue / PR 编号可以保留；具体变更历史记录在 CHANGELOG 或发布说明中。
-- JSDoc 与实际签名一致，保留类型、参数、返回值及检查指令。引用和用户原文保持原样。
-- 文档按用途组织：README 说明安装与使用，AGENTS 规定约束，本文件说明贡献流程，`docs/` 保存技术契约与设计说明，`docs/releases/` 保存历史版本记录。
-- 现行文档以源码为依据，明确默认值、启用条件、限制和失败结果；历史方案和测量结果标注适用版本或日期，不表述为当前保证。
-- README 与 CHANGELOG 指向 `docs/` 的链接使用 GitHub 绝对地址；`docs/` 内部互链使用相对地址，以兼容仓库与 npm 包阅读。
+面向用户的界面文案另有三条守门词：不出现男字旁的「他」（统一写「你」）、统一「四个阶段 / 三道瓶颈」（禁「四道门 / 三道门」）、立场不是第五关。这三条都有测试逐字扫，`test/p5.test.mjs` 与 `test/principle-zoom.test.mjs` 会当场红（具体哪一条自己搜测试名，不要照抄行号——行号会漂）。
 
-## 第三方扩展
+还有一条管**反方向**的文本：**给她看的文本里指主人的那个字写 `{T}`，不要写死「他」**。`lib/pronoun.js` 的 `OWNER_SLOT` 是 `{T}`，出口过 `fillOwner(text, pronoun)` 填成 `他` / `她` / `TA`。上面那条管界面（界面永远写「你」，不出第三人称），这条管她读到的模板句，两者不冲突。
 
-私人扩展应作为独立 DSH 插件保存在仓库外，不添加到本仓库的 `lib/`、`plugin/`、`user-plugins/` 或 `extras/`。通过 `dsh plugin --profile <profile> add "link:<插件目录>"` 安装，再将工具名加入 `config.tools.allow`。
+## 自己的工具别写进这个仓库
 
-推荐社区插件时，在 README 的扩展说明中添加来源链接，代码保留在对方仓库。完整约定见 [第三方插件约定](docs/插件约定.md)。
+想给自家那条鱼加一件只属于你的工具（镜子、专属查询、私人接口），不要往这里加 `plugin/`、`user-plugins/`、`extras/` 目录，也不要往 `lib/` 里塞——`lib/` 跟着 npm 包走，升级时整包替换。
 
-## 问题报告
+正确做法：在仓库外面做一个普通 DSH 插件，用 `dsh plugin --profile <profile> add "link:<那个目录>"` 装上，再把工具名写进 `config.tools.allow`。完整的说明在 README 的「想给她加一件只属于你的工具」一节。
 
-使用 [issue 模板](.github/ISSUE_TEMPLATE)，提供以下信息：
+想发 PR 推荐给别人，就改那一段加一条链接，代码留在对方仓库。
 
-- 插件版本：设置页“插件”栏或 profile 中 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`。
-- DSH 版本、profile 名称，以及桌面版或 Node.js 启动方式。
-- `node tools/check-install.mjs` 的输出、最小复现步骤及相关脱敏日志。
+## 报 issue
 
-插件未加载、设置页为空或升级未生效时，先运行安装检查脚本。该脚本不依赖插件成功加载。
+用 [issue 模板](.github/ISSUE_TEMPLATE) 起头。最有用的信息是三样：
 
-涉及秘密外发、未经授权的数据访问或 `lib/guard.js` 绕过的问题，请按 [SECURITY.md](SECURITY.md) 私下报告，不公开发布凭据或复现数据。
+- **版本号**（设置 → 大肥鱼 → 插件，或 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`）
+- **DSH 版本**（哪个 profile、桌面版还是 via `node`）
+- **`node tools/check-install.mjs` 的输出**（零依赖，插件没加载也能跑）
+
+装了却没反应、设置页空着、重启后崩——先跑一次那个脚本，八成的安装问题它能直接说出原因。
+
+## 安全问题别开公开 issue
+
+能让她说出不该说的话、能把数据目录里的东西发出去、能绕过 `lib/guard.js`——这类不要写在 issue 里，走 [SECURITY.md](SECURITY.md) 里的私有渠道，附最小复现步骤和版本信息。
 
 ## 许可
 
-提交 PR 表示同意贡献以本仓库的 MIT 许可发布。移植代码或文字时，必须在 PR 描述中注明来源与授权。
+提交 PR 即表示同意你的贡献以本仓库的 MIT 许可发布。若是从别处移植的代码或文字，在 PR 描述里写明来源与授权，否则不会合并。
+
+
+
+

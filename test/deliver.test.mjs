@@ -1,5 +1,5 @@
 /**
- * deliver.test.mjs —— 她开口时那条消息怎么递进会话。
+ * deliver.test.mjs —— 她开口时那条消息怎么递进会话（2026-11-04，用户 m01112）。
  *
  * 三件事必须钉住，任何一件回退都会让「那句话又出现在对话框里」或「她根本没醒」：
  *
@@ -64,7 +64,7 @@ test('正文是空的：她不该看见一句可被解读的话', () => {
 })
 
 test('不许再挂 form/summary：那是轮触发条，宿主根本不读', () => {
-  // 2026-11-05 真机复核：叫醒消息是开启这一轮的那条，前端走
+  // 2026-11-05（用户 m02223）真机复核：叫醒消息是开启这一轮的那条，前端走
   // TurnTriggerNodeView，标题只看 source.kind；contextBody 的 notice 分支画的是
   // 轮内注入的上下文。form/summary 写上去没有任何效果，留着只会骗下一个人。
   const plain = fishMessage(WAKE_PING, { rpcId: 'wake-2' })

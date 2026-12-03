@@ -175,7 +175,7 @@ test('轮换：旧会话改名留档、新会话接管、原话搬过去', () =>
   assert.equal(st.turns, 0)
   const carry = await activeCarry(root)
   assert.match(carry, /你还记得那天吗/)
-  // 留话那条整个删了；这里留着当回归——旧档案里
+  // 2026-11-15（用户 m02909）：留话那条整个删了；这里留着当回归——旧档案里
   // 可能还留着 lastWords，轮换后新房间也不该读到它。
   const saved = JSON.parse(await readFile(homeFile, 'utf8'))
   assert.equal(saved.lastWords, undefined)
@@ -450,7 +450,7 @@ test('issue #133：划掉的便条在回忆里读成「你那天做完」，不�
   assert.ok(txt.includes('你那天做完：交水费'))
 })
 
-// ------------------------------------------------- 0.8.9 人格连续
+// ------------------------------------------------- 0.8.9 人格连续（m00998）
 
 test('「这些天」是核心段：预算 60 也在，且写的是事实不是评价', async () => {
   const { personaLine } = await import('../lib/persona.js')
@@ -648,7 +648,7 @@ test('没配 preset 就照宿主的默认建：老行为一个字不变', () => 
 // 病历（2026-11-06，用户反馈的截图）：换会话失败时，那条「要不要给下一个房间
 // 留一句话」已经先发出去、落在他正在用的会话窗口里了，而 turns 不归零，
 // 下一轮结账又到点、又问一遍。
-// 那条提问整个删掉了；用例留着当回归——
+// 2026-11-15（用户 m02909）：那条提问整个删掉了；用例留着当回归——
 // 换不成时仍然一个字都不许往他的对话里发。
 test('换会话失败时不往他的对话里发东西（留话那条已删，回归）', async () => {
   await withRoot(async (root) => {
@@ -728,7 +728,7 @@ test('冷却期过了就能再试，换成之后把失败记录清掉', async ()
 })
 
 test('新配置项有默认值且能被夹住', () => {
-  // 默认 40 → 120——他日常一句一句短聊，40 轮才约 1 万 token，换得太勤。
+  // 2026-11-15（用户 m00648）：默认 40 → 120——他日常一句一句短聊，40 轮才约 1 万 token，换得太勤。
   assert.equal(DEFAULTS.chat.rotateAfter, 120)
   assert.equal(DEFAULTS.memory.docBudget, 3600, '2026-10-25：1200 → 1800；2026-11-03：1800 → 2400（可选段变多，2000 仍挤掉打脸记录）；2026-11-14：2400 → 2800（新增「最近收过尾的」一行，余量不够用）；2026-11-24：2800 → 3600（加进「你认识的TA」之后，摆满 3 个人再叠日常判断要 3437 字才一段不丢）')
   assert.equal(DEFAULTS.memory.sleepEveryDays, 7)
@@ -742,7 +742,7 @@ test('rotateAfter=0 表示永不换会话', () => {
   assert.equal(normalizeConfig({ chat: { rotateAfter: 0 } }).chat.rotateAfter, 0)
 })
 
-// 轮数满了先别换，等一次 20 分钟以上的停顿；
+// 2026-11-15（用户 m00648）：轮数满了先别换，等一次 20 分钟以上的停顿；
 // 一直连着聊最多再延 10 轮。判据是两轮之间的间隔，不是轮数本身。
 test('轮数满了也要等一次停顿才换房（用户 m00648）', async () => {
   await withRoot(async (root) => {
@@ -774,7 +774,7 @@ test('轮数满了也要等一次停顿才换房（用户 m00648）', async () =
   })
 })
 
-// 他刚说完话的几分钟里，定时唤醒与主动搭话都别插进来。
+// 2026-11-15（用户 m00829）：他刚说完话的几分钟里，定时唤醒与主动搭话都别插进来。
 test('说话热窗：他还在说话就先不叫醒（用户 m00829）', async () => {
   // 纯函数这一层
   assert.equal(quietGapOf({}, 1_000), null, '没记过他说话，就不算热')
@@ -799,7 +799,7 @@ test('说话热窗：他还在说话就先不叫醒（用户 m00829）', async (
 })
 
 test('睡前卡：没素材不问，有素材只问一句，不要求她总结人生', () => {
-  // 1.0：不再固定问三个尺度——问哪一句跟着这段时间的素材走。
+  // 1.0（用户 m01648）：不再固定问三个尺度——问哪一句跟着这段时间的素材走。
   assert.equal(sleepPrompt(model({ beliefs: [] }), { question: { kind: 'none', ask: '' } }), '')
   const p = sleepPrompt(model({ beliefs: [{ id: 'b', text: '判断' }] }))
   assert.match(p, /停下来，想一想/)
@@ -903,7 +903,7 @@ test('回忆 brief 档：长的聊天原话也留着标记，别人的话仍不�
   const render = (ev) => renderRecall(searchEvents([ev], '评论', { now, snippet: RECALL_BRIEF_SNIPPET }).rows, { brief: true })
   assert.ok(render(row('chat', 'utterance', ['uncommitted'])).includes('…｜聊天里说的（chat）'))
   for (const [type, label] of [['voice', '读到别人说：'], ['heard', '他说：'], ['answer', '回复：']]) {
-    // 第一行下面是来源计数，结果行从 `- ` 开始。
+    // 第一行下面是来源计数（2026-11-29，用户 m02038），结果行从 `- ` 开始。
     const line = render(row('x', type)).split('\n').find((l) => l.startsWith('- '))
     const body = line.slice(line.indexOf('｜') + 1, line.lastIndexOf('（'))
     assert.ok(body.startsWith(label), type)
@@ -1010,7 +1010,7 @@ test('回忆：不是她说的要标来源（voice / answer / heard，issue #23�
     ev('a', 'answer', now - 2 * DAY, '评论我回过一句'),
     ev('h', 'heard', now - DAY, '评论他说的'),
   ]
-  // 群聊里的 heard 要写成「他在群里说」。
+  // 2026-11-08（用户 m00394）：群聊里的 heard 要写成「他在群里说」。
   // 不然她翻旧账时会把群里的热闹当成「他私下跟我说的」。
   const events2 = [...events, ev('g', 'heard', now - DAY, '评论群里那句', { scene: 'group' })]
   const txt = renderRecall(searchEvents(events2, '评论', { now, solidIds: [] }).rows)
@@ -1020,7 +1020,7 @@ test('回忆：不是她说的要标来源（voice / answer / heard，issue #23�
   assert.match(txt, /他在群里说：评论群里那句/)
 })
 
-// ------------------------------------------------ 2026-11-08 排序三件事
+// ------------------------------------------------ 2026-11-08（用户 m00187）排序三件事
 
 test('回忆：字面量只收「带数字或分隔符」的，普通英文单词与纯数字不收', () => {
   assert.deepEqual(literalsOf('0.9.3 的坑').sort(), ['0.9.3'])
@@ -1095,7 +1095,7 @@ test('回忆：不给关键词就按时间摆最近的（用户 m00497）', () =
   assert.equal(out.timeline, true, '空 query 走时间线')
   assert.deepEqual(out.rows.map((r) => r.id), ['b', 'c', 'a'], '从近到远，不打分')
   // 给了词还是原来的路：相关度优先，不许被时间线串了味。
-  // 单说「前天」现在是时间词，走当天的时间线，不再当正文关键词。
+  // 2026-12-01（m01680）：单说「前天」现在是时间词，走当天的时间线，不再当正文关键词。
   const old = searchEvents(events, '前天', { now })
   assert.equal(old.timeline, true)
   assert.deepEqual(old.rows.map((r) => r.id), ['c'])
@@ -1142,7 +1142,7 @@ test('「更早以前」折的时候带上日期，能按日期翻回去（用�
   assert.match(seg, /按日期或原话/)
 })
 
-// ---------------------------------------------------------------- 最近收过尾的事
+// ---------------------------------------------------------------- 最近收过尾的事（2026-11-14，用户 m00242）
 
 test('「这些天」带上最近收过尾的事：划掉的便条、做完的约定', async () => {
   const { closedRecentlyOf, CLOSED_WINDOW_DAYS } = await import('../lib/selfdoc.js')

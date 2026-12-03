@@ -59,7 +59,7 @@ test('registerWatch：注册一个叫 bili_watch 的工具，参数是合法 JSO
   assert.equal(t.parameters.type, 'object')
   assert.ok(t.parameters.properties.bvid)
   assert.deepEqual(t.parameters.required, ['bvid'])
-  // at 是可选的，不许挤进 required，否则老的调用全失败
+  // 2026-11-01 用户 m02712：at 是可选的，不许挤进 required，否则老的调用全失败
   assert.equal(t.parameters.properties.at.type, 'array')
   assert.equal(t.parameters.properties.at.items.type, 'number')
   assert.match(t.description, /at/)
@@ -232,7 +232,7 @@ test('上游说取不到这条视频时，抽帧失败那一行带的是上游�
   })
 })
 
-// issue #16 第二半：看画面写的 watched: 也要认调用者。
+// issue #16 第二半（2026-11-01，用户 m03454）：看画面写的 watched: 也要认调用者。
 test('bili_watch：不在这个家里的会话调不动它', async () => {
   await withRoot(async (root) => {
     const ctx = fakeCtx()

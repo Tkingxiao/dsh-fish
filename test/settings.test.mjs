@@ -39,7 +39,7 @@ test('越界值被夹到合法区间', () => {
 })
 
 // 2026-11-11（外部用户反馈）：换会话带几轮原话要能调，上限跟 talkmem 的落盘上限是同一个数。
-// 默认从 4 改成 3，设置页改用 0/3/6/12 档。
+// 2026-11-17（用户 m04639）：默认从 4 改成 3，设置页改用 0/3/6/12 档。
 test('换会话带几轮原话：默认 3，夹在 0..CARRY_MAX', () => {
   assert.equal(normalizeConfig({}).chat.carry, 3)
   assert.equal(normalizeConfig({ chat: { carry: 99 } }).chat.carry, CARRY_MAX)
@@ -49,7 +49,7 @@ test('换会话带几轮原话：默认 3，夹在 0..CARRY_MAX', () => {
   assert.equal(normalizeConfig({ chat: { carry: 'abc' } }).chat.carry, 3)
 })
 
-// 一天最多几版从写死的 2 改成设置项，默认保持 2。
+// 2026-11-23（用户 m01320）：一天最多几版从写死的 2 改成设置项，默认保持 2。
 test('一天最多几版：默认 2，夹在 1..20', () => {
   assert.equal(normalizeConfig({}).works.versionsPerDay, 2)
   assert.equal(normalizeConfig({ works: { versionsPerDay: 0 } }).works.versionsPerDay, 1)
@@ -59,7 +59,7 @@ test('一天最多几版：默认 2，夹在 1..20', () => {
   assert.equal(normalizeConfig({ works: { versionsPerDay: 'abc' } }).works.versionsPerDay, 2)
 })
 
-// 2026-11-23（issue #176）：默认还留每一版；设 false 才只留最后一版。
+// 2026-11-23（issue #176 / 用户 m01616）：默认还留每一版；设 false 才只留最后一版。
 test('作品只留最后一版：默认 true，明确写 false 才是 false', () => {
   assert.equal(normalizeConfig({}).works.keepVersions, true)
   assert.equal(normalizeConfig({ works: { keepVersions: false } }).works.keepVersions, false)

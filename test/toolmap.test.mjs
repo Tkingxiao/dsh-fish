@@ -1,5 +1,5 @@
 /**
- * toolmap.test.mjs —— 能力地图的锁定测试
+ * toolmap.test.mjs —— 能力地图的锁定测试（2026-11-07，用户 m00882）
  *
  * 能力地图分三层，每一层都有它该在的地方：
  *   1. 能干什么 —— 身份文档里念出工具名（toolBrief，本来就有）；
@@ -39,7 +39,7 @@ import { renderSelfDoc } from '../lib/selfdoc.js'
 import { deriveSelf } from '../lib/derive.js'
 
 test('第一层：手上有什么，名字要念出来', () => {
-  // 「大肥鱼初始应该知道自己能够干什么才对」。
+  // 用户 m00840：「大肥鱼初始应该知道自己能够干什么才对」。
   assert.match(TOOL_BRIEF, /growth_commit/)
   assert.match(TOOL_BRIEF, /bili_watch/)
   const withExtra = toolBrief(['ops_bash'])
@@ -60,7 +60,7 @@ test('第二层：从处境想起工具，不从名字往下数', () => {
   assert.match(ASK_BRIEF, /什么时候想起它/, '请求：明写处境入口')
   assert.match(LETTER_BRIEF, /想留就留/, '留话不能被写成任务')
 
-  // 要挡的是「每轮都记」，不是琐事——她该记的是「有我在里面」的话。
+  // 2026-11-20（用户 m01245）：要挡的是「每轮都记」，不是琐事——她该记的是「有我在里面」的话。
   assert.match(TOOL_BRIEF, /不是每轮都要记/, '不写频率，她会把记一句当成每轮作业')
   assert.match(TOOL_BRIEF, /我喜欢/, '琐事也能长成判断，得留这个入口')
   assert.match(TOOL_BRIEF, /别的想留也能留/, '不设白名单，免得她只挑「大事」说')
@@ -71,7 +71,7 @@ test('第三层：参数不复述，留在工具自己的说明里', () => {
   for (const [name, brief] of [['NOTE_BRIEF', NOTE_BRIEF], ['ASK_BRIEF', ASK_BRIEF]]) {
     assert.doesNotMatch(brief, /offset|filter|action:\s*"list"/, `${name} 不该再把枚举和分页写一遍`)
   }
-  // 这三句原来在身份文档里与工具说明近逐字重复——
+  // 2026-11-23（用户 m00686）：这三句原来在身份文档里与工具说明近逐字重复——
   // growth_commit 的「只能新增」与「不返回设定」（`lib/capture.js:64,87`）、
   // bili_sub 的「填进 from」（`lib/sub.js:422`）。她一次调用会看见两遍，规则只留工具那份。
   assert.doesNotMatch(TOOL_BRIEF, /只能新增/, 'growth_commit 的追加规则不该在这里再写一遍')
@@ -88,7 +88,7 @@ test('说明书的字数：长不等于有用', () => {
   const briefs = [TOOL_BRIEF, RECALL_BRIEF, LETTER_BRIEF, NOTE_BRIEF, ASK_BRIEF,
     DREAM_BRIEF, SCHEDULE_BRIEF, SPEAK_BRIEF, DIARY_BRIEF, SLEEP_BRIEF]
   const total = briefs.reduce((n, s) => n + s.length, 0)
-  // 2400 → 2500。1.1.0 加进 her_people 之后合计 2357，
+  // 2026-11-24（用户 m05523）：2400 → 2500。1.1.0 加进 her_people 之后合计 2357，
   // 余 43 字——下一次任何一句话长一点就撞线。抬到 2500 不是为了让谁多写，
   // 是让「说实话」的那部分有空余；超过 2500 仍然该想想是不是又在写产品手册。
   assert.ok(total <= 2500, `全部说明书合计 ${total} 字，超过 2500 就该想想是不是又在写产品手册`)
@@ -104,7 +104,7 @@ test('划掉和放下仍然只靠她看得见的那句话', () => {
 
 // ---------------------------------------------------------------- 每个原生工具都要有一张地图
 //
-// 他问「原生带的工具是不是每一件都有能力地图」。
+// 2026-11-09（用户 m00002）：他问「原生带的工具是不是每一件都有能力地图」。
 // 查下来 her_appoint 一个字都没有，growth_commit / bili_watch / bili_look / her_diary
 // 只有一句用途、没有「什么时候想起它」。所以下面这张表不是记录现状，是**新工具的必填项**：
 // 源码里多出一个 defineTool、这里没登记，本文件就红。
@@ -134,7 +134,7 @@ const MAP = [
   ['growth_commit', TOOL_BRIEF, /心里咯噔一下/],
   ['bili_watch', TOOL_BRIEF, /画面里到底是什么/],
   ['bili_sub', TOOL_BRIEF, /到底说了哪几句/],
-  // 立场清单得能核对来源，也能整条撤掉。
+  // 2026-11-18（用户 m01161）：立场清单得能核对来源，也能整条撤掉。
   ['her_stance', TOOL_BRIEF, /没底时/],
   // 1.1.0（S3-c）：身份段只摆三个人、每人一行，想细看得有地方翻。
   ['her_people', TOOL_BRIEF, /想细看谁/],

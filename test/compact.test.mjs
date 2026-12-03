@@ -1,6 +1,6 @@
 /**
  * compact.test.mjs —— 她「醒过来、看了一圈、没有开口」的那种轮次怎么收起来
- * （0.3.2）。
+ * （2026-11-05，用户 m00803，借鉴市场插件 dsh-proactive 0.3.2）。
  *
  * 必须钉住的东西（任何一条回退，都是宿主抛错、她的上下文被弄坏，或者他的话被藏起来）：
  *
@@ -93,10 +93,10 @@ test('墓碑一句话、带指纹、够短（折叠的意义就是省）', () =>
   assert.match(text, /醒过来看了一圈/)
   assert.match(text, /没有说什么/)
   assert.match(text, /收起来了/)
-  // 不再写「用 her_recall 翻」——真机上她几乎不翻，
+  // 2026-11-17（用户 m03985）：不再写「用 her_recall 翻」——真机上她几乎不翻，
   // 写了等于给一个她不会走的入口。折叠只省篇幅，不替她承诺回查。
   assert.doesNotMatch(text, /her_recall/)
-  // 原来这里写「不必回头补」——那是在替她决定「不用查」。
+  // 2026-11-12（用户 m00497）：原来这里写「不必回头补」——那是在替她决定「不用查」。
   assert.doesNotMatch(text, /不必回头补/)
 })
 
@@ -338,7 +338,7 @@ test('compactWake：这段已经落在别人的折叠里 → onFail 说 contende
 })
 
 test('「没什么要说的」不算开口：短、开头就交代', () => {
-  // 2026-11-05 真机原话
+  // 2026-11-05（用户 m02937）真机原话
   assert.equal(looksLikeNothingSaid('这一轮没什么要说的。今天想说的话，一小时前已经说完了。'), true)
   assert.equal(looksLikeNothingSaid('今天没什么想说的'), true)
   assert.equal(looksLikeNothingSaid('没什么要说的。'), true)

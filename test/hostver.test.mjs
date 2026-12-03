@@ -1,5 +1,5 @@
 /**
- * test/hostver.test.mjs — 宿主版本自检
+ * test/hostver.test.mjs — 宿主版本自检（2026-10-30 m03193）
  *
  * 盯三件事：找得到宿主版本 / 判定不出错 / package.json 里那条声明跟代码里的常量不分叉。
  */

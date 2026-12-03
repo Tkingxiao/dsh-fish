@@ -39,7 +39,7 @@ function fakeCtx({ hasRegistry = true, registry = {}, presetReject = false, inde
   const renamed = []
   const sessions = new Map() // wsId -> { id, sessionIds: [], title }
   // 宿主自己的会话列表。indexLag=true 时模拟「sc.create 已经成功、工作区索引还没跟上」：
-  // 会话在这里有，ws.sessionIds 里没有（0.8.7）。
+  // 会话在这里有，ws.sessionIds 里没有（0.8.7 用户 m01775 报的那个状态）。
   const listed = []
 
   const reg = {
@@ -242,7 +242,7 @@ test('刚建出来的会话：宿主索引还没列出来也先复用（10 分�
 })
 
 test('过了宽限期、工作区索引还是没跟上：去问宿主自己那条列表，认回来（0.8.7）', async () => {
-  // 换会话后插件用 API 建了一条新会话，工作区索引迟迟不收录，
+  // 用户 m01775：换会话后插件用 API 建了一条新会话，工作区索引迟迟不收录，
   // 于是每一次唤醒都判它「死了」，退回旧会话 —— 人看到的就是「醒一醒还在旧对话里」。
   // 判活不能只看工作区索引：宿主自己的会话列表才是准的。
   const root = await tmpRoot()
@@ -512,7 +512,7 @@ test('观测台的 /home 现读工作区标题，不靠 home.json 的旧值', as
   assert.match(src, /reg\?\.get\?\.\(h\.wsId\)\?\.title/, '标题要现读，不能记在 home.json 里')
 })
 
-// ------------------------------------------------- 双开同一家
+// ------------------------------------------------- 双开同一家（2026-10-29 m02162）
 //
 // 房客日志里成对的 `home.json.*.tmp`：两个实例同时启动，各自读到「家里还没有会话」，
 // 于是各建一条。占用权（instance.json）只管「谁是房主」，管不到这个同时窗口。
@@ -589,7 +589,7 @@ test('ensureTalkSession：锁被握着且家里还没有会话 → 失败并说�
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// ---- 2026-10-30：归档的是那一条，不是整个家 ----
+// ---- 2026-10-30（用户 m02853）：归档的是那一条，不是整个家 ----
 
 test('记着的那条归档了，同屋还有另一条活的：认那一条，不报「被收起来了」', async () => {
   const root = await tmpRoot()

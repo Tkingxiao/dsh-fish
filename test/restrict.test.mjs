@@ -72,7 +72,7 @@ function fakeAgent(cwd, { withRestrict = true, withGuard = true } = {}) {
 
 test('清单里她该有的工具都在，且不含危险口子', () => {
   // 十个是她自己的（0.7.6 加了 ask_owner，0.8.9 补 her_note，0.9.7 补 her_appoint），外加 read_image。
-  // 定时工具默认不放，要放由用户自己加白名单——这里不许出现。
+  // 定时工具默认不放（m04504），要放由用户自己加白名单——这里不许出现。
   for (const name of ['growth_commit', 'her_recall', 'her_diary', 'her_leave', 'her_note', 'her_appoint', 'bili_look', 'bili_watch', 'bili_speak', 'ask_owner', 'read_image']) {
     assert.ok(HER_TOOLS.includes(name), `清单里少了 ${name}`)
   }
@@ -691,12 +691,12 @@ test('工具名一直登记不齐：不收窄，但兜底守卫仍然在（挡�
 })
 
 // ---------------------------------------------------------------------------
-// 提示词这一层：收不窄的工具靠说清「哪几样真是我的」。
+// 提示词这一层（2026-10-29，用户 m01276）：收不窄的工具靠说清「哪几样真是我的」。
 // ---------------------------------------------------------------------------
 
 test('toolSurfaceText：把放行的工具逐一点名，并说清多出来的不算', () => {
   const txt = toolSurfaceText(['growth_commit', 'her_recall', 'read_image'])
-  // 0.8.5：不许把「此刻的家当」说成她的上限。
+  // 0.8.5（用户 m02004）：不许把「此刻的家当」说成她的上限。
   assert.match(txt, /现在手边能碰到的是这些/)
   assert.match(txt, /不是我的上限/)
   assert.doesNotMatch(txt, /只有这几样/)
@@ -959,7 +959,7 @@ function agentWithDynamicOwnLayer() {
 }
 
 test('别的插件注册在 own 层的工具（不是 ops_）一样能存、能被守卫放行（2026-10-29）', () => {
-  // 这类情况不该只对 dsh-ops 生效——凡是「插件注册进她自己那一层」的工具，
+  // 用户 m01685：这类情况不该只对 dsh-ops 生效——凡是「插件注册进她自己那一层」的工具，
   // 用户想授权就该存得进去。这里用 agent-teams 的 team_task_list 和一个假想插件工具。
   rememberKnownTools([]) // 干净起点（前一个用例留下的快照不能混进来）
   const ctx = fakeCtx()
@@ -1004,7 +1004,7 @@ test('插件在 agent 建好之后才注册的工具，不重启也能认出来�
 })
 
 // ---------------------------------------------------------------------------
-// 出门在外的「手边有什么」（0.7.3）
+// 出门在外的「手边有什么」（0.7.3，用户 m00339）
 //
 // 病根：`surfaceNow` 是进程级单例、只由 registerToolRestrict 写过一次，值是**家里的白名单**；
 // 而 attachIdentity 无条件挂 fish:tools 段 —— 出门那条会话照样念家里那份，

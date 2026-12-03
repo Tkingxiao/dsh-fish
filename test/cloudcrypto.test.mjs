@@ -1,5 +1,5 @@
 /**
- * cloudcrypto.test.mjs —— 云端备份的加密
+ * cloudcrypto.test.mjs —— 云端备份的加密（2026-11-14，用户 m01090）
  *
  * 为什么要有：
  *   ① 备份包里原样带着 owner.json（主人身份 + B 站登录 cookie）。一旦传到别人

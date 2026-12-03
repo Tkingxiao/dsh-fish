@@ -284,7 +284,7 @@ test('lastSeenAt 取最大的 seen 时刻', () => {
   assert.equal(at, Date.parse(new Date(now - 1 * DAY).toISOString()))
 })
 
-// 侧栏聊天那条路不写 seen:，冷落检测就看不见他来过。
+// 2026-11-02（用户 m01280）：侧栏聊天那条路不写 seen:，冷落检测就看不见他来过。
 // 两处补上：turns.js 结账时写 seen:（主证据），lastSeenAt 认 heard（兜底）。
 
 test('lastSeenAt 也认 heard —— 她真说过话就是一种「他来过」', () => {

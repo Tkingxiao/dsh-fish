@@ -7,8 +7,8 @@
  * baseline 必须是官方检出（按 tools/recall-cases-100.freeze.json 里钉死的 commit 逐字节校验），
  * 防止「拿着改过的自己当基线」。candidate 默认就是本仓库。
  *
- * 候选指纹包含可选的 lib/recall-query.js；兼容尚未提供该模块的检出，缺失时记为 null。
- * 对照入口保持为 lib/recall.js 的 searchEvents。
+ * 本仓库没有 lib/recall-query.js（那是上游 #195 新增的独立模块），所以候选侧的可选源文件
+ * 缺失时按「没有」处理，不当成错误——对照的是 lib/recall.js 的行为本身。
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, resolve, join } from 'node:path'
@@ -50,7 +50,7 @@ const baseline = await import(pathToFileURL(officialFile).href)
 const candidateRoot = resolve(arg('--candidate', ROOT))
 const candidateFile = join(candidateRoot, 'lib/recall.js')
 const candidate = await import(pathToFileURL(candidateFile).href)
-// 兼容未提供独立查询模块的候选检出，以 null 表示缺失。
+// 可选源：上游把它拆成独立模块，我们这边没有就是没有，不写进哈希、也不拦。
 const optionalSource = (file) => (existsSync(file) ? sha256(readFileSync(file)) : null)
 const candidateQueryFile = join(candidateRoot, 'lib/recall-query.js')
 const candidateHashes = {

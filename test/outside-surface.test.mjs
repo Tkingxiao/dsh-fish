@@ -1,5 +1,5 @@
 /**
- * outside-surface.test.mjs —— 出门在外，「手边有什么」不能念家里那份（0.7.3）
+ * outside-surface.test.mjs —— 出门在外，「手边有什么」不能念家里那份（0.7.3，用户 m00339）
  *
  * 病根在 `identity.js` 的 `fish:tools` 段：它是 `attachIdentity()` **无条件**挂的，
  * 于是出门那条会话照样挂着。而它读的是 `restrict.js` 的模块级单例 `surfaceNow`

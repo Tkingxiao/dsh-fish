@@ -149,7 +149,7 @@ test('给了 speakerId：落的是 id，同名的两个人各记一条', async (
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// 桥只给名字、不给 id 时，别把同一个人记成两个。
+// 2026-11-24（用户 m05215）：桥只给名字、不给 id 时，别把同一个人记成两个。
 // 群消息那条（S2-b）走 source 声明里的 id，会落成 `qq:777`；这里再按名字落一条
 // `name:张三`，身份段里就成了两个人，一个有判断、一个只剩凭据。
 test('只给名字：按名字反查已经记下来过的 id，不把人拆成两个', async () => {
@@ -293,7 +293,7 @@ test('出口脱敏在前：她叫主人的名字不进群聊记忆', async () =>
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// 桥把群消息统一投 `/say`，这条路原来只记了他的那句
+// 2026-11-26（外部报告 m06323）：桥把群消息统一投 `/say`，这条路原来只记了他的那句
 // （`isGroup && isOwner`），于是「记下群里别人说的话」这颗开关对 /say 桥完全无效——
 // 开着事件流里也一条都没有。群友那一句现在落成 `voice`（不是 `heard`：heard 是「他说的」）。
 test('/say 这条路上，群友的话也落一笔：开关开着才落，落成 voice 不是 heard', async () => {
@@ -369,7 +369,7 @@ test('回执写明这条被认成谁：本人 / 群友 / 外客', async () => {
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// 桥可以登记「谁是他」。
+// 2026-12-02（B+A，用户 m03134）：桥可以登记「谁是他」。
 // 不填 = 老行为；填了之后私聊只认名单，没带 id 也按外客算（严格档）。
 // 这条守的是「别人私聊不会被记成他」——认错一次就是把别人的话写进他的记忆。
 test('bridge.ownerIds：填了名单，私聊只认名单里的人', async () => {
@@ -471,7 +471,7 @@ test('一轮说了两段：合成一条，不写两条', async () => {
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-// 桥标了「这条是他转来的」——账本要留痕，递给她的话要说清。
+// 2026-12-03（用户 m04727）：桥标了「这条是他转来的」——账本要留痕，递给她的话要说清。
 test('/say 标了 relay：账本里那句带 relay，递给她的话写着「转来的」', async () => {
   const root = await tmpRoot()
   try {

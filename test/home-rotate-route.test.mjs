@@ -1,5 +1,5 @@
 /**
- * home-rotate-route.test.mjs —— 手动换房那条接口。
+ * home-rotate-route.test.mjs —— 手动换房那条接口（2026-11-18，用户 m02113 / m02215）。
  *
  * 为什么单测路由而不是只测 home.js：`rotateTalkSession` 早就有了，这次改的是
  * 「界面能不能点到它、点错了会不会真换」。所以这里只管三件事：

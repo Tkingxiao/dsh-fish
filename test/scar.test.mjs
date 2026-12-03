@@ -6,7 +6,7 @@ import { isConcede, CONCEDE_WINDOW_MS } from '../lib/refuse.js'
 import { scarHint, PRESSURE } from '../lib/generator.js'
 import { validateEvent } from '../lib/schema.js'
 
-// P1 第三块：疤与回引。
+// P1 第三块（2026-10-24 用户 m01772 批准）：疤与回引。
 // 一条拒绝 → 他顶回来/难过 → 她后来退了步 = 疤；疤永不折叠、同类处境先回引、
 // 想通只能靠一条 refs 指向那道拒绝的 revise。
 

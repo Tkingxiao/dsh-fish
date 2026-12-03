@@ -1,5 +1,5 @@
 /**
- * append-failure.test.mjs —— 事件写不进去时，不能再静默。
+ * append-failure.test.mjs —— 事件写不进去时，不能再静默（2026-11-21，用户 m00612）。
  *
  * 外部复核发现：11-21 两次 `drive-spend` 都没有对应的 `proactive-silent`。
  * 代码链是 `store.js` 的 `ensureDir` 在 `appendEvent` 的 try 外——它抛错时

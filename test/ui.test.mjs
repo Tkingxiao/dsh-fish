@@ -38,7 +38,7 @@ test('封面：lazyCover 从 view() 的 data 里取 pic', async () => {
 
 test('观看历史：条目全部摊平后再分页，没有「只给前 8 条」', async () => {
   const src = await readFile(CLIENT, 'utf8')
-  // 从「按天分组、一天只给前 8 条」改成
+  // 2026-10-28（用户 m00416）：从「按天分组、一天只给前 8 条」改成
   // 「所有天的条目摊平 → 按条翻页」；2026-12-01 改成两列大图卡片后，一页最多 8 条（四行）。
   // 所以不许再有 slice(0, 8)，并且必须把每组的 items 全部摊进来（不是取第一条、也不是截前几条）。
   assert.ok(!src.includes('g.items.slice(0, 8)'), '旧的 slice(0, 8) 已经拿掉')

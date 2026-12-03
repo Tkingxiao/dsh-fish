@@ -87,7 +87,7 @@ async function setup(proactive = {}, { history = true } = {}) {
   await writeConfig(normalizeConfig({ window: ['00:00', '23:59'], browse: { enabled: false }, comment: { enabled: false }, proactive: { enabled: true, ...proactive } }), root)
   writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 's-main', wsId: 'w', title: 't', preset: '' }))
   if (history) await appendEvent({ type: 'utterance', text: '那个讲海的视频到底是谁拍的？我一直没弄明白为什么它会火？' }, { day: 1, stage: 1, source: 'tool' }, root)
-  // 新料门只认 24h 内的东西。这里把基线放在 20 小时前，
+  // 2026-11-17（用户 m03985）：新料门只认 24h 内的东西。这里把基线放在 20 小时前，
   // 那条没答案的问题才算「新料」；再远就只剩旧句子，主动回合本来就不该起。
   offset = 20 * HOUR
   return root
@@ -157,7 +157,7 @@ test('投递没落成：同一拍记一条「没送到」，drive-spend 不再�
 
 test('只调工具没写正文：这一轮留着，不折、不记开口', async () => {
   const r = await run({}, { tool: 'send_chat' })
-  // 动过手就不是空转，不能折掉；但也不算开口。
+  // 2026-11-17（用户 m03985）：动过手就不是空转，不能折掉；但也不算开口。
   assert.ok(!r.meta.includes('proactive-turn'))
   assert.ok(!r.meta.includes('proactive-silent'))
   assert.equal(r.folded, 0)

@@ -1,5 +1,5 @@
 /**
- * cloudbackup.test.mjs —— 云端备份的调度与兜底
+ * cloudbackup.test.mjs —— 云端备份的调度与兜底（2026-11-14，用户 m01090）
  *
  * 这里钉的是四件事，每件都对应一条用户拍板的取舍：
  *   ① 什么时候推：只跟历史档的节奏（cloud.everyDays），不跟兜底档；
@@ -539,7 +539,7 @@ test('cloudSizeText / cloudLine：三种状态说人话', () => {
 })
 
 
-/* ───────── 2026-11-14 设计约束：测通了要说清测到了什么、测不到什么 ───────── */
+/* ───────── 2026-11-14 用户 m03310：测通了要说清测到了什么、测不到什么 ───────── */
 
 test('testTarget：目录能写就绿，但必须说清「查不到网盘客户端有没有真同步」', async () => {
   const root = makeRoot()
@@ -555,7 +555,7 @@ test('testTarget：目录能写就绿，但必须说清「查不到网盘客户�
 })
 
 test('testTarget：仓库是公开的就不能回绿勾（旧代码会无条件覆写成 ok:true）', async () => {
-  // 回归：原实现使用 `return { ok: true, ...r }`，
+  // 这是 m03310 顺手修掉的一个真 bug：原来 `return { ok: true, ...r }`，
   // 驱动自己判的 ok:false（仓库公开）被覆写成绿勾，用户以为配好了。
   const prev = globalThis.fetch
   globalThis.fetch = async () =>

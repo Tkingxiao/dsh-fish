@@ -1,5 +1,10 @@
-// 核对 npm pack 的文件白名单，确保公开安装入口存在且维护文件不进入发布包。
-// 用法：node .github/pack-check.mjs（零依赖，跨平台）。
+// 发布前最后一道：核对 `npm pack` 到底装了什么。
+//
+// 起因（2026-11-13）：README 三处教用户跑 `node tools/check-install.mjs`，
+// 但 `package.json` 的 `files` 白名单里没有 `tools/`，装出去的人手里根本没有这个脚本。
+// 这种错只有人记得手动跑 `npm pack --dry-run` 才看得见，所以放进 CI 变红。
+//
+// 跑法：node .github/pack-check.mjs   （零依赖，任意平台）
 import { execFileSync } from 'node:child_process';
 
 // Windows 上 npm 是 .cmd，Node 20+ 不许直接 spawn（EINVAL），经 cmd.exe 起一次。

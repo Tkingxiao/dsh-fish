@@ -73,12 +73,12 @@ test('what=video：按 BV 号看指定的那一条，详情只取一次', async 
     const texts = events.filter((e) => e.type === 'meta').map((e) => String(e.text ?? ''))
     // 0.9.7 T2：行尾会带上标题（`looked:BV… 标题`），用前缀认。
     assert.ok(texts.some((t) => t.startsWith(`looked:${v().bvid}`)))
-    // look: 现在要把展示信息一起落下来，
+    // 2026-11-04（用户 m02464）：look: 现在要把展示信息一起落下来，
     // 否则日报「翻到过什么」里由 look: 来的条目全是「(无标题)」。
     const look = texts.find((t) => t.startsWith(`look:${dateKey()} ${v().bvid}`))
     assert.ok(look, 'look: 这一行必须落下来')
     assert.match(look, /\{"title":/)
-    // what=video 是她自己判断过的一条，要落 judged:，
+    // 2026-11-17（用户 m01528）：what=video 是她自己判断过的一条，要落 judged:，
     // 整理回合不再把它当「还没看过」重新摆。
     assert.ok(texts.some((t) => t.startsWith(`judged:${v().bvid}`)), 'what=video 要落 judged:')
     const info = JSON.parse(look.slice(look.indexOf('{')))
@@ -192,7 +192,7 @@ test('resolveUrl：跟随关了就从正文里抠，抠不到就说不是视频'
 })
 
 // ---------------------------------------------------------------- judged 边界
-// 只把 what=video 和 bili_watch 算「判断过」；
+// 2026-11-17（用户 m01710）：只把 what=video 和 bili_watch 算「判断过」；
 // search/related/home 是列表，插件替她筛的，只算「翻到过」，不能写 judged:——
 // 否则整理回合没摆过的那条会被当成「她已经判断过」，绕过「每条至少摆一次」。
 test('search/related/home：只记翻到过（look:），不记 judged:', async () => {
@@ -223,7 +223,7 @@ test('search/related/home：只记翻到过（look:），不记 judged:', async 
 })
 
 // ---------------------------------------------------------------- issue #16 第二半
-// 「看一眼」也不能谁都能替她写。
+// 2026-11-01（用户 m03454）：「看一眼」也不能谁都能替她写。
 // 以前 bili_look 不查调用者，同机任何工作区加载这个插件都能写一条 looked:——
 // 而看过就是永久判决，按下判决的人不留名字。
 
@@ -279,7 +279,7 @@ test('bili_look：她自己那条会话（cwd 在这个家里）能正常看', a
   })
 })
 
-// ------------------- 2026-11-06 设计约束：bili_look 也要能看「有人回我吗」 -------------------
+// ------------------- 2026-11-06 用户 m01641：bili_look 也要能看「有人回我吗」 -------------------
 
 test('what=replies：读她自己评论下面的回复，并给出回楼中楼要用的编号', async () => {
   await withRoot(async (root) => {

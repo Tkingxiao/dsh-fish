@@ -358,7 +358,7 @@ test('台账已经绑了会话 id 时，同一个工作区里别的会话不该�
   }
 })
 
-// 0.8.5：出门的会话也要把宿主的 coding agent 段摘掉——
+// 0.8.5（用户 m01579 B 案）：出门的会话也要把宿主的 coding agent 段摘掉——
 // 钩子不是段，mountedCount 不变，但回家那一刻必须跟着一起拆。
 function fakeAgentWithHook() {
   const sections = []

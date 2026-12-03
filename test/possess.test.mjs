@@ -151,14 +151,14 @@ test('请神与出门不能同时开（出门那条占着就不能请）', async
   rmSync(root, { recursive: true, force: true })
 })
 
-// 2026-10-29 部署回归：请走之后那条对话还自称是大肥鱼。
+// 2026-10-29 用户 m00924 真机发现：请走之后那条对话还自称是大肥鱼。
 // 根因不是提示词污染（请神段确实撤了），而是历史 append-only——她说过的话留在里面。
 // 对策：结束的瞬间往那条对话补一条可见的「已经还给你了」，让下一轮读到交接事实。
 test('交接句说清楚她已经回去，并明说历史留在上面', () => {
   const plain = releaseNoteText()
   assert.ok(plain.includes('大肥鱼回去了，这条对话还给你。'))
   assert.ok(plain.includes('想完全干净'))
-  // 不再接受「临走留言」参数，交接句只有固定两句。
+  // 2026-10-29 用户 m02381：不再接受「临走留言」参数，交接句只有固定两句。
   assert.equal(plain, '（大肥鱼回去了，这条对话还给你。）\n请神期间她说过的话仍留在上面的历史里；想完全干净，开一条新对话最稳。')
 })
 
@@ -219,7 +219,7 @@ test('结束请神只补标准交接句：路由不传 farewell，界面也没�
   assert.ok(!client.includes('possessFarewell'))
   assert.ok(!client.includes('临走留一句'))
   assert.ok(client.includes('想完全干净'))
-  // 0.7.6：结束请神现在要带上「收下哪几条 / 整趟算不算」，
+  // 0.7.6（m02241 第⑤条）：结束请神现在要带上「收下哪几条 / 整趟算不算」，
   // 但仍然是 end 这个动作，且仍然没有 farewell。
   assert.ok(client.includes("action: 'end'"))
   assert.ok(client.includes('rejectedIds'))

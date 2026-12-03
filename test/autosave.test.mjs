@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
-// 设置项改成「改完就生效」。
+// 2026-10-24（用户 m03888）：设置项改成「改完就生效」。
 // 原来的问题是：每个页签底部挂一颗「保存改动」，住所页没有设置项也挂着一颗，
 // 让人以为必须点；上网页设置项很多，只改一半、没滚到底，改动就不生效且没有任何提示。
 const CLIENT = new URL('../lib/client.js', import.meta.url)
