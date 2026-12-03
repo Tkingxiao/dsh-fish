@@ -1,0 +1,18 @@
+{
+  "sealedOn": "2026-12-03",
+  "beforeHoldout": true,
+  "sources": {
+    "recall": "c92e0705bad560e01660dd6e996a529e3ef5231719940defcea6108c306878f1",
+    "query": "ad80f66239608ced72836f2be8fe90a9ed60b386e8e8fe910da1229a2d76dda2"
+  },
+  "dataset": {
+    "original": "bd4e54010b2175697916179ea18d74e01bc4e02adc3871711f47e5f69ebe2806",
+    "expanded": "875ca2560eed6da4ae5680f571f6648886a713b8d60ed2297fbb7c9f8d984d09"
+  },
+  "note": "Sealed after development and regression checks, before inspecting holdout retrieval results. Same author wrote the synthetic holdout; not an external blind test.",
+  "publication": {
+    "redactedOn": "2026-12-03",
+    "scope": "Description and provenance only; no questions, events, gold, clock or split changed.",
+    "examContentSha256": "3856b4b23b558176a24e1477e266427a73d181d243497b0551f5655deaa1a57c"
+  }
+}

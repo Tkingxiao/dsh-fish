@@ -11,7 +11,7 @@
 不需要装任何东西。Node 20 以上，零依赖，没有 install 步骤。
 
 ```bash
-node --test        # 在仓库根目录，约 45 秒，当前基线 3637 条
+node --test        # 在仓库根目录，约 45 秒，当前基线 3658 条
 ```
 
 别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。
@@ -29,6 +29,16 @@ node --test        # 在仓库根目录，约 45 秒，当前基线 3637 条
 面向用户的界面文案另有三条守门词：不出现男字旁的「他」（统一写「你」）、统一「四个阶段 / 三道瓶颈」（禁「四道门 / 三道门」）、立场不是第五关。这三条都有测试逐字扫，`test/p5.test.mjs` 与 `test/principle-zoom.test.mjs` 会当场红（具体哪一条自己搜测试名，不要照抄行号——行号会漂）。
 
 还有一条管**反方向**的文本：**给她看的文本里指主人的那个字写 `{T}`，不要写死「他」**。`lib/pronoun.js` 的 `OWNER_SLOT` 是 `{T}`，出口过 `fillOwner(text, pronoun)` 填成 `他` / `她` / `TA`。上面那条管界面（界面永远写「你」，不出第三人称），这条管她读到的模板句，两者不冲突。
+
+## 文档与发布记录
+
+先从 [文档导航](docs/README.md) 找到对应主题。安装与升级写在 README，接入契约和技术说明写在 `docs/`，评测方法写在 `tools/README.md`；避免把同一份长说明复制到多个入口。
+
+根目录 `CHANGELOG.md` 只保留近期摘要和「未发布」改动。正式发布时，在 `docs/releases/` 新增 `RELEASE-NOTES-<版本>.md`，同步发布索引、摘要和 README。详细逐项历史保存在 `docs/releases/CHANGELOG.md`；不把历史版本的测试数量、日期和成绩改写成当前值。
+
+文档需写清适用版本、已实现或实验状态、复跑命令和已知限制。检索评测区分合成数据与真实样本、开发集与保留集；题数与命中率不能代替场景覆盖和不确定性说明。提交时不附私人账本、凭据、本机路径或内部未公开提交信息；用最小合成夹具复现。
+
+移动文档后检查相对链接。README 与根目录 changelog 指向 `docs/` 的链接使用 GitHub 完整地址，兼容 npm 页面。执行 `node --test test/docs.test.mjs`、`node .github/doc-check.mjs --actual <实际条数>` 和 `node .github/pack-check.mjs`，确认导航、当前计数与随包文件都一致。
 
 ## 自己的工具别写进这个仓库
 

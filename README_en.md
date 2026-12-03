@@ -43,6 +43,8 @@
 
 ---
 
+Documentation: [guide](https://github.com/mochi-fish/dsh-fish/blob/main/docs/README.md), [concise changelog](./CHANGELOG.md), and [release archive](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Detailed technical and release documents are in Simplified Chinese.
+
 ## ✨ How `dsh-fish` Differs from Persona Plugins
 
 | Dimension | Typical Companion Plugins | `dsh-fish` |

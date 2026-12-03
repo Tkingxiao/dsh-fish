@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "frozenOn": "2026-12-03",
+  "hashes": {
+    "original": "bd4e54010b2175697916179ea18d74e01bc4e02adc3871711f47e5f69ebe2806",
+    "expanded": "875ca2560eed6da4ae5680f571f6648886a713b8d60ed2297fbb7c9f8d984d09"
+  },
+  "originalCases": 32,
+  "expandedCases": 68,
+  "development": 70,
+  "holdout": 30,
+  "officialCommit": "9fcee9a0793b97c8aa2a5f997af8bf3d5211a91a",
+  "protocol": "Freeze before implementation. No tuning on holdout results. Author-created diagnostic suite, not independent validation.",
+  "publication": {
+    "redactedOn": "2026-12-03",
+    "scope": "Description and provenance only; no questions, events, gold, clock or split changed.",
+    "examContentSha256": "3856b4b23b558176a24e1477e266427a73d181d243497b0551f5655deaa1a57c"
+  }
+}

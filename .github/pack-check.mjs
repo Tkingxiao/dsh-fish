@@ -6,6 +6,7 @@
 //
 // 跑法：node .github/pack-check.mjs   （零依赖，任意平台）
 import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 
 // Windows 上 npm 是 .cmd，Node 20+ 不许直接 spawn（EINVAL），经 cmd.exe 起一次。
 // （不用 shell:true —— 那样会触发 DEP0190，而且没必要开一个 shell。）
@@ -31,6 +32,9 @@ const REQUIRED = [
   'README.md',
   'AGENTS.md',
   'CHANGELOG.md',
+  'docs/README.md',
+  'docs/releases/README.md',
+  'docs/releases/CHANGELOG.md',
   'cordis.patch.yml',
   'lib/',
   'media/',
@@ -52,7 +56,12 @@ for (const p of REQUIRED) if (!has(p)) bad.push('缺了 ' + p);
 // 浏览器那半边只认拼好的这一个文件：它一漏，装上的人打开设置页就是空白。
 // 只查 `lib/` 目录在不在不够——白名单改细之后漏掉一个文件，测试和 CI 都看不出来。
 if (!files.includes('lib/client.js')) bad.push('缺了 lib/client.js');
-if (!files.some((f) => /^RELEASE-NOTES-[^/]+\.md$/.test(f))) bad.push('缺了 RELEASE-NOTES-*.md');
+const notes = readdirSync(new URL('../docs/releases/', import.meta.url))
+  .filter((name) => /^RELEASE-NOTES-[^/]+\.md$/.test(name));
+if (!notes.length) bad.push('docs/releases/ 没有逐版发布说明');
+for (const name of notes) {
+  if (!files.includes(`docs/releases/${name}`)) bad.push(`缺了 docs/releases/${name}`);
+}
 for (const p of FORBIDDEN) if (has(p)) bad.push('不该有 ' + p);
 
 if (bad.length) {
