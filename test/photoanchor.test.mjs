@@ -5,7 +5,7 @@ import { writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { keepPhoto, pruneAnchors, anchorRelOf, anchorAbsOf, ANCHOR_REL } from '../lib/photoanchor.js'
+import { keepPhoto, pruneAnchors, anchorRelOf, anchorAbsOf, ANCHOR_REL, dayOf } from '../lib/photoanchor.js'
 import { validateEvent } from '../lib/schema.js'
 import { registerCapture } from '../lib/capture.js'
 import { readEvents } from '../lib/store.js'
@@ -52,8 +52,11 @@ test('收进来的图：复制到 home/seen/<日期>/，路径跨平台一致', 
     assert.equal(r.ok, true)
     assert.match(r.see.sha, /^[a-f0-9]{64}$/)
     assert.equal(r.see.ext, 'png')
-    assert.equal(r.rel, `${ANCHOR_REL}/2026-12-03/${r.see.sha.slice(0, 16)}.png`)
-    assert.ok(r.abs.includes(join('home', 'seen', '2026-12-03')))
+    // 目录按**本地日历日**分（photoanchor.dayOf），不能写死某一天：
+    // 写死 2026-12-03 的版本一过本机午夜就红（2026-12-04 00:07 实测）。
+    const day = dayOf(r.see.at)
+    assert.equal(r.rel, `${ANCHOR_REL}/${day}/${r.see.sha.slice(0, 16)}.png`)
+    assert.ok(r.abs.includes(join('home', 'seen', day)))
     // 原图还在（只复制，不搬走）
     const { pathToFileURL } = await import('node:url')
     void pathToFileURL
@@ -85,16 +88,17 @@ test('收不进来的四种：没路径 / 不是图 / 读不到 / 太旧', async
 test('超出上限只删图，不删别的：最久没动过的先走', async () => {
   await withRoot(async (root) => {
     const now = Date.now()
+    const day = dayOf(new Date(now).toISOString())
     for (let i = 0; i < 3; i++) {
       const p = await putImage(root, `him-${i}.png`, Buffer.from(`img-${i}`))
       const r = await keepPhoto(root, { path: p, now: now + i })
       assert.equal(r.ok, true)
     }
-    const before = await readdir(join(root, ANCHOR_REL, '2026-12-03'))
+    const before = await readdir(join(root, ANCHOR_REL, day))
     assert.equal(before.length, 3)
     const { removed } = await pruneAnchors(root, { max: 2 })
     assert.equal(removed, 1)
-    const after = await readdir(join(root, ANCHOR_REL, '2026-12-03'))
+    const after = await readdir(join(root, ANCHOR_REL, day))
     assert.equal(after.length, 2)
   })
 })
