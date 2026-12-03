@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.1.8**（2026-12-03）。这一版收的是四类「本来是两件事，被当成一件」：工具残骸不再当成她说的话；别人说的原话不会变成她自己的判断；判断写下来时记清是从哪儿听来的；翻记忆时人名不再当万能筛子。另外把发布记录与文档整了一遍，补了几处一直硌手的小地方。完整说明见 **[1.1.8 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.1.8.md)**。
+> **当前版本 1.1.8**（2026-12-03）。这一版收的是四类「本来是两件事，被当成一件」：工具残骸不再当成她说的话；别人说的原话不会变成她自己的判断；判断写下来时记清是从哪儿听来的；翻记忆时人名不再当万能筛子。另外把发布记录与文档整了一遍，补了几处一直硌手的小地方。完整说明见 **[1.1.8 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.1.8.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.1.6）与历史 CHANGELOG</b></summary>
@@ -79,7 +79,7 @@
 - **1.0.1**（2026-11-14）：双腿自动备份、端到端加密云端备份（网盘同步目录 / Git 私有仓 / WebDAV / 邮箱 / HTTP / 命令）、跨天便条追加进展、主动回合允许自己动手做一件事。详见 **[1.0.1 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.0.1.md)**。
 - **1.0.0**（2026-11-12）：认知轴最后一环——她的话开始有「话题」（`growth_commit` 的 `topic`），新增 `bili_sub` 查字幕与实验性的「纠正鱼八股」（默认关）。详见 **[1.0.0 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.0.0.md)**。
 - **0.9.9**（2026-11-11）：接通生产路径里的睡前自省三问一答（`sleepPrompt()`），设置页体检块补充分类计数。详见 **[0.9.9 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-0.9.9.md)**。
-- 更早版本（0.8.0 – 0.9.8）见 **[CHANGELOG](CHANGELOG.md)** 及 `docs/releases/` 下的逐版说明。
+- 更早版本（0.8.0 – 0.9.8）见 **[CHANGELOG](CHANGELOG.md)** 及 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)** 下的逐版说明。
 
 </details>
 
@@ -344,7 +344,7 @@ test/       264 个测试文件，node --test 直接跑，全量 3763 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
-docs/       面向使用者的补充说明（素材契约、插件约定、认人判据、排查手册）
+docs/       面向使用者的补充说明（素材契约、插件约定、认人判据、排查手册）与逐版发布记录（releases/）
 ```
 
 在仓库根目录直接运行内置测试（零外部依赖，工具注册直接走标准 JSON Schema）：

@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.1.8`**. This release is about four places where two different things were being treated as one: tool remnants no longer show up as her own words; someone else's words no longer become her judgments; a judgment now records where it was heard; and a person's name is no longer a universal filter when searching memory. The release notes and docs were also reorganised, and a few small long-standing annoyances were fixed. Full notes: [1.1.8 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.1.8.md) (Chinese). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
+> **Current Version: `1.1.8`**. This release is about four places where two different things were being treated as one: tool remnants no longer show up as her own words; someone else's words no longer become her judgments; a judgment now records where it was heard; and a person's name is no longer a universal filter when searching memory. The release notes and docs were also reorganised, and a few small long-standing annoyances were fixed. Full notes: [1.1.8 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.1.8.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
 
 ---
 
