@@ -11,6 +11,7 @@ import { saveChannel } from '../lib/channels.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { deriveSelf } from '../lib/derive.js'
 import { worldBeliefsOf } from '../lib/persona.js'
+import { rememberForeignLine, resetForeignLines } from '../lib/foreignline.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-cap-'))
@@ -466,5 +467,47 @@ test('growth_commit 缺 type：回执说清没收到 type 和收到的键，且�
 
     const { events } = await readEvents(root)
     assert.equal(events.filter((e) => e.type !== 'meta').length, 0, '缺 type 时一次都不写')
+  })
+})
+
+// 2026-12-03（用户 m04597）：别人的字不许落成她的判断。
+// 群友的话经桥进来之后，模型可能把那段原话当成「她说的」交给 growth_commit——
+// 那不是缺来源，是冒充：写进去就进判断、进立场、进人物档案，还删不掉
+// （events.jsonl 只追加）。所以入口要能认出「这句是别人说的」。
+test('别人说进来的原话不能落成她的判断（入口拦）', async () => {
+  await withRoot(async (root) => {
+    resetForeignLines()
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+    const sid = 's-guest-line'
+    const exec = { agent: { session: { header: { id: sid } } } }
+    rememberForeignLine(sid, '阿辰下周要去出差，可能半个月才回来。')
+
+    const borrowed = await tool.execute({ type: 'utterance', text: '阿辰下周要去出差，可能半个月才回来。' }, exec)
+    assert.equal(borrowed.ok, false)
+    assert.match(borrowed.note, /别人说的/)
+    assert.equal(borrowed.id, '')
+
+    // 连续片段也算：整句被切成半句交上来，还是别人的字
+    const piece = await tool.execute({ type: 'utterance', text: '可能半个月才回来' }, exec)
+    assert.equal(piece.ok, false)
+
+    // 连同注入的说话人前缀一起抄，也要拦
+    const prefixed = await tool.execute({ type: 'utterance', text: '阿辰在群里说：下周要去出差。' }, exec)
+    assert.equal(prefixed.ok, false)
+
+    // 她自己的看法照常落盘（只是提到同一个人、同一件事）
+    const own = await tool.execute({ type: 'utterance', text: '阿辰要出差半个月，我有点不想他走。' }, exec)
+    assert.equal(own.ok, true)
+
+    // 别的会话不受影响：这条原话只属于那间房
+    const elsewhere = await tool.execute({ type: 'utterance', text: '阿辰下周要去出差，可能半个月才回来。' })
+    assert.equal(elsewhere.ok, true)
+
+    const { events } = await readEvents(root)
+    const said = events.filter((e) => e.type === 'utterance').map((e) => String(e.text ?? ''))
+    assert.equal(said.length, 2, '只该落她自己的那句和别人会话里的那句')
+    assert.equal(said.filter((s) => s === '阿辰下周要去出差，可能半个月才回来。').length, 1, '只有别的会话那一次能落盘，那间房里的三次都被拦下')
   })
 })
