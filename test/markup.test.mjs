@@ -112,11 +112,13 @@ test('参数壳：整段被包住时剥壳留话（issue #166）', () => {
   assert.equal(stripToolMarkup('<parameter name="text"></parameter></invoke>'), '')
 })
 
-test('参数壳：认不出的形状一律不动（正文里提到 / 收尾没闭合）', () => {
+test('参数壳：认不出的形状一律不动（正文里提到）', () => {
   const prose = '他说 <parameter name="text"> 是模板里的占位符。'
   assert.equal(stripToolMarkup(prose), prose)
+  // 贴在段首、收尾也没闭合的那种剥掉（2026-12-04，issue #205）：那是她自己漏进
+  // 调用体的一句，不是「在讲这个标签」。下面 245 行那条守的是正文中间的情形。
   const half = '<parameter name="text">这半截没收尾'
-  assert.equal(stripToolMarkup(half), half)
+  assert.equal(stripToolMarkup(half), '这半截没收尾')
   // `<div>` 和 `a < b` 那条底线不受影响
   assert.equal(stripToolMarkup('<div>不是标记</div>'), '<div>不是标记</div>')
 })
@@ -248,9 +250,13 @@ test('裸壳标签：壳夹在真话中间不动（宁可漏判，也不替她�
   assert.equal(stripToolShell(mid), mid)
   const prose = '模板里写的是 </invoke> 这个闭合标签。'
   assert.equal(stripToolMarkup(prose), prose)
-  // 正文中间提到没写收尾的开标签，既有设计就是不动（issue #166）
+  // 正文**中间**提到没写收尾的开标签：不动（issue #166 的口径不变）
+  const quoted = '模板里写的是 <parameter name="text"> 这个开标签。'
+  assert.equal(stripToolMarkup(quoted), quoted)
+  // 贴在整段开头的剥掉（2026-12-04，issue #205）：那种不是「在讲标签」，是她把
+  // 自己上一句话漏进了调用体。收尾也漏了的正是这一种。
   const half = '<parameter name="text">这半截没收尾'
-  assert.equal(stripToolMarkup(half), half)
+  assert.equal(stripToolMarkup(half), '这半截没收尾')
 })
 
 test('裸壳标签：`<` `/` 后面带空格的写法也认（模型吐标记时不带空格不由我们决定）', () => {
