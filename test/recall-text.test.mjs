@@ -77,12 +77,13 @@ test('her_recall：按编号直取也带转述标记与来路（2026-12-04 外�
     const out = await tool.execute({ id: heard.id })
     assert.equal(out.found, true)
     assert.match(out.text, /转来的/)
-    assert.match(out.text, /｜转述/)
+    assert.match(out.text, /｜记法：群里听到/)
+    assert.match(out.text, /｜来路：转述/)
 
     const judge = await appendEvent({ type: 'utterance', text: '先认再回这句话我不想再听了', basis: ['relayed'] }, {}, root)
     const one = await tool.execute({ id: judge.id })
-    assert.match(one.text, /｜转述/)
-    assert.match(one.text, /来路：听人转述的/)
+    assert.match(one.text, /｜记法：她写下的/)
+    assert.match(one.text, /｜来路：转述（听人转述的）/)
   })
 })
 
@@ -136,12 +137,23 @@ test('her_recall：kind 的说明不再暗示「只看他说过的话」', async
   })
 })
 
-test('回忆：他转来的那句标「转来的」，没标的照旧', () => {
+test('回忆：他转来的那句标「转来的」，没标的照旧；记法与来路也分两栏', () => {
   const rows = [
     { id: 'evt_c', type: 'heard', date: '2026-12-03', text: '阿辰下周去出差', relay: true },
     { id: 'evt_d', type: 'heard', date: '2026-12-03', text: '今天很累' },
+    // 2026-12-04（用户 m05531）：她的复核指出两套标挤在同一个「｜」后面，
+    // 「自记」会被读成「我自己想的」，而那条也可能是在转述别人。分成两栏之后，
+    // 一眼就能分清这句以什么身份进账、凭据又从哪来。
+    { id: 'evt_e', type: 'heard', scene: 'group', date: '2026-12-04', text: '下午要下雨', recordTag: '群里听到', sourceTag: '亲见' },
+    { id: 'evt_f', type: 'utterance', date: '2026-12-04', text: '有人说过下午要下雨', recordTag: '她写下的', sourceTag: '转述' },
+    { id: 'evt_g', type: 'diary', date: '2026-12-04', text: '今天有点闷', recordTag: '她自己记的', sourceTag: '' },
   ]
   const txt = renderRecall(rows)
   assert.match(txt, /他说（转来的）：阿辰下周去出差/)
   assert.match(txt, /他说：今天很累/)
+  assert.match(txt, /｜记法：群里听到｜来路：亲见/)
+  assert.match(txt, /｜记法：她写下的｜来路：转述/)
+  // 日记没有凭据字段：只标记法，不替她声称来源。
+  assert.match(txt, /｜记法：她自己记的/)
+  assert.doesNotMatch(txt, /她自己记的｜来路/)
 })

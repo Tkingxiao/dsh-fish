@@ -113,6 +113,14 @@ function fakeCtx() {
 
 const session = (id = HER_SESSION) => ({ header: { id }, id })
 
+/**
+ * 带事件日志的会话（2026-12-04）：「这一轮调过几次工具」要按 session.eventAt 往下数，
+ * 所以这条会话得能按序号回放这一轮的事件。
+ */
+function sessionWithLog(id, entries) {
+  return { header: { id }, id, eventAt: (i) => entries[i] }
+}
+
 /** 真机形态：source 带 clientTimeZone —— 只有客户端亲手打的字才有 */
 function humanMsg(text, extra = {}) {
   return {
@@ -728,8 +736,7 @@ test('她屋里真人说一句 → turn/end 结账：turns +1、原话进 talkme
   }
 })
 
-test('她在侧栏里说出口的话，也要进 talkmem（原来 her 永远是空的）', async () => {
-  const root = await tmpRoot()
+test('她在侧栏里说出口的话，也要进 talkmem（原来 her 永远是空的）', async () => {  const root = await tmpRoot()
   try {
     await writeCfg(root, { chat: { rotateAfter: 40 } })
     const { ctx } = fakeCtx()
@@ -753,6 +760,84 @@ test('她在侧栏里说出口的话，也要进 talkmem（原来 her 永远是�
       assert.equal(list.length, 1)
       assert.match(list[0].me, /外面下雨了吗/)
       assert.match(list[0].her, /下了，我把窗关上了/, '她说的原话要跟着这一轮一起存下来')
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('她说「查过了」而这一轮一个工具都没调 → 落一条 unchecked（阿留的请示，2026-12-04）', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      // 这一轮：turn/start → 她的话（没有 tool-call）→ turn/end
+      const entries = [
+        { type: 'turn/start' },
+        { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '查过了，三个都能用。' }] } } },
+      ]
+      const s = sessionWithLog(HER_SESSION, entries)
+      ctx.emit('session/event', s, humanMsg('那三个文件你都看过了吗'))
+      await waitFor(async () => {
+        const { events } = await readEvents(root)
+        return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('seen:'))
+      })
+      ctx.emit('session/event', s, herMsg([{ type: 'text', text: '查过了，三个都能用。' }]))
+      ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
+      await waitFor(async () => {
+        const { events } = await readEvents(root)
+        return events.find((e) => e.type === 'meta' && String(e.text ?? '').includes(' unchecked '))
+      })
+      const { events } = await readEvents(root)
+      const line = events.find((e) => e.type === 'meta' && String(e.text ?? '').includes(' unchecked '))
+      // 成长日在合成事件流里是数字（`claim:1`），真机是日期；两处都不该带宾语。
+      assert.match(String(line.text), /^claim:\S+ unchecked 查过了$/)
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('她调过工具的那一轮说「查过了」→ 不落 unchecked（数的是宿主日志，不是她说的话）', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      const entries = [
+        { type: 'turn/start' },
+        {
+          type: 'assistant/message',
+          data: {
+            message: {
+              content: [
+                { type: 'tool-call', toolName: 'grep', input: {} },
+                { type: 'text', text: '查过了，三个都能用。' },
+              ],
+            },
+          },
+        },
+      ]
+      const s = sessionWithLog(HER_SESSION, entries)
+      ctx.emit('session/event', s, humanMsg('那三个文件你都看过了吗'))
+      await waitFor(async () => {
+        const { events } = await readEvents(root)
+        return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('seen:'))
+      })
+      ctx.emit('session/event', s, herMsg([{ type: 'text', text: '查过了，三个都能用。' }]))
+      ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
+      // 等这一轮真的结完账（轮数涨了），再看有没有误记
+      await waitFor(async () => (await homeStatus(root)).turns === 1)
+      await settled()
+      const { events } = await readEvents(root)
+      assert.ok(!events.some((e) => String(e.text ?? '').includes(' unchecked ')), '调过工具就不该记')
     } finally {
       off()
     }

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import { renderHandoff } from '../lib/handoff.js'
 import { assembleWithPlan } from '../lib/persona.js'
 import { deriveSelf } from '../lib/derive.js'
-import { sourceTagOf } from '../lib/recall.js'
+import { sourceTagOf, recordTagOf } from '../lib/recall.js'
 
 test('CASE-MODEL-01 交接页摆的是最后两句原话，顺序不能反', () => {
   // 事故：交接页把「她说的」和「{T}说的」拼反，醒来第一句就答错人。
@@ -62,11 +62,17 @@ test('CASE-MODEL-03 主人代称设成「她」时，那句称呼要认到主人
 
 test('CASE-MODEL-04 来源标签按事件来路给，不按「看起来像什么」猜', () => {
   // 事故：翻回忆时把转述、推测、自记混成一锅，模型据此把别人的话当成亲见。
+  // 2026-12-04（用户 m05531）：记法与来路拆成两栏后，sourceTagOf 只回「凭据」；
+  // 没有凭据的（日记、老账本、她自己拢的要点）留空，不再用「自记」冒充一个来源。
   assert.equal(sourceTagOf({ type: 'heard', text: '你亲口说的' }), '亲见')
   assert.equal(sourceTagOf({ type: 'voice', text: '群里别人说的' }), '转述')
-  assert.equal(sourceTagOf({ type: 'voice', flags: ['digest'], text: '摘要' }), '自记')
-  assert.equal(sourceTagOf({ type: 'utterance', text: '我自己写的' }), '自记')
+  assert.equal(sourceTagOf({ type: 'voice', flags: ['digest'], text: '摘要' }), '')
+  assert.equal(sourceTagOf({ type: 'utterance', text: '我自己写的' }), '')
   assert.equal(sourceTagOf({ type: 'utterance', basis: [], text: '不知道从哪来的' }), '未验')
   assert.equal(sourceTagOf({ type: 'utterance', basis: ['told'], text: '你告诉我的' }), '亲见')
   assert.equal(sourceTagOf({ type: 'utterance', basis: ['relayed'], text: '别人转述的' }), '转述')
+  // 记法说的是「以什么身份进账」，跟凭据是两件事。
+  assert.equal(recordTagOf({ type: 'heard', scene: 'group' }), '群里听到')
+  assert.equal(recordTagOf({ type: 'diary' }), '她自己记的')
+  assert.equal(recordTagOf({ type: 'utterance' }), '她写下的')
 })

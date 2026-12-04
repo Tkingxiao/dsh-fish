@@ -9,6 +9,9 @@
  *      两边都没有 → unbacked；
  *   4. 落盘只写一条 meta（带 refs），一天最多两条、同一件 7 天内只记一次；
  *   5. 观察不碰她的话：utterance 原样、不进 beliefs（这里只验事件流里没有别的类型）。
+ *   6. 第二半「没查就说查过」（2026-12-04）：只在这一轮一个工具都没调时判，
+ *      否 / 问 / 过去 / 转述 / 假设 / 带坐标 / 主语是他，一条都不判；
+ *      跟「我做过 X」各算各的额度，互不挤占。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,11 +21,13 @@ import { join } from 'node:path'
 
 import {
   CLAIM_DAY_MAX,
+  UNCHECKED_DAY_MAX,
   claimsIn,
   classifyClaims,
   evidenceOf,
   observeClaims,
   scoreOf,
+  uncheckedSees,
   verdictFor,
 } from '../lib/didclaim.js'
 import { appendEvent, readEvents } from '../lib/store.js'
@@ -235,4 +240,99 @@ test('这条账不进她的检索：claim 行永远翻不到（回归，2026-12-
   assert.ok(!got.rows.some((r) => r.id === 'c1'), 'claim 是 meta，不在她的放行表里')
   const all = searchEvents(events, '')
   assert.ok(!all.rows.some((r) => r.id === 'c1'), '按时间翻也不带出来')
+})
+
+// —— 第二半：没查就说查过（2026-12-04） ——
+
+test('判据：只有「一个工具都没调」才判；调过、不知道都不判', () => {
+  const ok = { tools: 0 }
+  assert.deepEqual(uncheckedSees('查过了', ok), [{ verb: '查过了', sentence: '查过了' }])
+  assert.deepEqual(uncheckedSees('查过了'), [], '不传 = 不知道，不判')
+  assert.deepEqual(uncheckedSees('查过了', { tools: 2 }), [], '调过工具，说什么都算有凭据')
+  assert.deepEqual(uncheckedSees('查过了', { tools: null }), [])
+})
+
+test('判据：看见类的完成体都认，长的动词不被短的抢走', () => {
+  assert.deepEqual(
+    uncheckedSees('读完了。搜了一圈没有。翻过了。核对过了。', { tools: 0 }).map((s) => s.verb),
+    ['读完了', '搜了', '翻过了', '核对过'],
+  )
+  const one = uncheckedSees('查过了，三个都能用', { tools: 0 })
+  assert.equal(one.length, 1)
+  assert.equal(one[0].sentence, '查过了，三个都能用', '记的是整句，不是那个词')
+})
+
+test('判据：否 / 问 / 过去 / 转述 / 假设 / 带坐标 / 主语是他，一条都不判', () => {
+  const no = (t) => assert.deepEqual(uncheckedSees(t, { tools: 0 }), [], t)
+  no('还没查过')
+  no('查不到那一段')
+  no('查过了吗？')
+  no('上次查过了')
+  no('他说查过了')
+  no('要是查过了就能交')
+  no('你也查过了吧')
+  no('查过了 https://example.com/a')
+  no('查过了 lib/turns.js')
+  no('查过了 L24')
+  no('查过了 turns.js:24')
+  // 「查过了没问题」不能被右边的「没」带跑。
+  assert.equal(uncheckedSees('查过了没问题', { tools: 0 }).length, 1)
+})
+
+test('落盘：tools 0 才写一条 meta，带 refs，原话不动', async () => {
+  await withRoot(async (root) => {
+    const said = await appendEvent(
+      { type: 'utterance', text: '查过了，三个文件都没问题。', flags: ['uncommitted'] },
+      { day: '2026-12-01', source: 'system' },
+      root,
+    )
+    const r = await observeClaims({ root, text: said.text, refs: [said.id], day: '2026-12-01', now: NOW, tools: 0 })
+    assert.equal(r.unchecked, 1)
+    const { events } = await readEvents(root)
+    const line = events.filter((e) => e.type === 'meta' && String(e.text).includes(' unchecked '))
+    assert.equal(line.length, 1)
+    assert.equal(line[0].text, 'claim:2026-12-01 unchecked 查过了')
+    assert.deepEqual(line[0].refs, [said.id])
+    assert.equal(events.filter((e) => e.type === 'utterance').length, 1, '她的话一条不多一条不少')
+  })
+})
+
+test('落盘：调过工具的那一轮、以及不知道次数的那一轮，都不记', async () => {
+  await withRoot(async (root) => {
+    const two = await observeClaims({ root, text: '查过了', day: '2026-12-01', now: NOW, tools: 2 })
+    assert.equal(two.unchecked, 0)
+    const unknown = await observeClaims({ root, text: '读完了', day: '2026-12-01', now: NOW })
+    assert.equal(unknown.unchecked, 0)
+    const { events } = await readEvents(root)
+    assert.ok(!events.some((e) => e.type === 'meta' && String(e.text).includes(' unchecked ')))
+  })
+})
+
+test('落盘：同一个动词一天只记一次，换一个动词照记', async () => {
+  await withRoot(async (root) => {
+    const day = '2026-12-01'
+    assert.equal((await observeClaims({ root, text: '查过了', day, now: NOW, tools: 0 })).unchecked, 1)
+    assert.equal((await observeClaims({ root, text: '查过了', day, now: NOW + 1000, tools: 0 })).unchecked, 0, '这个动词今天已经记过')
+    assert.equal((await observeClaims({ root, text: '核对过了', day, now: NOW + 2000, tools: 0 })).unchecked, 1, '换一个动词照记')
+  })
+})
+
+test('落盘：一天最多 UNCHECKED_DAY_MAX 条', async () => {
+  await withRoot(async (root) => {
+    const day = '2026-12-01'
+    await observeClaims({ root, text: '查过了。搜过了。翻过了。读完了。读过了。看过了。跑过了。', day, now: NOW, tools: 0 })
+    const lines = (await readEvents(root)).events.filter((e) => String(e.text).includes(' unchecked '))
+    assert.equal(lines.length, UNCHECKED_DAY_MAX, '一天最多这么多条')
+  })
+})
+
+test('两本账各算各的额度：unchecked 不占「我做过 X」的两条', async () => {
+  await withRoot(async (root) => {
+    const day = '2026-12-01'
+    await observeClaims({ root, text: '我刻了一枚印章。我抄了刀谱。', day, now: NOW })
+    // did 的两条额度已经用满，这一轮再来一件必然被挡；unchecked 仍该照记。
+    const r = await observeClaims({ root, text: '我捏了个泥人。搜过了。', day, now: NOW + 1000, tools: 0 })
+    assert.equal(r.wrote, 0, 'did 额度已满')
+    assert.equal(r.unchecked, 1, 'unchecked 不被它挤掉')
+  })
 })
