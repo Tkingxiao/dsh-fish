@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { mutateJson, readJson, writeAtomic, writeDaily, readDaily } from '../lib/store.js'
 import { addNote, closeNote, readNotes } from '../lib/note.js'
@@ -92,12 +92,20 @@ for (const ledger of ['home', 'channels']) {
       const gate = new Promise((resolve) => { release = resolve })
       const started = new Promise((resolve) => { entered = resolve })
       let slowReads = 0
+      // 按 resolve 后的路径比：join 会自动吃掉 '..'，这两种写法其实是同一个字符串，逐字比也命中；
+      // 用 resolve 是为了将来换成相对路径、大小写不同的写法时仍然算同一个文件（2026-12-04，PR #203 复查）。
+      // index 在入口处定下来：第一个读在门口等，第二个读负责核对「它真读到了前一次写进去的那份」。
+      let secondReadBody = null
       const read = t.mock.method(fs, 'readFile', async (file, ...args) => {
-        if (file === slowFile && ++slowReads === 1) {
+        if (resolve(file) !== slowFile) return originalRead(file, ...args)
+        const index = ++slowReads
+        if (index === 1) {
           entered()
           await gate
         }
-        return originalRead(file, ...args)
+        const body = await originalRead(file, ...args)
+        if (index === 2) secondReadBody = String(body)
+        return body
       })
       const write = (root, n) => ledger === 'home'
         ? bumpTurns(root)
@@ -114,17 +122,20 @@ for (const ledger of ['home', 'channels']) {
           new Promise((resolve) => { timer = setTimeout(resolve, 2_000, 'blocked') }),
         ])
         assert.equal(result, 'done', '另一目录不应等待慢盘的队列')
-        assert.equal(slowReads, 1, '同一个文件的下一次读必须等待前一次写完')
+        assert.equal(slowReads, 1, '慢的那次写完之前，同一个文件的读必须还在门口等着')
       } finally {
         clearTimeout(timer)
         release()
         await Promise.allSettled([slow, same, fast])
         read.mock.restore()
       }
+      assert.ok(secondReadBody, '同一个文件的第二次读没读到盘——两条写没排在同一队')
       if (ledger === 'home') {
+        assert.match(secondReadBody, /"turns":\s*1(?!\d)/, '第二次读必须已经看到第一次写进去的 turns')
         assert.equal((await readJson(slowFile)).turns, 2)
         assert.equal((await readJson(join(fastRoot, 'home.json'))).turns, 1)
       } else {
+        assert.match(secondReadBody, /group:1/, '第二次读必须已经看到第一次写进去的那一行')
         assert.deepEqual((await readChannels(slowRoot)).map((row) => row.key).sort(), ['group:1', 'group:2'])
         assert.deepEqual((await readChannels(fastRoot)).map((row) => row.key), ['group:3'])
       }
