@@ -68,6 +68,24 @@ test('her_recall：按编号直取那一条；编号抄错就明说没找到', a
   })
 })
 
+test('her_recall：按编号直取也带转述标记与来路（2026-12-04 外部复核）', async () => {
+  await withRoot(async (root) => {
+    // 列表那条路一直有标记，单条这条路原先什么都没有：同一份数据、
+    // 同一份回执，她会把听来的话当成原话（她自己的复核里点出来的）。
+    const heard = await appendEvent({ type: 'heard', text: '她立了先验再认，认了才回…', flags: ['relay'], scene: 'group' }, { source: 'system' }, root)
+    const tool = recallTool(root)
+    const out = await tool.execute({ id: heard.id })
+    assert.equal(out.found, true)
+    assert.match(out.text, /转来的/)
+    assert.match(out.text, /｜转述/)
+
+    const judge = await appendEvent({ type: 'utterance', text: '先认再回这句话我不想再听了', basis: ['relayed'] }, {}, root)
+    const one = await tool.execute({ id: judge.id })
+    assert.match(one.text, /｜转述/)
+    assert.match(one.text, /来路：听人转述的/)
+  })
+})
+
 test('her_recall：withText 每行最多一条、整次最多三条', async () => {
   await withRoot(async (root) => {
     const heard = await appendEvent({ type: 'heard', text: '我不想再去了，因为那边太吵…', who: { id: 'owner' } }, { source: 'system' }, root)
