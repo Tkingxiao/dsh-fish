@@ -74,7 +74,7 @@
 node --test
 ```
 
-当前基线 **3873 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
+当前基线 **3884 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
 按环境挑跑法：
 
 - **正常环境**：上面这条命令（不带参数，Node 自己递归找 `test/*.test.mjs`），约 33 秒。
@@ -317,6 +317,50 @@ qq_send_message, qq_get_unread_messages, qq_reply
 
 参考：`docs/素材契约.md`（给第三方看的完整说明）、`lib/contract.js`（实现）、`test/contract.test.mjs`（14 条）。
 
+### 7.6 桥递进来的话怎么进她的账本（1.1.9 起）
+
+§7.1 的 `/say` 只负责把话递到会话里——那句递过去就散，她这一轮能看到，但**记不住**，`her_recall` 也翻不到。想让她记住，桥要在**那条消息已经落进会话之后**，于宿主这一侧再发一条 `dsh-fish/heard`。
+
+```js
+await sessionController.prompt(sessionId, text, { source: { rpcId } })
+ctx.emit('dsh-fish/heard', {
+  who: { id: 'owner' },        // 必须，只记他本人的原话（群友那句走的是 rememberOthers，不在这里）
+  rpcId,                       // 必须，`sys-im-<渠道>-<数字>[-<数字>]-a`，且上面那条 prompt 已经这样带了
+  text,                        // 原话；写入前过 lib/guard.js，冒充系统的行会被丢掉
+  scene: 'private' | 'group',  // 必须。它就决定了下一轮按哪种场次算
+  room,                        // 群聊必带，写 channel 名
+  via: 'qq',                   // 可选，不传按 qq
+  batchIndex,                  // 一条消息拆成几段时传 0/1/2…；重放的同一段靠它去重
+  sessionId,                   // 可选，给了就只认这条会话
+})
+```
+
+- **不答会怎样：一句都不记。** 没发这条，就和 1.1.8 一模一样——照常递、照常回，只是账本里不留痕。纯加法，老桥一行都不用改。
+- **前提是「群聊场景隐私保护」开着**（设置页「插件」页）。关着时总线直接回 `not-shared`，一个字都不写。
+- 记账按 `hearEvery` 间隔取一句、独立计数（`hear-in.json` 另存，不动书房那把尺子），不碰 `turns`、`talk-recent`、`seen:`、`utterance`、`fish:wake`——那句递过来时 §7.2 第 2 条已经把生命体征那一摊管好了，这里只管账。
+- 来不及送、`rpcId` 对不上、会话不是她的、超过 15 分钟才到——都拒写，绝不把来路不明的一句算成他说过的话。
+- 同一 `rpcId` + `batchIndex` 重放只算一次；`dry: true` 只演算不落盘；`requireShared: false` 可以不看开关（**只是调试用**，正常生产别传，传了之后关闭档也会写）。
+
+**记错了要撤回**：事件流只能追加，所以撤回是另落一条 `meta`，正文 `heard-reject:<id>`（逗号或空白分隔可以一次撤多条）。所有读者（`her_recall`、星图、判断的 `from`）当场看不见它，原行照旧在 `events.jsonl` 里。
+
+**开关只有一个方向：藏。** `privacy.sharedSession` 是三态——`true` 开、`false` 关、没配过按自动（配了桥或这机器真收过桥来信就算开）。他显式关过就一直关，接上桥也不自己打开；自动那一支只是让接上桥的人不必先去点一下。**没有「锁死」**：以前那条 `shared-session-unlock:YYYY-MM-DD` 现在只是历史标记，遇到它不再重置任何东西。
+
+判定按**这一轮从哪来**走，不是一个全局常量——一个全局开关，会在群聊轮里把私聊原话漏出去。第二个开关 `privacy.hideOnlyInGroup`（默认关）打开后，私聊轮彻底不藏、只有群消息那几轮才收紧；关着是保守档，连私聊轮也想一遍自己在跟谁说话。
+
+**`dsh-fish/audience` 是可选的细化钩子，只在第二个开关打开、且正好是群聊轮时才会被问一次。** 插件发，桥答：
+
+```js
+ctx.on('dsh-fish/audience', ({ sessionId, agent, tool }) => ({ ownerOnly: false, room: 'qq-group:987654' }))
+```
+
+- 回 `{ ownerOnly: true }`：这一轮就当没有外人（在书房、或他一个人私聊），私聊与群聊的原话都能翻。
+- 回 `{ ownerOnly: false, room: '…' }`：群聊轮，只放行本群的原话；`room` 对不上的群一律看不见。`room` 要写成 `lib/schema.js` 的 `normalizeHeardRoom` 认得的样子（不许是一串裸数字）。
+- **不答就收紧**：没有监听、抛错、返回 Promise、字段不对，一律当「有人在旁边」——私聊原话全藏，只看得见本群那几轮。宁少说，别把私聊漏出去。
+- 保守档（第二个开关关着）**根本不会问**，所以老桥不实现它也不会出错，只是拿不到「私聊轮也能提」那点好处。
+
+**「记忆星图」不跟着这个开关关**（2026-12-04，用户 m01140）：图只开在本机回环、地址带一枚每次启动都换的口令、她的工具面上也没有取它的手，外泄路径不成立，关了只是白丢一块功能。
+
+
 ## 8. 每样工具都要有一张能力地图
 
 **新增、改名、删除工具时，`test/toolmap.test.mjs` 是第一道门：它按源码里的 `defineTool` 名字对账，少登记一行就红。**
@@ -381,7 +425,7 @@ qq_send_message, qq_get_unread_messages, qq_reply
 - [ ] 没有新增人格设置入口
 - [ ] 新输入口都过了 `lib/guard.js`
 - [ ] 加 / 改名 / 删了工具，`test/toolmap.test.mjs` 的 `MAP`（或 `lib/toolreg.js` 的 `SCENE_TOOLS`）跟着改了（见 §8）
-- [ ] `node --test` 3873 全绿
+- [ ] `node --test` 3884 全绿
 - [ ] 改了 `lib/client/*.js` 或 `lib/session-pressure-formulas.js` 的话，跑过 `node scripts/build-client.mjs` 重产 `lib/client.js`
 - [ ] 界面文案没有「他」「四道门」「三道门」；给她看的文本里指主人的字写的是 `{T}` 而不是写死「他」（见 §4）
 - [ ] 改了 `EVENT_SCHEMA_VERSION` 的话，`CHANGELOG.md` 里写了迁移说明
