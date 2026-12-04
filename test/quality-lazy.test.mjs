@@ -101,7 +101,7 @@ test('组合数超过 trials 时仍然抽样（没有把大池子也枚举了）
   assert.equal(s.sample, 3, 'C(5,1)=5 > 3，应该只跑 trials 次')
 })
 
-test('有人在等的时候后台不抢：请求走后它才接着算（issue #184 第四条）', async () => {
+test('页面这波请求还没走完，抽样也照算（它已经不在主线程上，issue #184 第四条）', async () => {
   clearStabilityCache()
   const events = []
   for (let i = 0; i < 420; i++) {
@@ -112,21 +112,19 @@ test('有人在等的时候后台不抢：请求走后它才接着算（issue #1
   enterLoad()
   try {
     const first = stabilityLazy(events, { now: T0 + 10 * DAY })
-    assert.equal(first.pending, true)
-    // 页面这一波请求还没走，后台该停在原地——120ms 后仍然没有结果。
-    await new Promise((r) => setTimeout(r, 120))
-    const still = stabilityLazy(events, { now: T0 + 10 * DAY })
-    assert.equal(still.pending, true, '有人在等时后台不该算')
+    assert.equal(first.pending, true, '请求本身仍然不能为它等')
+    // 原来这里断言「有人在等就别算」：那时候抽样跑在主线程上，一段一两秒，
+    // 会把页面这波请求一段段噎住。现在整批在 worker 里，等不等都不影响主线程，
+    // 再让后台停着只是白白推迟算出结果。
+    let got = null
+    for (let i = 0; i < 800 && !got; i++) {
+      await new Promise((r) => setTimeout(r, 10))
+      const v = stabilityLazy(events, { now: T0 + 10 * DAY })
+      if (!v.pending) got = v
+    }
+    assert.ok(got, '页面还没走完，后台也该算完')
+    assert.ok(got.sample > 0)
   } finally {
     leaveLoad()
   }
-
-  let got = null
-  for (let i = 0; i < 800 && !got; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    const v = stabilityLazy(events, { now: T0 + 10 * DAY })
-    if (!v.pending) got = v
-  }
-  assert.ok(got, '请求走完之后后台要接着算完')
-  assert.ok(got.sample > 0)
 })

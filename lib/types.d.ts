@@ -459,6 +459,16 @@ export interface ObserveStatusPayload {
   running: boolean
 }
 
+/**
+ * 「判断漂移」那三个体检值（2026-12-04，issue #184）：只在设置页的「状态」页签看得见，
+ * 所以从 /state 拆到 /quality，由页签懒取，不再跟着首屏一起算。
+ */
+export interface ObserveQualityPayload {
+  stability: Record<string, any> & { band: string }
+  consistency: Record<string, any>
+  novelty: Record<string, any>
+}
+
 export interface ObserveStatePayload {
   day: number
   growthDays: number
@@ -489,7 +499,6 @@ export interface ObserveStatePayload {
     meta: number
     noise: number
   }
-  quality: Record<string, any>
   rules: any
   pending: { id: string; rule?: string; title: string; text: string; day: number | null } | null
   grants: any
