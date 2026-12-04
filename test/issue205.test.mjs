@@ -12,6 +12,7 @@ import { join } from 'node:path'
 
 import { assistantText } from '../lib/turns.js'
 import { registerCapture } from '../lib/capture.js'
+import { cutOpenParamLead } from '../lib/markup.js'
 import { readEvents } from '../lib/store.js'
 
 const NOTE = '📦 [ACP] Compressed m00001–m00060, ~280395 tokens saved. Excluded 1 message(s) carrying unrecoverable media. folded at 2026-12-03 19:16:20'
@@ -115,5 +116,47 @@ test('growth_commit：干净的话一个字不动', async () => {
     assert.equal(out.ok, true)
     const { events } = await readEvents(root)
     assert.equal(events.filter((e) => e.type === 'utterance')[0].text, '我觉得晚上比白天安静。')
+  })
+})
+
+// 账本用的是窄刀（`cutOpenParamLead`），不是对话出口那把 `stripToolMarkup`：
+// 后者会把正文里成对出现的参数段整段吃掉（issue #166 的口径），可她要是正好在写
+// 「这个标签漏了收尾会怎样」这类判断，被吃掉的正是真话。下面三条把这条边界钉住。
+test('growth_commit：判断里引用的成对参数段，内容要留着', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+    // 判据句里那句是她的判断，`灯` 是那次改版的标题——两个都得在账本里
+    const out = await tool.execute({
+      type: 'utterance',
+      text: '他教过我 <parameter name="title">灯</parameter> 这个写法，我记住了。',
+      confidence: 0.4,
+    })
+    assert.equal(out.ok, true)
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'utterance')[0].text, '他教过我 <parameter name="title">灯</parameter> 这个写法，我记住了。')
+  })
+})
+
+test('窄刀：有收尾标签的时候不动手', () => {
+  // 开头那个标签后面跟着别处的一个收尾——判定不了谁配谁，交回原样
+  assert.equal(cutOpenParamLead('<parameter name="content">开头\n后来又补了一句 </parameter> 收尾长这样'), '<parameter name="content">开头\n后来又补了一句 </parameter> 收尾长这样')
+  // 围栏里的教学不算壳
+  assert.equal(cutOpenParamLead('```\n<parameter name="content">示例\n```'), '```\n<parameter name="content">示例\n```')
+  // 剥完什么都不剩时也不动：那是「这一步她没有正文」，交给别人判
+  assert.equal(cutOpenParamLead('<parameter name="content">'), '<parameter name="content">')
+})
+
+test('growth_commit：整段只有系统标记时，回执说清「没记」', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+    const out = await tool.execute({ type: 'utterance', text: NOTE, confidence: 0.4 })
+    assert.equal(out.ok, false)
+    assert.match(out.note, /只有系统层的标记/)
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'utterance').length, 0)
   })
 })
