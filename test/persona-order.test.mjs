@@ -171,8 +171,8 @@ test('可选段顺序：她拒绝过的排在「你对自己的说法」前头',
   assert.equal(sectionLabel({ text: '## 你拒绝过\n- x' }), '你拒绝过')
 })
 
-test('预算常量与配置同源：3600', () => {
-  assert.equal(SELF_DOC_BUDGET, 3600)
+test('预算常量与配置同源：3800', () => {
+  assert.equal(SELF_DOC_BUDGET, 3800)
 })
 
 test('判「关于谁」用不截断的人名与 id，不用界面那份 24 人名单（用户 m05827）', () => {

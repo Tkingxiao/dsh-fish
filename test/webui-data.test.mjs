@@ -117,7 +117,7 @@ test('overview：字段形状、计数口径、一次读盘后的派生块', asy
 
     // memory：和 fish /memory 同口径
     assert.equal(typeof o.memory.selfDoc.bytes, 'number')
-    assert.equal(o.memory.selfDoc.budget, 3600)
+    assert.equal(o.memory.selfDoc.budget, 3800)
     assert.equal(o.memory.events, 5)
     assert.equal(o.memory.eventsAll, 7)
     assert.equal(o.memory.diaries, 2)
