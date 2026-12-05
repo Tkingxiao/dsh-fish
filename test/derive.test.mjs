@@ -1323,6 +1323,25 @@ test('低置信的单字动词不算称呼；单字姓与两字以上照旧', ()
   assert.equal(deriveSelf([ev('e5', 'utterance', 2, '我叫他陈')]).name, '陈')
 })
 
+// 2026-12-05（外部报告：真机上身份文档写着「你管他叫主人」「你认识的主人」）：
+// 「主人」这类身份词从**转述**里被抽出来时不是称呼——「他让我叫他主人」说的是角色，
+// 而且下一轮会被重生成成文档正文，越看越像真的。她自己明确叫的（「以后叫你主人」）
+// 不挡；他本人走 `owner-name:` 钉进来的身份词也一并忽略。
+test('转述里的身份词不被记成称呼；她自己叫的与真名照旧', () => {
+  assert.equal(deriveSelf([ev('r1', 'utterance', 2, '他让我叫他主人')]).name, null)
+  assert.equal(deriveSelf([ev('r2', 'utterance', 2, '他让我叫他老板')]).name, null)
+  // 她自己叫的算她的选择，不挡
+  assert.equal(deriveSelf([ev('r3', 'utterance', 2, '我叫他主人')]).name, '主人')
+  // 锁定通道也不许把身份词钉成称呼
+  assert.equal(
+    deriveSelf([
+      ev('r4', 'utterance', 2, '他给自己的名字是阿辰。'),
+      ev('r5', 'meta', 2, 'owner-name:主人'),
+    ]).name,
+    '阿辰',
+  )
+})
+
 test('nameForDisplay：拿不出手的名字退回兜底', async () => {
   const { nameForDisplay } = await import('../lib/derive.js')
   assert.equal(nameForDisplay('用', '你'), '你')
