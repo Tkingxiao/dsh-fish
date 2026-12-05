@@ -1117,6 +1117,23 @@ test('回忆：不给关键词就按时间摆最近的（用户 m00497）', () =
   assert.deepEqual(old.rows.map((r) => r.id), ['c'])
 })
 
+test('回忆：给了但切不出词的查询，不冒充「没给关键词」的时间线', () => {
+  const now = Date.now()
+  const at = (d) => new Date(now - d * DAY).toISOString()
+  const events = [
+    { id: 'a', type: 'utterance', ts: at(1), text: '昨天说的' },
+    { id: 'b', type: 'utterance', ts: at(2), text: '前天说的' },
+  ]
+  // 单字英文与纯标点都会被 tokensOf 切空；以前会当成空 query 走时间线，把最近几条摆出来。
+  for (const q of ['a', '?', '…']) {
+    const out = searchEvents(events, q, { now })
+    assert.equal(out.timeline, false, `「${q}」不是没给关键词`)
+    assert.equal(out.rows.length, 0, `「${q}」切不出词就空着`)
+  }
+  // 真没给才按时间翻。
+  assert.equal(searchEvents(events, '', { now }).timeline, true)
+})
+
 test('回忆：时间线也认 days 与 kind', () => {
   const now = Date.now()
   const at = (d) => new Date(now - d * DAY).toISOString()
