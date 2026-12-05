@@ -7,10 +7,10 @@
 <title>记忆 · 一条鱼的年轮</title>
 <style>
 
-  /* ── 主题 token（2026-12-03 可读性重做）───────────────────────────────
-     两套主题共用一套变量；页面里除画布外不再写字面色值。
-     深空：底 #05070d/#071019，主文字 #E8F2FF，次要 #A9C3D8，弱化 #7E97AE；
-     日间：底 #F4F7FC，主文字 #0F172A，次要 #4A5B72，弱化 #64748B。
+  /* ── 主题 token（2026-12-03 可读性重做；2026-12-05 收回白天那套）────────
+     只留深空一套。白天主题没做完：年表文字在浅底上被画成暗块、盘心环线几乎看不见，
+     用户 2026-12-04 定的是「只留夜间版」，所以日间 token、切换钮、遮罩一起删掉。
+     深空：底 #05070d/#071019，主文字 #E8F2FF，次要 #A9C3D8，弱化 #7E97AE。
      透明度只用来做分隔线与底色，不再用在文字上——rgba(...,.55) 那种在深空上读不清。 */
   :root{
     --mono:"Cascadia Mono","Consolas",ui-monospace,"SF Mono",monospace;
@@ -21,7 +21,7 @@
     --fs-head:17px;        /* 面板小标题 */
     --radius:14px;
   }
-  html[data-theme="night"]{
+  :root{
     color-scheme:dark;
     --bg:#05070d; --bg2:#071019; --bg3:#0a1420;
     --fg:#E8F2FF; --fg2:#A9C3D8; --fg3:#7E97AE;
@@ -34,94 +34,74 @@
     --shadow:0 18px 50px rgba(0,0,0,.55);
     --holo:screen;
   }
-  /* 日间＝暖纸（2026-12-04）：底色是纸不是冷蓝，网格是浅褐线，扫描线关掉。
-     节点/连线都用偏深一档的实色——白底上靠"颜色深一点"分层，不靠发光。 */
-  html[data-theme="day"]{
-    color-scheme:light;
-    --bg:#FAF7F2; --bg2:#F5EFE7; --bg3:#EEE6DA;
-    --fg:#1F2937; --fg2:#55606E; --fg3:#7A8492;
-    --line:rgba(31,41,55,.16); --line2:rgba(31,41,55,.09);
-    --card:rgba(255,255,255,.97); --card2:#FFFFFF; --field:rgba(31,41,55,.05);
-    --accent:#8C4B1A; --hot:#1F2937;
-    --k-belief:#1D5FD1; --k-heard:#0B7A6B; --k-person:#B45309; --k-stance:#9D3A8E;
-    --k-said:#6D4FC4; --k-self:#6D4FC4; --k-material:#6B7280;
-    --k-conflict:#B42318; --k-unsettled:#7A5BC4; --k-absent:#8A7A63;
-    --shadow:0 8px 24px rgba(31,41,55,.12);
-    --holo:normal;
-    --scan-line:rgba(0,0,0,0);
-  }
-  html[data-theme="day"] #scan{display:none}
-  html[data-theme="day"] body::after{opacity:0}
 
   *{box-sizing:border-box}
   /* 所有按钮/chip 的状态变化都走过渡，别"啪"地跳一下。只动颜色和位移，不动尺寸。 */
   button{transition:color .16s ease,border-color .16s ease,background-color .16s ease,opacity .16s ease,transform .12s ease}
   button:active{transform:translateY(1px)}
-  /* 换主题那一下不要跳变：遮罩淡入盖住，换色，再淡出（见页面脚本的 switchTheme）。
-     遮罩下面 DOM 的颜色自己也在过渡，两边叠起来才不闪。 */
-  #themeveil{position:fixed;inset:0;z-index:60;pointer-events:none;background:var(--bg);
-    opacity:0;transition:opacity .14s ease}
-  #themeveil.on{opacity:1}
   html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;
     font-family:var(--mono);color:var(--fg);-webkit-font-smoothing:antialiased;
     font-size:var(--fs-body);line-height:1.75}
   canvas{display:block;position:fixed;inset:0;cursor:grab}
   canvas.dragging{cursor:grabbing}
 
-  /* 扫描线：日间反过来（浅底上要淡，不然像脏点） */
+  /* 扫描线：整屏一层极淡横纹，只有深空这一套 */
   body::after{content:'';position:fixed;inset:0;z-index:8;pointer-events:none;
-    background:repeating-linear-gradient(0deg,var(--scan-line,rgba(0,0,0,.16)) 0 1px,rgba(0,0,0,0) 1px 3px);
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,rgba(0,0,0,0) 1px 3px);
     opacity:.45}
   #scan{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:.14;
     background:repeating-linear-gradient(to bottom,rgba(160,200,255,.055) 0 1px,transparent 1px 3px)}
 
-  /* 日间不显示全息辉光层（见脚本 drawHolo：日间直接 return）。 */
-  html[data-theme="day"] #glc{display:none}
-  /* 画布不再套滤镜（2026-12-03）：深空与日间各有一套真实色值，
-     见页面脚本里的 KIND_COLOR_DAY / EDGE_COLOR_DAY / dayTone()。
+  /* 画布不套滤镜（2026-12-03）：色值直接写在脚本里，
      滤镜那条路会把暖黄转成土褐、把光晕转成黑边——色相被转坏了。 */
 
-  /* ── 左上 HUD：一张 300px 的卡片，最高 40vh，内部滚动 ─────────────── */
-  /* 高度随视口走：最高 40vh，但永远不超过"视口减上下留白"——
-     嵌入式 iframe 只有 ~690px 高时，40vh 与内容高度都不该把卡片裁死。 */
-  #hud{position:fixed;left:24px;top:20px;z-index:10;width:300px;
-    max-height:min(40vh, calc(100vh - 32px));
-    display:flex;flex-direction:column;
-    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-    box-shadow:var(--shadow);backdrop-filter:blur(12px);overflow:hidden}
-  #hudhead{display:flex;align-items:flex-start;gap:8px;padding:14px 16px 0}
-  #hudhead .who{margin:0;flex:1 1 auto;min-width:0;font-size:var(--fs-title);font-weight:600;
-    letter-spacing:.03em;color:var(--hot);line-height:1.4}
-  #hudtoggle{flex:0 0 auto;min-width:52px;height:30px;padding:0 10px;white-space:nowrap;
-    border:1px solid var(--line);border-radius:8px;
-    background:transparent;color:var(--fg2);font:13px/1 var(--mono);cursor:pointer;
-    display:grid;place-items:center}
-  #hudtoggle:hover{color:var(--fg);border-color:var(--accent)}
-  #hudtoggle:hover,#pcollapse:hover{background:var(--field)}
+  /* ── 左上 HUD：一整块信息栏（2026-12-05 退回上一版的排法）─────────────
+     上一版是 250px 的纯文字列、没有卡片底：星盘是主角，这栏只贴着左边站着。
+     卡片版（300px + 底色/描边/阴影/内部滚动）在 1024px 以下会把盘心压到右边，
+     2026-12-04 用户截图反馈「左侧边栏直接挡得什么也看不到」，所以改回文字列。
+     宽度只比上一版多 8px，给 13px 的字号留位置（上一版是 10.5–11.5px）。 */
+  #hud{position:fixed;left:26px;top:22px;z-index:10;width:258px;
+    display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
+  #hudhead{display:flex;align-items:flex-start;gap:8px;width:100%}
+  #hudhead .who{margin:0;flex:1 1 auto;min-width:0;font-size:17px;font-weight:500;
+    letter-spacing:.10em;color:var(--hot);line-height:1.4;
+    text-shadow:0 0 18px rgba(120,200,255,.42)}
+  /* 折叠钮在这个排法里没有位置（上一版也没有），留着会跟标题抢宽度。 */
+  #hudtoggle{display:none}
   .chev{display:block;width:12px;height:12px;transition:transform .24s cubic-bezier(.22,.61,.36,1)}
-  html.hudclosed #hudtoggle .chev,#panel.packed #pcollapse .chev{transform:rotate(180deg)}
-  /* 标题栏固定，内容区自己滚（flex:1 + min-height:0 才滚得动），细滚动条。 */
-  #hudbody{padding:6px 16px 15px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
-    scrollbar-width:thin;scrollbar-color:var(--line) transparent;
-    transition:max-height .24s cubic-bezier(.22,.61,.36,1),opacity .2s ease,padding .24s cubic-bezier(.22,.61,.36,1)}
-  #hudbody::-webkit-scrollbar{width:6px}
-  #hudbody::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
-  #hudbody::-webkit-scrollbar-track{background:transparent}
-  /* 收起：高度与透明度一起收，标题栏留成一条窄的（不整个消失，随时能展开）。 */
-  html.hudclosed #hudbody{max-height:0;flex:0 0 auto;opacity:0;padding-top:0;padding-bottom:0;overflow:hidden}
-  #hud .span{margin-top:2px;font-size:var(--fs-small);color:var(--fg2);letter-spacing:.02em}
+  html.hudclosed #panel.packed #pcollapse .chev{transform:rotate(180deg)}
+  /* 文字列不滚：内容就那么多，空间不够让画布让位（上一版的口径）。 */
+  #hudbody{padding:6px 0 0;display:flex;flex-direction:column;align-items:flex-start}
+  /* 整栏不吃鼠标（拖盘要能拖），只在按钮上重新打开——上一版就是这条规矩。 */
+  #stages,#lens,#unitbtns,#winchip{pointer-events:auto}
+  #hud .span{margin-top:7px;font-size:13px;color:var(--fg2);letter-spacing:.02em}
   #hud .span b{color:var(--hot);font-weight:600}
-  #hud .stats{margin-top:12px;font-size:var(--fs-meta);line-height:1.85;color:var(--fg2);
-    display:grid;grid-template-columns:1fr 1fr;column-gap:14px;row-gap:2px}
+  #hud .stats{margin-top:11px;font-size:13px;line-height:1.8;color:var(--fg2);
+    display:block}
   #hud .stats span{display:block;white-space:nowrap}
   #hud .stats b{color:var(--hot);font-weight:600}
-  #railgap{height:0;width:1px}
+  /* 七条「第一次」画在画布上，这块只负责给它留出高度（上一版的 186px）。 */
+  #railgap{height:186px;width:1px}
+  /* 矮窗口：字号从 10.5px 抬到 13px 之后，六行计数在 1024×700 会把 HUD 撑到图例上，
+     所以从 760 就摊两列（上一版是 660 才摊，那是给更小的字算的）；
+     年表那块也让出 54px，七行名字仍放得下（间距 18px，副标题按 <32 隐藏）。 */
+  @media (max-height: 760px){
+    #hud .stats{display:grid;grid-template-columns:auto auto;column-gap:14px;line-height:1.7}
+    #railgap{height:132px}
+  }
+  /* 再矮（插件页常见 690 上下）：图例浮在左下角，HUD 再长 20px 就会压上去。
+     年表让到 112px——七行名字仍画得下六行半，最后一条折进「还有 N 条」。 */
+  @media (max-height: 720px){
+    #railgap{height:112px}
+  }
 
-  /* 面板：380–400px，top 92，最高 72vh；关掉按钮够大（≥30px） */
-  #panel{position:fixed;right:24px;top:92px;width:392px;z-index:12;cursor:grab;
-    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-    backdrop-filter:blur(12px);padding:20px 22px 18px;box-shadow:var(--shadow);
-    opacity:0;transform:translateY(6px);pointer-events:none;max-height:72vh;overflow:auto;
+  /* 面板：上一版是 322px、top 90、直角深底；这里只把宽度放到 360 —— 字号从
+     10–13px 抬到 13–15px 之后，322 会把「对某人的判断」那几行挤成三行。
+     底色/描边/模糊上一版本来就有，保留；圆角撤掉（上一版是直角）。 */
+  #panel{position:fixed;right:26px;top:90px;width:360px;z-index:12;cursor:grab;
+    background:var(--card);border:1px solid var(--line);
+    backdrop-filter:blur(12px);padding:16px 17px 15px;box-shadow:var(--shadow);
+    opacity:0;transform:translateY(6px);pointer-events:none;max-height:66vh;overflow:auto;
     transition:opacity .2s ease,transform .24s cubic-bezier(.22,.61,.36,1),
       width .24s cubic-bezier(.22,.61,.36,1),height .24s cubic-bezier(.22,.61,.36,1),
       padding .24s cubic-bezier(.22,.61,.36,1)}
@@ -195,30 +175,31 @@
   #lens button:hover{border-color:var(--accent);color:var(--fg)}
   #lens button.on{border-color:var(--accent);background:var(--card2);color:var(--hot)}
 
-  /* ── 图例：DOM chips，13px，可折叠，不压在盘心 ──────────────────── */
-  #legendbox{position:fixed;left:20px;bottom:86px;z-index:11;display:flex;flex-direction:column;
-    align-items:flex-start;gap:8px;max-width:min(440px, calc(50vw - 240px))}
-  #legendtoggle{border:1px solid var(--line);background:var(--card);color:var(--fg2);
-    font:13px/1 var(--mono);padding:7px 12px;border-radius:999px;cursor:pointer;
-    backdrop-filter:blur(8px)}
-  #legendtoggle:hover{border-color:var(--accent);color:var(--fg)}
-  #legend{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;
-    background:var(--card);border:1px solid var(--line);border-radius:12px;
-    padding:10px 13px;backdrop-filter:blur(10px);box-shadow:var(--shadow);
-    font-size:13px;line-height:1.6;color:var(--fg2);letter-spacing:.01em}
-  /* 折叠：max-height 过渡（display 不能过渡，直接隐藏会"啪"地一下没了）。 */
-  #legend{max-height:360px;overflow:hidden;transition:max-height .24s cubic-bezier(.22,.61,.36,1),opacity .2s ease,transform .24s ease}
-  html.legendclosed #legend{max-height:0;opacity:0;transform:translateY(6px);padding-top:0;padding-bottom:0;border-color:transparent}
-  #legend span{display:flex;align-items:center;gap:7px;white-space:nowrap}
-  #legend i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+  /* ── 图例：折在左下角，宽度按盘半径算（2026-12-05 退回上一版算法）─────
+     上一版的 --disc 是「盘的外圈半径」，图例右边界必须停在盘外，宽度由它推出来：
+     min(360px, 50vw - disc - 30px)。PR 换成固定 max-width:440px 之后，1024px 以下
+     图例整条横过去压住年表与盘底——用户截图里那几行「第一次…」就是这么被盖住的。
+     卡片底与折叠钮一起撤掉（上一版没有），字号从 10px 抬到 12px（配色仍是新版的）。 */
+  #legendbox{position:fixed;left:20px;bottom:52px;z-index:11;display:flex;flex-direction:column;
+    align-items:flex-start;gap:8px;max-width:100%}
+  #legendtoggle{display:none}
+  #legend{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;
+    --disc:min(50vw - 26px, 46vh - 6px);
+    font-size:12px;line-height:1.5;color:var(--fg2);letter-spacing:.03em;
+    max-width:min(360px, calc(50vw - var(--disc) - 30px));
+    padding:7px 10px;border-radius:9px;
+    background:linear-gradient(135deg,rgba(4,8,15,.82),rgba(4,8,15,.55) 82%,rgba(4,8,15,.14))}
+  @media (max-width:1240px){
+    #legend{max-width:min(250px, calc(50vw - var(--disc) - 26px));font-size:11px;gap:6px 8px}
+  }
+  #legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+  #legend i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto}
 
-  /* ── 底栏 / 播放条：13px，播放按钮 32px 点击区 ─────────────────── */
-  #bar{position:fixed;left:24px;right:24px;bottom:18px;z-index:12;display:flex;
-    align-items:center;gap:14px;font-size:13px;color:var(--fg2);
-    background:var(--card);border:1px solid var(--line);border-radius:14px;
-    padding:10px 14px;backdrop-filter:blur(12px);box-shadow:var(--shadow)}
-  #play{width:32px;height:32px;flex:0 0 auto;border:1px solid var(--line);border-radius:9px;
-    background:var(--field);color:var(--fg);cursor:pointer;font-size:13px;
+  /* ── 底栏 / 播放条：上一版是无卡片的一行，贴在底边 ─────────────── */
+  #bar{position:fixed;left:26px;right:26px;bottom:20px;z-index:12;display:flex;
+    align-items:center;gap:14px;font-size:13px;color:var(--fg2)}
+  #play{width:28px;height:28px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;
+    background:transparent;color:var(--fg);cursor:pointer;font-size:13px;
     display:grid;place-items:center;letter-spacing:0}
   #play:hover{border-color:var(--accent);color:var(--hot)}
   #track{flex:1 1 auto;height:22px;background:transparent;position:relative;cursor:pointer;
@@ -302,44 +283,20 @@
     color:var(--fg2);font:13px/1.6 var(--mono);opacity:0;pointer-events:none;
     transition:opacity .22s,transform .22s;white-space:nowrap}
   body.pure #hud,body.pure #tabs,body.pure #bar,body.pure #legendbox,
-  body.pure #hint,body.pure #panel,body.pure #credit,body.pure #themetoggle{
+  body.pure #hint,body.pure #panel,body.pure #credit{
     opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .22s,transform .22s}
   body.pure #purehint{opacity:1;transform:translateX(-50%) translateY(0)}
   body.pure.peek #bar,body.pure.peek #credit{opacity:1;pointer-events:auto;transform:none}
   body.pure.peek #purehint{opacity:0}
 
-  /* 分享页标识 + 主题切换：右上角 */
+  /* 分享页标识 */
   #credit{position:fixed;z-index:10;right:24px;bottom:84px;display:flex;gap:6px;align-items:center;
     font:var(--fs-small)/1.6 var(--mono);color:var(--fg2);transition:opacity .22s,transform .22s}
   #credit a{color:var(--fg2);text-decoration:none}
   #credit a:hover{color:var(--fg)}
   #credit em{font-style:normal;color:var(--fg2)}
-  #themetoggle{position:fixed;right:24px;top:20px;z-index:21;min-height:36px;padding:0 14px;
-    border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg2);
-    font:13px/1 var(--mono);cursor:pointer;backdrop-filter:blur(10px);box-shadow:var(--shadow)}
-  #themetoggle:hover{border-color:var(--accent);color:var(--fg)}
 
-  /* ── 窄屏（≤1080）：详情面板落到底部当抽屉，不遮盘心 ───────────── */
-  @media (max-width:1080px){
-    /* 底部抽屉：底边让开底栏（bottom 18 + 高 ~52），高度压在 40vh 以内，
-       这样它的上沿够不着左上那张 HUD 卡片（40vh 那张）。 */
-    #panel{left:16px;right:16px;top:auto;bottom:104px;width:auto;max-height:38vh;
-      padding:18px 18px 16px;cursor:default;border-radius:16px}
-    /* 抽屉拉开时图例先让开——它就在左下角，正是抽屉要占的地方。 */
-    body:has(#panel.on) #legendbox{opacity:0;pointer-events:none;transition:opacity .2s ease}
-    /* 抽屉占着右下角：主题切换钮先让开，别跟面板里的字挤在一起。 */
-    body:has(#panel.on) #themetoggle{opacity:0;pointer-events:none;transition:opacity .2s ease}
-    #panel .rows .kv i{flex-basis:76px}
-    #legendbox{max-width:calc(100vw - 40px);bottom:118px}
-    #legend{max-width:calc(100vw - 40px)}
-  }
-  /* 矮窗口：HUD 卡片再低一点，别顶到底栏 */
-  @media (max-height:720px){
-    /* 矮窗口（WebUI 的 iframe 约 690）：直接用到视口底，内容区滚，不裁。 */
-    #hud{max-height:calc(100vh - 20px)}
-    #hud .stats{margin-top:9px}
-    #panel{max-height:66vh}
-  }
+  /* 上一版没有窄屏抽屉：图例自己在 1240px 收窄，面板固定在右边。 */
 
   /* ── 手机窄屏（≤700）：常驻信息进底部抽屉；面板贴底、不遮中心 ──── */
   #msheet{display:none}
@@ -352,7 +309,6 @@
     #hud{display:none}
     #legendbox{display:none}
     #hint{display:none}
-    #themetoggle{top:auto;bottom:150px;right:12px;min-height:34px;padding:0 11px;font-size:13px}
     #bar{left:10px;right:10px;bottom:54px;gap:9px;font-size:13px;padding:8px 10px}
     #play{width:34px;height:34px}
     #track{height:24px}
@@ -397,8 +353,6 @@
     #msheet .mmom b{font-weight:400;color:var(--fg)}
     #msheet .mmom em{font-style:normal;margin-left:auto;color:var(--fg3);font-size:13px}
     body.mopen #panel{opacity:0;pointer-events:none}
-    /* 抽屉拉开时它盖住「概况」里的数字了：先收起来。 */
-    body.mopen #themetoggle{opacity:0;pointer-events:none}
   }
 
   /* 尊重系统的「减少动效」：保留状态变化，但不做过渡。 */
@@ -412,36 +366,20 @@
 </style>
 </head>
 <body>
-<!-- 主题与嵌入：必须在第一帧之前定下来，不然深空页会先闪一下日间白底。
-     三个入口，优先级从高到低：?theme=night|day → 页面自带 data-forced（离线 demo 用）
-     → 上次选的那套（localStorage）→ data-theme → 默认 night。 -->
+<!-- 嵌入：必须在第一帧之前定下来。
+     主题只有深空一套（2026-12-05 删掉日间），所以这里只处理 ?embed=1 与两处折叠记忆。 -->
 <script>
 (function () {
   var root = document.documentElement;
   var q = new URLSearchParams(location.search);
-  var forced = root.dataset.forced ? root.getAttribute('data-theme') : null;
-  var t = q.get('theme');
-  if (t !== 'day' && t !== 'night') t = forced;
-  if (t !== 'day' && t !== 'night') {
-    try { t = localStorage.getItem('fish-map-theme'); } catch (e) { t = null; }
-  }
-  if (t !== 'day' && t !== 'night') {
-    var own = root.getAttribute('data-theme');
-    t = own === 'day' ? 'day' : 'night';
-  }
-  root.setAttribute('data-theme', t);
-  if (!forced) {
-    try { localStorage.setItem('fish-map-theme', t); } catch (e) { /* 隐私模式存不了就算了 */ }
-  }
+  root.setAttribute('data-theme', 'night');
   if (q.get('embed') === '1') root.classList.add('embed');
   try {
     if (localStorage.getItem('fish-map-hud') === '0') root.classList.add('hudclosed');
     if (localStorage.getItem('fish-map-legend') === '0') root.classList.add('legendclosed');
-  } catch (e) { /* 同上 */ }
+  } catch (e) { /* 隐私模式存不了就算了 */ }
 })();
 </script>
-<div id="themeveil"></div>
-<button id="themetoggle" type="button" title="切换深空 / 日间（T）">☾ 深空</button>
 <div id="tabs"><button class="on" data-v="map">全貌</button><button data-v="health">体检</button></div>
 <div id="healthpane"><div class="wrap"><div id="hgroups"></div><div id="hstats"></div></div></div>
 <canvas id="c" width="2546" height="1149" style="width: 1455px; height: 657px; cursor: grab;" class=""></canvas>
@@ -1135,7 +1073,10 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       ctx.arc(sx(0), sy(0), R * cam.zoom * 1.02,
         s.from * Math.PI / 180, s.to * Math.PI / 180);
       ctx.closePath();
-      ctx.fillStyle = hexA(sectorColor(s), 0.018 * breath);
+      // sectorColor() 带 @ 前缀（只给 themedCtx 认），主画布这边要先摘掉，
+      // 否则 hexA 给出 '@rgba(...)'，赋值被浏览器拒掉、fillStyle 留在上一笔（渐变/透明）——
+      // 2026-12-05 查「四象限文字不出现」时发现的就是这条：有名有号的那三块反而看不见。
+      ctx.fillStyle = hexA(sectorColor(s), 0.018 * breath).replace(/^@/, '');
       ctx.fill();
       // 分界射线
       ctx.beginPath();
@@ -1384,27 +1325,32 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       }
     }
 
-    // 扇区名（外缘）。空扇区的名字不在这儿写——写到下面那道弧上，一句话只说一次。
-    // 扇区名是全图唯一的"我该看哪一块"的导航字：加粗一号，两套主题下都先看见它。
-    // 矮窗口（WebUI 的 iframe 约 690 高）里外缘会被左上卡片 / 左下圆例压住：
-    // 那时把四个名字收进盘内一档——仍是同一个象限，只是不再贴屏幕四角。
+    // 扇区名（外缘）。2026-12-05：四个名字**一直画**，不再跟着「这一块有没有点」消失。
+    // 走到最后一帧时，空着的那两块名字一没，看图的人就不知道那块属于什么；
+    // 空扇区的名字压暗一档、留在原位，下面那道虚线弧只写「还没长出来」，不重复名字。
+    // 名字还要夹在视口里：缩放/平移之后 1.10R 会跑到屏幕外，而它是最基本的导航字。
     const SEC_R = H < 780 ? 0.90 : 1.10;
     ctx.font = '600 13.5px ' + FONT;
+    ctx.textAlign = 'center';
+    // 名字落在 HUD / 图例底下就等于没写：这两块是 DOM，画布上的字钻不出去。
+    // （1024×700 时「对人的了解」正好落进图例框里，被盖掉的就是它。）
+    const hudR = document.getElementById('hud')?.getBoundingClientRect();
+    const legR = document.getElementById('legendbox')?.getBoundingClientRect();
+    const inBox = (x, y, r) => !!r && r.width > 0 && x >= r.left - 6 && x <= r.right + 6 &&
+      y >= r.top - 14 && y <= r.bottom + 6;
     for (const s of V.sectors) {
-      if (!vis.some((n) => n.kind === s.key)) continue;
+      const has = vis.some((n) => n.kind === s.key);
       const mid = (s.from + s.to) / 2;
-      ctx.save();
-      ctx.translate(sx(Math.cos(mid * Math.PI / 180) * SEC_R), sy(Math.sin(mid * Math.PI / 180) * SEC_R));
-      // 2026-12-03：.55 的扇区名在深空上就已经发灰，日间反相后直接看不见。
-      // 文字不靠低透明度压层级——要弱就换字号/位置，不靠"看不清"。
-      // 扇区名是导航字：不管开场动画走到哪一帧，都按 ≥0.9 画。
       const a0 = ctx.globalAlpha;
-      ctx.globalAlpha = Math.max(a0, 0.9);
-      exactFill(ctx, isDay() ? '#2E4058' : hexA(sectorColor(s), 0.95));
-      ctx.textAlign = 'center';
-      ctx.fillText(s.label, 0, 0);
+      // 扇区名是导航字：不管开场动画走到哪一帧，都按 ≥0.62 画（空扇区也不低于它）。
+      ctx.globalAlpha = Math.max(a0, has ? 0.9 : 0.62);
+      exactFill(ctx, has ? hexA(sectorColor(s), 0.95).replace(/^@/, '') : hexA(s.color, 0.5));
+      let lx = Math.max(14, Math.min(W - 14, sx(Math.cos(mid * Math.PI / 180) * SEC_R)));
+      let ly = Math.max(18, Math.min(H - 18, sy(Math.sin(mid * Math.PI / 180) * SEC_R)));
+      if (inBox(lx, ly, legR)) ly = legR.top - 14;
+      else if (inBox(lx, ly, hudR)) lx = Math.min(W - 14, hudR.right + 18);
+      ctx.fillText(s.label, lx, ly);
       ctx.globalAlpha = a0;
-      ctx.restore();
     }
 
     // 阶段带：她这一路分四段——信任 / 自主 / 主动 / 整合。
@@ -1444,15 +1390,15 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       // 日间不画背景线（用户：暖纸上不要环形网格），空扇区只留一句"还没长出来"。
       if (!isDay()) {
         ctx.arc(sx(0), sy(0), rr, s.from * Math.PI / 180, s.to * Math.PI / 180);
-        ctx.strokeStyle = hexA(sectorColor(s), .28); ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = hexA(sectorColor(s), .28).replace(/^@/, ''); ctx.lineWidth = 1; ctx.stroke();
       }
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
       ctx.font = '12.5px ' + FONT;
-      exactFill(ctx, isDay() ? 'rgba(46,64,88,.92)' : hexA(s.color, .9));
+      exactFill(ctx, hexA(s.color, .9));
       ctx.textAlign = 'center';
       const ghostR = H < 780 ? 0.74 : 0.86;
-      ctx.fillText(s.label + ' · 还没长出来', sx(Math.cos(mid) * ghostR), sy(Math.sin(mid) * ghostR));
+      ctx.fillText('还没长出来', sx(Math.cos(mid) * ghostR), sy(Math.sin(mid) * ghostR));
       ctx.restore();
     }
 
@@ -1815,21 +1761,23 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const unitRect = unitEl ? unitEl.getBoundingClientRect() : null;
       const legEl = document.getElementById('legendbox');
       const legRect = legEl ? legEl.getBoundingClientRect() : null;
-      const RAIL_TOP = (hudBox && hudBox.height ? hudBox.bottom : Math.min(250, H * 0.34)) + 18;
+      // 2026-12-05：年表回到 HUD 里那个 186px 的洞里（见 #railgap）——
+      // 上一版就是这个结构：从 lens 那排下面开始，到「自动/周/月」那排上面结束。
+      const RAIL_TOP = (lensRect && lensRect.height ? lensRect.bottom
+        : (hudBox ? hudBox.bottom : Math.min(250, H * 0.34))) + 16;
       // 下界要给「最后一条的副标」留位置：副标在基线下方约 12px，
       // 只留 10px 的话它会压到「自动 / 周 / 月」那一排上（610 高时尤其明显）。
-      const RAIL_BOTTOM = Math.max(RAIL_TOP + 60,
-        (legRect && legRect.height && legRect.top > RAIL_TOP ? legRect.top : H - 176) - 20);
-      // 一条至少 20px（名字 + 上面那根刻度），最多 44px；不够就只出名字。
+      const RAIL_BOTTOM = (unitRect && unitRect.height ? unitRect.top : H - 176) - 26;
+      // 一条至少 17px（名字 + 上面那根刻度），最多 44px；不够就只出名字。
       const space = Math.max(0, RAIL_BOTTOM - RAIL_TOP);
-      // 13px 名字 + 12px 副标：两条之间至少 24px，不然副标压到下一条头上。
-      const railGap = Math.max(24, Math.min(48, space / Math.max(1, MOM.length - 1)));
-      const railShowSub = railGap >= 32;
+      // 13px 名字 + 12px 副标：两条之间至少 17px，不然副标压到下一条头上。
+      const railGap = Math.max(17, Math.min(44, space / Math.max(1, MOM.length - 1)));
+      const railShowSub = railGap >= 30;
       // 只要没压到 17px 那个下限，就说明 n 条都排得下——别再拿浮点除法去 floor，
       // 5.9997 会把最后一条白砍掉（610 高时正好少一条）。
       // 矮窗口（插件里那页只有 500 多高）放不下全部：不整列藏掉，能摆几条摆几条，
       // 末尾用小字写「还有 N 条」——用户原话是「7 个第一次也没了」，藏掉等于没做。
-      const railFits = railGap > 24.0001
+      const railFits = railGap > 17.0001
         ? MOM.length
         : Math.max(1, Math.floor(space / railGap) + 1);
       const railMore = Math.max(0, MOM.length - railFits);
@@ -3519,74 +3467,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     legend.insertAdjacentHTML('beforeend', '<span>还没有能画成点的东西</span>');
   }
 
-  // ── 主题切换 / 折叠（2026-12-03）
-  // 换主题 = 换一套真实色值（不是给 canvas 套滤镜）：所以要把烘焙层与光晕精灵全部作废、
-  // 按新调色板重画一遍；同时用一层同色遮罩淡入盖住这一下，避免 DOM 与画布不同步地跳。
+  // ── 折叠（2026-12-03；2026-12-05 只留详情面板）
+  // 主题切换已删：只剩深空一套，不再需要换色、作废烘焙层或遮罩过渡。
   {
-    const root = document.documentElement;
-    const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const btn = document.getElementById('themetoggle');
-    const veil = document.getElementById('themeveil');
-    const paintTheme = () => {
-      const day = root.getAttribute('data-theme') === 'day';
-      if (!btn) return;
-      btn.textContent = day ? '☀ 日间' : '☾ 深空';
-      btn.title = day ? '现在是日间，点一下回深空（T）' : '现在是深空，点一下切日间（T）';
-      btn.setAttribute('aria-pressed', day ? 'true' : 'false');
-    };
-    const invalidateTheme = () => {
-      bgSig0 = '';        // 背景/星尘重烘
-      selfSig0 = '';      // 鲸鱼那层重烘
-      glowSprites.clear(); // 节点光晕精灵按新色值重建
-    };
-    const applyTheme = (next) => {
-      root.setAttribute('data-theme', next);
-      if (!root.dataset.forced) {
-        try { localStorage.setItem('fish-map-theme', next); } catch (err) { /* 隐私模式存不了 */ }
-      }
-      invalidateTheme();
-      paintTheme();
-      requestDraw();
-    };
-    const toggleTheme = () => {
-      const next = root.getAttribute('data-theme') === 'day' ? 'night' : 'day';
-      // 尊重「减少动效」：直接换，不做遮罩。
-      if (reduceMotion || !veil) { applyTheme(next); return; }
-      veil.classList.add('on');
-      // 遮罩淡入（~140ms）盖住 → 趁盖住时换色重绘 → 再淡出，合成上是一次交叉淡入。
-      setTimeout(() => {
-        applyTheme(next);
-        veil.classList.remove('on');
-      }, 150);
-    };
-    paintTheme();
-    if (btn) btn.addEventListener('click', toggleTheme);
-
-    // 折叠：HUD / 图例 / 详情面板各自记状态，刷新后还是收着的。
-    const hudBtn = document.getElementById('hudtoggle');
-    if (hudBtn) {
-      const syncHud = () => {
-        const closed = root.classList.contains('hudclosed');
-        hudBtn.setAttribute('aria-expanded', closed ? 'false' : 'true');
-        hudBtn.setAttribute('aria-label', closed ? '展开左上信息栏' : '收起左上信息栏');
-      };
-      syncHud();
-      hudBtn.addEventListener('click', () => {
-        root.classList.toggle('hudclosed');
-        syncHud();
-        try { localStorage.setItem('fish-map-hud', root.classList.contains('hudclosed') ? '0' : '1'); } catch (err) { /* 同上 */ }
-        requestDraw();
-      });
-    }
-    const legBtn = document.getElementById('legendtoggle');
-    if (legBtn) {
-      legBtn.setAttribute('aria-expanded', root.classList.contains('legendclosed') ? 'false' : 'true');
-      legBtn.addEventListener('click', () => {
-        root.classList.toggle('legendclosed');
-        legBtn.setAttribute('aria-expanded', root.classList.contains('legendclosed') ? 'false' : 'true');
-        try { localStorage.setItem('fish-map-legend', root.classList.contains('legendclosed') ? '0' : '1'); } catch (err) { /* 同上 */ }
-      });
-    }
     const panelEl = document.getElementById('panel');
     const pBtn = document.getElementById('pcollapse');
     if (panelEl && pBtn) {
@@ -3597,14 +3480,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         pBtn.setAttribute('aria-label', packed ? '展开详情面板' : '收起详情面板');
       });
     }
-
-    // T 切主题：和「/ 搜索」「P 纯净」同一层级的快捷键，不抢输入框。
-    window.addEventListener('keydown', (e) => {
-      const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 't' || e.key === 'T') { e.preventDefault(); toggleTheme(); }
-    });
   }
 
   // 第一次打开、盘上东西还少：给三个引导圈。教一次够了——点过任意一下就把这记号写进本地。
