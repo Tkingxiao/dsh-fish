@@ -10,7 +10,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { toolBrief, toolHints, BUILTIN_HINTS, HINT_MAX_LINES } from '../lib/persona.js'
+import { toolBrief, toolHints, BUILTIN_HINTS, HINT_MAX_LINES, NAME_ONLY_MAX } from '../lib/persona.js'
 
 test('没填过时，内置默认只覆盖推荐过的那几样', () => {
   const hints = toolHints({})
@@ -66,3 +66,16 @@ test('白名单里没有的名字不念它的处境', () => {
   const text = toolBrief(['web_search'], { hints: { qq_send_message: BUILTIN_HINTS.qq_send_message } })
   assert.doesNotMatch(text, /qq_send_message/)
 })
+
+test('放行很多样时名字只点到上限，余下的只报数量（2026-12-05，用户 m02295）', () => {
+  const total = NAME_ONLY_MAX + 8
+  const names = Array.from({ length: total }, (_, i) => `tool_${String(i).padStart(2, '0')}`)
+  const text = toolBrief(names)
+  // 点多出来的那个名字：不逐字列，免得几十上百样把别的段挤掉
+  assert.match(text, new RegExp(`tool_${String(NAME_ONLY_MAX - 1).padStart(2, '0')}`))
+  assert.doesNotMatch(text, new RegExp(`tool_${String(NAME_ONLY_MAX).padStart(2, '0')}`))
+  assert.match(text, /还有 8 样没在这儿一一报名/)
+  // 说的是「也是我的家当」，不是一份目录
+  assert.match(text, /也是我的家当/)
+})
+

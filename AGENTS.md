@@ -74,7 +74,7 @@
 node --test
 ```
 
-当前基线 **3906 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
+当前基线 **3907 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
 按环境挑跑法：
 
 - **正常环境**：上面这条命令（不带参数，Node 自己递归找 `test/*.test.mjs`），约 33 秒。
@@ -275,7 +275,7 @@ qq_send_message, qq_get_unread_messages, qq_reply
 三条约束：
 
 - **工具名必须对得上真实 registry**。桥升级改名、用户填错，她就会答「我没法在 QQ 上说话」——这不是插件坏了，是名字没对上。
-- **放行之后要念给她听**。身份文档「我手上有什么」由 `lib/persona.js` 的 `toolBrief(extra)` 生成、`lib/selfdoc.js` 把白名单作为 `extraTools` 传进去。看不见一只手，她就不会用。收窄开着时念的是守卫**此刻真用的**名单（`currentAllowExtra()`）：0.9.8（2026-11-11）起设置页存白名单会当场换刀（`refreshToolRestrict()`，先下新刀再收旧刀），身份文档同一轮就跟着念，不用重启。手改 `config.json` 没有 watcher，仍要重启或再存一次才换。另外 `recheckToolRestrict()` 会在叫醒前（`lib/deliver.js`）和重启后 4 秒（`lib/restrict.js` 的 `startupRecheck`，挂 dispose 清理）按当下 `view()` 再对一次名册，晚到的外部工具当场补进来；已经一致的刀用 `knifeKey` 跳过。收窄本身是「先等注册到齐，到点按现状收」：开房先等已登记的名字注册上，3 秒内齐了换完整刀，到点还没齐就按已经到的名字收窄（`narrowed-late`），一个名字都认不得才 `deferred` 全开、只靠守卫。梦、定时那两段仍按启动那一刻算（见 `toolSectionsNow`），这两项改了仍要重启。收窄关着时照旧念配置。白名单里她自己的名字（her_say、her_dream 这些）两种情况都不念：那几样身份文档另有段落，her_dream 跟着「允许她记梦」走、不走白名单，设置页和自检也不把白名单当成它的修法。
+- **放行之后要念给她听**。身份文档「我手上有什么」由 `lib/persona.js` 的 `toolBrief(extra)` 生成、`lib/selfdoc.js` 把白名单作为 `extraTools` 传进去。看不见一只手，她就不会用。收窄开着时念的是守卫**此刻真用的**名单（`currentAllowExtra()`）：0.9.8（2026-11-11）起设置页存白名单会当场换刀（`refreshToolRestrict()`，先下新刀再收旧刀），身份文档同一轮就跟着念，不用重启。手改 `config.json` 没有 watcher，仍要重启或再存一次才换。另外 `recheckToolRestrict()` 会在叫醒前（`lib/deliver.js`）和重启后 4 秒（`lib/restrict.js` 的 `startupRecheck`，挂 dispose 清理）按当下 `view()` 再对一次名册，晚到的外部工具当场补进来；已经一致的刀用 `knifeKey` 跳过。收窄本身是「先等注册到齐，到点按现状收」：开房先等已登记的名字注册上，3 秒内齐了换完整刀，到点还没齐就按已经到的名字收窄（`narrowed-late`），一个名字都认不得才 `deferred` 全开、只靠守卫。梦、定时那两段仍按启动那一刻算（见 `toolSectionsNow`），这两项改了仍要重启。收窄关着时照旧念配置。白名单里她自己的名字（her_say、her_dream 这些）两种情况都不念：那几样身份文档另有段落，her_dream 跟着「允许她记梦」走、不走白名单，设置页和自检也不把白名单当成它的修法。名字最多点 **12 个**（`lib/persona.js` 的 `NAME_ONLY_MAX`），再多的只报数量——放行几十上百样时，那一串名字会把判断、立场那几段挤出预算，而工具的说明本来就跟着工具在她手上，名字不必当目录列（2026-12-05，用户 m02295）。
 - **白名单只做加法**。`config.tools.allow` 与 `HER_TOOLS` 取并集，不要用它去减工具；收窄只走 `lib/restrict.js` 那一套。
 
 `test/beliefs.test.mjs` 有一条「白名单里额外放行的工具要念给她听」盯着这段，改之前先跑它。
@@ -425,7 +425,7 @@ ctx.on('dsh-fish/audience', ({ sessionId, agent, tool }) => ({ ownerOnly: false,
 - [ ] 没有新增人格设置入口
 - [ ] 新输入口都过了 `lib/guard.js`
 - [ ] 加 / 改名 / 删了工具，`test/toolmap.test.mjs` 的 `MAP`（或 `lib/toolreg.js` 的 `SCENE_TOOLS`）跟着改了（见 §8）
-- [ ] `node --test` 3906 全绿
+- [ ] `node --test` 3907 全绿
 - [ ] 改了 `lib/client/*.js` 或 `lib/session-pressure-formulas.js` 的话，跑过 `node scripts/build-client.mjs` 重产 `lib/client.js`
 - [ ] 界面文案没有「他」「四道门」「三道门」；给她看的文本里指主人的字写的是 `{T}` 而不是写死「他」（见 §4）
 - [ ] 改了 `EVENT_SCHEMA_VERSION` 的话，`CHANGELOG.md` 里写了迁移说明

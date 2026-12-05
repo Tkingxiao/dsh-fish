@@ -13,7 +13,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-import { soulCard, soulHint, registerSoul } from '../lib/soul.js'
+import { soulCard, soulHint, registerSoul, syncSoul } from '../lib/soul.js'
 import { validateEvent } from '../lib/schema.js'
 
 const IDS = [
@@ -90,6 +90,30 @@ test('stand 只认三档；认下必须有真实 refs', () => {
   )
   assert.equal(e.stand, 'view')
   assert.equal(e.why, '说多了容易空')
+})
+
+test('开关关着不注册；保存后当场挂/卸', () => {
+  const root = fixture([])
+  let tool = null
+  const ctx = { tools: { register: (t) => { tool = t; return () => { tool = null } } } }
+  try {
+    registerSoul(ctx, { root, enabled: false })
+    assert.equal(tool, null)
+
+    const on = syncSoul(root, true)
+    assert.equal(on.ok, true)
+    assert.equal(on.on, true)
+    assert.equal(tool?.name, 'her_soul')
+
+    const off = syncSoul(root, false)
+    assert.equal(off.ok, true)
+    assert.equal(off.on, false)
+    assert.equal(tool, null)
+  } finally {
+    // 模块级句柄是单例；别让这一条把工具留给下一条测试。
+    registerSoul(ctx, { root, enabled: false })
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('群房里不看她的私事；私聊单间照常', async () => {
