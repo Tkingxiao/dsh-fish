@@ -377,7 +377,7 @@ node --test
 
 ### 想把她接到 QQ / 微信 / 别的聊天软件（桥接）
 
-大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[AGENTS.md 第 7 节（桥接契约）](AGENTS.md#7-桥接不内置靠-http-投递--白名单放行)**：
+大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[docs/桥接契约.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/桥接契约.md)**：
 
 - **只走 HTTP**：桥把消息 `POST /dsh-fish/say`（或插件自带的本机投递口 `127.0.0.1:<bridge.port>/say`），不要自己再起一条 DSH 会话（会人格分裂、还会被 `instance.json` 判成只读房客）。
 - **报清楚「谁说的、是不是他」**：`scene` / `speaker` / `speakerId` / `guest` / `owner` 各有含义，群聊与他本人必须分开；私下接了别人的好友，把主人 QQ 号填进 `config.bridge.ownerIds`，别人的私聊就不会被记成他。
