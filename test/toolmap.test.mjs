@@ -31,6 +31,7 @@ import {
   SPEAK_BRIEF,
   DIARY_BRIEF,
   SLEEP_BRIEF,
+  SOUL_BRIEF,
 } from '../lib/persona.js'
 import { LOOK_BRIEF } from '../lib/browse.js'
 import { PRONOUN_ASK_BRIEF } from '../lib/pronounask.js'
@@ -141,6 +142,8 @@ const MAP = [
   // 1.1.4（issue #183）：人得先被记下来，判断才挂得到具体的人身上。
   ['her_person', TOOL_BRIEF, /把一个人从「大家」里分出来/],
   ['her_recall', RECALL_BRIEF, /我记得有一次/],
+  // 1.1.9（用户 m02670 / m02712）：长间隔接不上时，按需看一眼这一阵。
+  ['her_soul', SOUL_BRIEF, /接不上|没接上/],
   ['her_leave', LETTER_BRIEF, /什么时候想起它/],
   ['her_note', NOTE_BRIEF, /老在同一个地方绕/],
   ['her_appoint', APPOINT_BRIEF, /什么时候想起它/],
@@ -191,6 +194,7 @@ test('身份文档：家里能用的一个不少，场景工具一个不提', ()
     proactive: true,
     schedule: true,
     restricted: false,
+    soul: true,
   })
   for (const [tool] of MAP) {
     assert.ok(doc.includes(tool), `身份文档里少了 ${tool}：她手里有、文档却不说，伸手就会以为工具坏了`)

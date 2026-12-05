@@ -511,3 +511,19 @@ test('别人说进来的原话不能落成她的判断（入口拦）', async ()
     assert.equal(said.filter((s) => s === '阿辰下周要去出差，可能半个月才回来。').length, 1, '只有别的会话那一次能落盘，那间房里的三次都被拦下')
   })
 })
+
+test('stand=hold 没有真实 refs：降成 guess 并说清，不把顺口的话升成锚', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const out = await tool.execute({ type: 'utterance', text: '我认下：家里的事要先落成动作。', stand: 'hold' })
+    assert.equal(out.ok, true)
+    assert.match(out.note, /先按「我猜的」放/)
+
+    const { events } = await readEvents(root)
+    const e = events.find((x) => x.type === 'utterance')
+    assert.equal(e.stand, 'guess')
+  })
+})
