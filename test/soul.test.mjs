@@ -57,7 +57,10 @@ test('开着：站住、看法、这一阵、下次先接各取一条，去重�
   try {
     const card = await soulCard(root, { now: Date.parse('2026-12-05T12:00:00+08:00') })
     assert.equal(card.enabled, true)
-    assert.match(card.text, /不是定论/)
+    assert.match(card.text, /摘要/)
+    assert.match(card.text, /不全是原话/)
+    assert.match(card.text, /截断/)
+    assert.match(card.text, /her_recall/)
     assert.match(card.text, /我不拿旧账压人/)
     assert.match(card.text, /我最近觉得/)
     assert.match(card.text, /我这一阵在学着/)
