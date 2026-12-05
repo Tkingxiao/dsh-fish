@@ -100,6 +100,12 @@ test('私人插件不写进本仓库：根目录和 lib/ 下没有 plugin/、use
 test('没有人格旋钮：配置默认值和 /config 白名单里没有指向「她是什么样的人」的键', () => {
   // 设置页只放生长环境（几点醒、醒几次、刷不刷 B 站……）。人格只能通过事件长出来。
   const PERSONA_KNOB = /persona|personality|character|affection|intimacy|favou?rab|mood|emotion|temper|seed|好感|亲密|性格|人设|情绪/i
+  // 功能开关不算旋钮：一组里只有一个布尔的 enabled（开不开她自己用的那样工具，比如 1.2.0 的 mood、scene），
+  // 不给她定性子。组里一旦多出别的值（强度、默认心情、性格分……）就照样算旋钮。
+  const switchOnly = (v) => !!v && typeof v === 'object' && !Array.isArray(v) &&
+    Object.keys(v).length === 1 && typeof v.enabled === 'boolean'
+  const at = (k) => k.split('.').reduce((o, x) => (o == null ? undefined : o[x]), DEFAULTS)
+  const isSwitch = (k) => switchOnly(at(k)) || (k.endsWith('.enabled') && switchOnly(at(k.slice(0, -'.enabled'.length))))
   const keys = []
   ;(function collect(obj, prefix) {
     for (const [k, v] of Object.entries(obj)) {
@@ -111,14 +117,14 @@ test('没有人格旋钮：配置默认值和 /config 白名单里没有指向�
   const msg =
     '加了之后用户能直接指定她是什么样的人，就是错的：没有性格滑条、好感度、亲密度、人设输入框、情绪标签。' +
     '导入别人养过的那一位只走 /import 写 seed（事件流里的事实），不进配置。'
-  assert.deepEqual(keys.filter((k) => PERSONA_KNOB.test(k)), [], `配置默认值里出现了人格旋钮。${msg}`)
+  assert.deepEqual(keys.filter((k) => PERSONA_KNOB.test(k) && !isSwitch(k)), [], `配置默认值里出现了人格旋钮。${msg}`)
 
   const server = fs.readFileSync(path.join(ROOT, 'lib', 'observe-config.js'), 'utf8')
   const m = server.match(/const allowed = \[([^\]]+)\]/)
   assert.ok(m, 'lib/observe-config.js 里找不到 /config 的 allowed 白名单（改了写法就同步改这条测试）')
   const allowed = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
   assert.ok(allowed.length > 10, '/config 白名单解析出来太少，正则多半没对上')
-  assert.deepEqual(allowed.filter((k) => PERSONA_KNOB.test(k)), [], `/config 白名单放进了人格类的键。${msg}`)
+  assert.deepEqual(allowed.filter((k) => PERSONA_KNOB.test(k) && !isSwitch(k)), [], `/config 白名单放进了人格类的键。${msg}`)
 })
 
 test('私人插件不进仓库：顶层没有 plugin/、plugins/、user-plugins/、extras/ 这类目录', () => {
