@@ -46,3 +46,15 @@ test('空 query 走时间线，照旧按时间摆', () => {
   assert.equal(out.rows.length, 3)
   assert.deepEqual(out.rows.map((r) => String(r.id)), ['c1', 'c2', 'c3'])
 })
+
+test('问句里带版本号 / 文件名：字面量命中不被闸门打掉', () => {
+  // 回归（2026-12-05 复核）：长问句围着版本号写，覆盖度会被自然语言冲淡，
+  // 闸门曾把「0.6.12 那个提交到底改了什么…」整题吞掉——字面量命中的那条必须照常返回。
+  const ledger = [
+    { id: 'v1', ts: '2026-11-20T10:00:00+08:00', type: 'utterance', text: '提交 9fcee9a 修好了打包问题。' },
+    { id: 'v2', ts: '2026-11-19T10:00:00+08:00', type: 'utterance', text: '今天出去走了走，天气不错。' },
+  ]
+  const out = searchEvents(ledger, '9fcee9a 那个提交到底改了什么 我记得好像是个修复 你还记得吗 当时说是哪一条', { now: NOW, limit: 8 })
+  assert.ok(out.rows.length > 0)
+  assert.equal(String(out.rows[0].id), 'v1')
+})
