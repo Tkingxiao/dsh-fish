@@ -76,3 +76,32 @@ test('回忆：borrowed / unbacked 那两级即使传了 kind=claim 也不放行
     assert.ok(!all.text.includes('那份稿'))
   })
 })
+
+test('回忆：不认识的 kind 当场报错，不回「没翻到」', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'meta', text: 'claim:2026-12-04 unchecked 查过了' }, { source: 'system' }, root)
+    const tool = recallTool(root)
+    // 2026-12-05，外部报告 @t2972746：在还没发版的机器上传 kind:"claim"，
+    // 拿到的却是「你翻了，没翻到」——「没这个功能」和「那天没记」不能同一句。
+    await assert.rejects(
+      () => tool.execute({ kind: 'claimx', query: '查过了' }),
+      (err) => {
+        assert.match(err.message, /claimx/)
+        assert.match(err.message, /utterance/)
+        assert.match(err.message, /claim/)
+        assert.ok(!err.message.includes('没翻到'))
+        return true
+      },
+    )
+  })
+})
+
+test('回忆：认识的那几类照旧不报错', async () => {
+  await withRoot(async (root) => {
+    const tool = recallTool(root)
+    for (const kind of ['utterance', 'revise', 'heard', 'diary', 'claim']) {
+      const hit = await tool.execute({ kind, query: '随便什么' })
+      assert.equal(typeof hit.found, 'boolean', kind)
+    }
+  })
+})
