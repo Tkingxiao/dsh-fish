@@ -6,400 +6,318 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>记忆 · 一条鱼的年轮</title>
 <style>
-
-  /* ── 主题 token（2026-12-03 可读性重做；2026-12-05 收回白天那套）────────
-     只留深空一套。白天主题没做完：年表文字在浅底上被画成暗块、盘心环线几乎看不见，
-     用户 2026-12-04 定的是「只留夜间版」，所以日间 token、切换钮、遮罩一起删掉。
-     深空：底 #05070d/#071019，主文字 #E8F2FF，次要 #A9C3D8，弱化 #7E97AE。
-     透明度只用来做分隔线与底色，不再用在文字上——rgba(...,.55) 那种在深空上读不清。 */
-  :root{
+  /* 全息扫描线：整屏一层极淡横纹 */
+  body::after{content:'';position:fixed;inset:0;z-index:8;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,rgba(0,0,0,0) 1px 3px);
+    opacity:.55}  :root{color-scheme:dark;
+    --bg:#05070d; --fg:#E8F2FF; --dim:#7E97AE; --hot:#EAF7FF; --fg2:#A9C3D8;
+    --belief:#6fc8ff; --heard:#7ff0b6; --person:#ffd479; --stance:#ff9ad5;
     --mono:"Cascadia Mono","Consolas",ui-monospace,"SF Mono",monospace;
-    /* 字号回到上一版（2026-12-05 用户定案）：PR 把正文从 10.5–11.5px 抬到 13–15px，
-       字是清楚了，可左栏一行行挨在一起、留白全没了，图例也被挤成一竖条。
-       这一版只留夜晚的配色与对比度，字号不跟着放大。 */
-    --fs-body:11.5px;      /* 正文 */
-    --fs-meta:11px;        /* 行内元信息 */
-    --fs-small:10.5px;     /* 最小一档 */
-    --fs-title:15px;       /* 标题 */
-    --fs-head:13.5px;      /* 面板小标题 */
-    --radius:14px;
   }
-  :root{
-    color-scheme:dark;
-    --bg:#05070d; --bg2:#071019; --bg3:#0a1420;
-    --fg:#E8F2FF; --fg2:#A9C3D8; --fg3:#7E97AE;
-    --line:rgba(126,151,174,.26); --line2:rgba(126,151,174,.16);
-    --card:rgba(8,13,22,.86); --card2:rgba(12,20,32,.72); --field:rgba(18,30,46,.72);
-    --accent:#6fc8ff; --hot:#EAF7FF;
-    --k-belief:#6fc8ff; --k-heard:#7ff0b6; --k-person:#ffd479; --k-stance:#ff9ad5;
-    --k-said:#eee2ff; --k-self:#eee2ff; --k-material:#7c8ea8;
-    --k-conflict:#ff9a5c; --k-unsettled:#b79dff; --k-absent:#c8e4ff;
-    --shadow:0 18px 50px rgba(0,0,0,.55);
-    --holo:screen;
-  }
-
   *{box-sizing:border-box}
-  /* 所有按钮/chip 的状态变化都走过渡，别"啪"地跳一下。只动颜色和位移，不动尺寸。 */
-  button{transition:color .16s ease,border-color .16s ease,background-color .16s ease,opacity .16s ease,transform .12s ease}
-  button:active{transform:translateY(1px)}
   html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;
-    font-family:var(--mono);color:var(--fg);-webkit-font-smoothing:antialiased;
-    font-size:var(--fs-body);line-height:1.75}
+    font-family:var(--mono);color:var(--fg);-webkit-font-smoothing:antialiased}
   canvas{display:block;position:fixed;inset:0;cursor:grab}
   canvas.dragging{cursor:grabbing}
 
-  /* 扫描线：整屏一层极淡横纹，只有深空这一套 */
-  body::after{content:'';position:fixed;inset:0;z-index:8;pointer-events:none;
-    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,rgba(0,0,0,0) 1px 3px);
-    opacity:.45}
-  #scan{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:.14;
+  /* 扫描线，极淡 */
+  #scan{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:.16;
     background:repeating-linear-gradient(to bottom,rgba(160,200,255,.055) 0 1px,transparent 1px 3px)}
 
-  /* 画布不套滤镜（2026-12-03）：色值直接写在脚本里，
-     滤镜那条路会把暖黄转成土褐、把光晕转成黑边——色相被转坏了。 */
-
-  /* ── 左上 HUD：一整块信息栏（2026-12-05 退回上一版的排法）─────────────
-     上一版是 250px 的纯文字列、没有卡片底：星盘是主角，这栏只贴着左边站着。
-     卡片版（300px + 底色/描边/阴影/内部滚动）在 1024px 以下会把盘心压到右边，
-     2026-12-04 用户截图反馈「左侧边栏直接挡得什么也看不到」，所以改回文字列。
-     字号与上一版一致（10–11.5px）：放大过一轮，2026-12-05 用户对比旧版后要求退回。 */
-  /* 左侧暗晕：文字保持实心，只在背后垫一层很淡的暗，让盘上的线不穿字。
-     层级卡在画布（#glc z6）与 HUD（z10）之间；纯装饰层，不截鼠标。 */
-  #hudveil{position:fixed;left:0;top:0;width:360px;height:100vh;pointer-events:none;z-index:7;
-    background:linear-gradient(100deg,rgba(3,8,14,.86) 0%,rgba(3,8,14,.66) 55%,rgba(3,8,14,.18) 84%,rgba(3,8,14,0) 100%)}
-  #hud{position:fixed;left:26px;top:22px;z-index:10;width:250px;
-    display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
-  #hudhead{display:flex;align-items:flex-start;gap:8px;width:100%}
-  #hudhead .who{margin:0;flex:1 1 auto;min-width:0;font-size:15px;font-weight:500;
-    letter-spacing:.10em;color:var(--hot);line-height:1.5;
+  /* 左上这一列现在是一整块信息栏：谁 · 规模 · 分类 · 体检三钮 · 七条第一次 · 单位 · 四段。
+     排在一根轴上，不再四散在屏幕四角——原来「谁的」在左上、规模在右上、三钮在图例上方，
+     眼睛得跳三次才能把它们对上。 */
+  #hud{position:fixed;left:26px;top:22px;z-index:10;pointer-events:none;
+    display:flex;flex-direction:column;align-items:flex-start;width:250px}
+  #hud .who{margin:0;font-size:15px;font-weight:500;letter-spacing:.10em;color:var(--hot);
     text-shadow:0 0 18px rgba(120,200,255,.42)}
-  /* 折叠钮在这个排法里没有位置（上一版也没有），留着会跟标题抢宽度。 */
-  #hudtoggle{display:none}
-  .chev{display:block;width:12px;height:12px;transition:transform .24s cubic-bezier(.22,.61,.36,1)}
-  html.hudclosed #panel.packed #pcollapse .chev{transform:rotate(180deg)}
-  /* 文字列不滚：内容就那么多，空间不够让画布让位（上一版的口径）。 */
-  #hudbody{padding:6px 0 0;display:flex;flex-direction:column;align-items:flex-start}
-  /* 整栏不吃鼠标（拖盘要能拖），只在按钮上重新打开——上一版就是这条规矩。 */
-  #stages,#lens,#unitbtns,#winchip{pointer-events:auto}
-  #hud .span{margin-top:7px;font-size:10.5px;color:#A9C3D8;letter-spacing:.05em}
-  #hud .span b{color:var(--hot);font-weight:600}
-  /* 三颗计数排成一行（2026-12-05 用户定案）：上一版就是一行，折成两行是为了放大字号
-     腾高度；字号回退之后不需要了。 */
-  /* 六行计数两列（上一版）：判断/听说的事、对人的了解/固化、已推翻——
-     一行塞不下六项，硬塞会顶到中间那块面板上。 */
-  #hud .stats{margin-top:11px;font-size:11.5px;line-height:1.75;color:#B9CDE0;
-    display:grid;grid-template-columns:auto auto;column-gap:14px}
-  #hud .stats span{display:block;white-space:nowrap}
-  #hud .stats b{color:var(--hot);font-weight:600}
-  /* 七条「第一次」画在画布上，这块只负责给它留出高度（上一版的 186px）。 */
-  #railgap{height:186px;width:1px}
-  /* 窗口矮于 600 时先收起六行计数（上一版的做法），留给图例与年表。 */
-  @media (max-height: 600px){
-    #hud .stats{visibility:hidden;height:0;margin:0}
+  #hud .span{margin-top:7px;font-size:10.5px;color:var(--fg2);letter-spacing:.06em}
+  #hud .stats{margin-top:11px;font-size:11.5px;line-height:1.8;color:#7E97AE}
+  #hud .stats span{display:block}
+  /* 矮窗口（插件里那页通常 500 多高）：六行计数摊成两列，省下一半高度，
+     给左下角的图例腾地方——不藏内容，只换排法。 */
+  @media (max-height: 660px){
+    #hud .stats{display:grid;grid-template-columns:auto auto;column-gap:14px;line-height:1.65}
   }
+  /* 窗口矮于 600 时，左栏那一列会顶到图例：先把六行数字收起来（体检页里还是全的），
+     保住标题、年表、体检钮与四段名——这四样是看图时一直在用的。 */
+  /* 矮窗口不藏东西了：这些数字（判断/听说的事/对人的了解…）是这一页的主要信息，
+     藏掉之后插件里那页看上去像「什么都没长出来」。空间不够就让别处让位。 */
+  #hud .stats b{color:var(--hot);font-weight:500}
+  /* 七条「第一次」画在画布上，这块只负责给它留出高度 */
+  #railgap{height:186px;width:1px}
 
-  /* 面板：上一版是 322px、top 90、直角深底；这里只把宽度放到 360 —— 字号从
-     10–13px 抬到 13–15px 之后，322 会把「对某人的判断」那几行挤成三行。
-     底色/描边/模糊上一版本来就有，保留；圆角撤掉（上一版是直角）。 */
   #panel{position:fixed;right:26px;top:90px;width:322px;z-index:12;cursor:grab;
-    background:var(--card);border:1px solid var(--line);
-    backdrop-filter:blur(12px);padding:16px 17px 15px;box-shadow:var(--shadow);
-    opacity:0;transform:translateY(6px);pointer-events:none;max-height:66vh;overflow:auto;
-    transition:opacity .2s ease,transform .24s cubic-bezier(.22,.61,.36,1),
-      width .24s cubic-bezier(.22,.61,.36,1),height .24s cubic-bezier(.22,.61,.36,1),
-      padding .24s cubic-bezier(.22,.61,.36,1)}
+    background:rgba(8,12,20,.86);border:1px solid rgba(110,160,210,.22);
+    backdrop-filter:blur(9px);padding:16px 17px 15px;opacity:0;transform:translateY(7px);
+    transition:opacity .18s,transform .18s;pointer-events:none;max-height:66vh;overflow:auto}
   #panel.on{opacity:1;transform:none;pointer-events:auto}
   #panel.dragging{cursor:grabbing}
-  #panelbody{transition:opacity .2s ease,max-height .24s cubic-bezier(.22,.61,.36,1);
-    max-height:66vh;overflow:hidden}
-  #panel.packed{width:64px;height:60px;min-height:0;padding:10px;overflow:hidden;cursor:default}
-  #panel.packed #panelbody{max-height:0;opacity:0}
-  #panel.packed #pclose{display:none}
-  #pclose{position:absolute;right:10px;top:10px;width:34px;height:34px;border:1px solid transparent;
-    border-radius:9px;background:transparent;color:var(--fg2);font:20px/1 var(--mono);cursor:pointer;
-    display:grid;place-items:center}
-  #pclose:hover{background:var(--field);color:var(--fg);border-color:var(--line)}
-  #pcollapse{position:absolute;right:52px;top:10px;width:34px;height:34px;border:1px solid transparent;
-    border-radius:9px;background:transparent;color:var(--fg2);cursor:pointer;display:grid;place-items:center}
-  #pcollapse:hover{color:var(--fg);border-color:var(--line)}
-  #panel.packed #pcollapse{position:static;margin:0}
-  #panel .kind{font-size:var(--fs-head);line-height:1.4;font-weight:600;letter-spacing:.06em;
-    color:var(--hot);padding-right:40px}
-  #panel .txt{margin-top:10px;font-size:13px;line-height:1.8;color:var(--fg);
-    white-space:pre-wrap;word-break:break-word;font-family:var(--mono)}
-  #panel .rows{margin-top:16px;border-top:1px solid var(--line2);padding-top:14px;
-    font-size:var(--fs-meta);line-height:1.8;color:var(--fg2)}
-  #panel .rows i{color:var(--fg3);font-style:normal;display:inline-block;min-width:76px}
-  /* 一行一对：标签固定 76px，值换行不挤成一团 */
-  #panel .rows .kv{display:flex;gap:10px;align-items:baseline;margin-top:4px}
-  #panel .rows .kv i{flex:0 0 76px;min-width:76px}
-  #panel .rows .kv span{flex:1 1 auto;min-width:0;word-break:break-word}
-  #panel .rows .lnk{color:var(--accent);cursor:pointer;
-    border-bottom:1px dashed var(--line);transition:color .16s,border-color .16s}
-  #panel .rows .lnk:hover{color:var(--hot);border-bottom-color:var(--accent)}
-  #panel .tag{display:inline-block;font-size:var(--fs-small);padding:2px 9px;margin:0 6px 6px 0;
-    border:1px solid var(--line);color:var(--fg2);letter-spacing:.04em;border-radius:999px}
-  #ptags{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
-  #ptags span{font-size:var(--fs-small);letter-spacing:.03em;padding:3px 10px;border-radius:999px;border:1px solid}
-  #ptags i{font-style:normal;color:var(--fg3);font-size:var(--fs-meta);line-height:1.7;flex-basis:100%;margin-top:2px}
-  #ptags .solid{color:var(--k-belief);border-color:var(--k-belief);background:transparent}
-  #ptags .refuted{color:var(--k-conflict);border-color:var(--k-conflict);background:transparent}
-  #ptags .refined{color:var(--k-person);border-color:var(--k-person);background:transparent}
-  #ptags .stale{color:var(--fg3);border-color:var(--line);background:transparent}
-  #ptags .plain{color:var(--fg2);border-color:var(--line);background:transparent}
-  #plife{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);
-    font-size:var(--fs-meta);line-height:1.8;color:var(--fg2)}
-  #plife i{display:block;font-style:normal;font-size:var(--fs-small);color:var(--fg3);margin-bottom:5px}
-
-  /* 单位钮：上一版是 10px、4px 7px，放大过一轮后整栏显胖，2026-12-05 退回 */
-  #unitbtns{margin-top:13px;display:flex;gap:3px;flex-wrap:wrap}
-  #unitbtns button{border:1px solid var(--line);background:var(--field);color:var(--fg2);
-    font:10px/1 var(--mono);padding:4px 7px;border-radius:5px;cursor:pointer;letter-spacing:.04em}
-  #unitbtns button:hover{border-color:var(--accent);color:var(--fg)}
-  #unitbtns button.on{color:var(--hot);border-color:var(--accent);background:var(--card2)}
-  #unitsub{margin-top:8px;font-size:var(--fs-small);color:var(--fg2);letter-spacing:.02em}
-  #winchip{display:none;margin-top:7px;font-size:10px;letter-spacing:.06em;color:var(--fg2);
-    background:var(--field);border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer;
+  #pclose{position:absolute;right:8px;top:6px;width:22px;height:22px;border:0;border-radius:6px;
+    background:transparent;color:rgba(160,190,220,.62);font:16px/1 ui-monospace,monospace;cursor:pointer}
+  #unitbtns{margin-top:13px;display:flex;gap:3px;pointer-events:auto}
+  #unitbtns button{border:1px solid rgba(120,160,200,.22);background:rgba(18,30,46,.55);color:#8299b1;
+    font:10px/1 ui-monospace,monospace;padding:4px 7px;border-radius:5px;cursor:pointer;letter-spacing:.04em}
+  #unitbtns button:hover{border-color:rgba(120,190,235,.45);color:#b9d6ea}
+  #unitbtns button.on{color:#eaf7ff;border-color:rgba(120,220,255,.52);background:rgba(55,145,205,.22)}
+  #unitsub{margin-top:6px;font-size:10.5px;color:#7E97AE;letter-spacing:.08em;pointer-events:none}  #ptags{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+  #winchip{display:none;margin-top:7px;font-size:10px;letter-spacing:.06em;color:#a9c6de;background:rgba(18,30,46,.6);
+    border:1px solid rgba(120,160,200,.28);border-radius:999px;padding:3px 9px;cursor:pointer;pointer-events:auto;
     font-family:inherit;line-height:1.3}
   #winchip.on{display:inline-block}
-  #winchip:hover{border-color:var(--accent);color:var(--fg)}
-  #stages{margin-top:6px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;
-    font:10px/1.5 var(--mono);color:var(--fg3)}
-  #stages button{padding:0;border:0;background:transparent;color:var(--fg3);
-    font:10px/1.5 var(--mono);cursor:pointer;border-radius:0}
-  #stages button:hover{color:var(--fg)}
-  #stages button.on{color:var(--hot);background:var(--field);font-weight:600}
-  #stages span{color:var(--fg3)}
-  /* 三颗计数排成一行（2026-12-05 用户定案）：不换行、字号与内边距收小一点，
-     250px 的栏宽刚好放得下「快忘了的 140 / 被推翻的 46 / 互相矛盾的 253」。 */
-  #lens{margin-top:10px;display:flex;gap:5px;flex-wrap:nowrap}
-  #lens button{display:inline-flex;gap:4px;align-items:center;padding:3px 7px;white-space:nowrap;
-    font:10.5px/1.6 var(--mono);border:1px solid var(--line);border-radius:999px;
-    background:var(--field);color:var(--fg2);cursor:pointer}
-  #lens button b{color:var(--hot);font-weight:600}
-  #lens button:hover{border-color:var(--accent);color:var(--fg)}
-  #lens button.on{border-color:var(--accent);background:var(--card2);color:var(--hot)}
+  #winchip:hover{border-color:rgba(120,220,255,.55);color:#e6f6ff}
+  #ptags span{font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:999px;border:1px solid}
+  #ptags .solid{color:#c9f4ff;border-color:rgba(120,220,255,.55);background:rgba(60,170,225,.16)}
+  #ptags .refuted{color:#ffb1a0;border-color:rgba(235,120,100,.55);background:rgba(220,90,70,.14)}
+  #ptags .refined{color:#ffdd9e;border-color:rgba(235,190,110,.5);background:rgba(220,170,80,.13)}
+  #ptags .stale{color:#9fb2c6;border-color:rgba(140,165,190,.42);background:rgba(120,145,170,.1)}
+  #ptags .plain{color:#93a9c0;border-color:rgba(120,150,180,.3);background:rgba(100,130,160,.07)}
+  #ptags i{font-style:normal;color:#8ea6bf;font-size:10.5px;line-height:1.7;flex-basis:100%;margin-top:1px}  #pclose:hover{background:rgba(120,170,225,.16);color:rgba(225,245,255,.95)}  #panel .kind{font-size:10px;letter-spacing:.2em;color:var(--dim)}
+  #panel .txt{margin-top:9px;font-size:13px;line-height:1.9;color:#e8f3ff;
+    white-space:pre-wrap;word-break:break-word;font-family:var(--mono)}
+  #panel .rows{margin-top:13px;border-top:1px solid rgba(110,160,210,.14);padding-top:11px;
+    font-size:11.5px;line-height:1.95;color:#7E97AE}
+  #panel .rows i{color:var(--dim);font-style:normal;display:inline-block;min-width:64px}
+  /* 一行一对：标签一列、值一列。原来是全内联的，字段一多就跨行错位
+     （「时间 2026-11-11 置信 72%」会被折成两栏对不齐）。 */
+  #panel .rows .kv{display:flex;gap:10px;align-items:baseline}
+  #panel .rows .kv i{flex:0 0 56px;min-width:0}
+  #panel .rows .kv span{flex:1 1 auto;min-width:0;word-break:break-word}
+  /* 能点的字段：看着像链接但不当成蓝字（满屏蓝会吵），悬停才亮起来。 */
+  #panel .rows .lnk{color:rgba(150,200,240,.92);cursor:pointer;
+    border-bottom:1px dashed rgba(140,190,235,.34);transition:color .16s,border-color .16s}
+  #panel .rows .lnk:hover{color:#E8F2FF;border-bottom-color:rgba(200,235,255,.8)}
+  #panel .tag{display:inline-block;font-size:10px;padding:1px 7px;margin:0 5px 5px 0;
+    border:1px solid rgba(110,160,210,.3);color:#93a4bb;letter-spacing:.1em}
 
-  /* ── 图例：折在左下角，宽度按盘半径算（2026-12-05 退回上一版算法）─────
-     上一版的 --disc 是「盘的外圈半径」，图例右边界必须停在盘外，宽度由它推出来：
-     min(360px, 50vw - disc - 30px)。PR 换成固定 max-width:440px 之后，1024px 以下
-     图例整条横过去压住年表与盘底——用户截图里那几行「第一次…」就是这么被盖住的。
-     卡片底与折叠钮一起撤掉（上一版没有），字号从 10px 抬到 12px（配色仍是新版的）。 */
-  #legendbox{position:fixed;left:20px;bottom:52px;z-index:11;display:flex;flex-direction:column;
-    align-items:flex-start;gap:8px;max-width:100%}
-  #legendtoggle{display:none}
-  #legend{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;
-    --disc:min(50vw - 26px, 46vh - 6px);
-    font-size:10px;line-height:1.5;color:var(--fg2);letter-spacing:.03em;
-    max-width:min(360px, calc(50vw - var(--disc) - 30px));
-    padding:7px 10px;border-radius:9px;
-    background:linear-gradient(135deg,rgba(4,8,15,.82),rgba(4,8,15,.55) 82%,rgba(4,8,15,.14))}
-  @media (max-width:1240px){
-    #legend{max-width:min(250px, calc(50vw - var(--disc) - 26px));font-size:9.5px;gap:6px 8px}
-  }
-  #legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
-  #legend i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto}
-
-  /* ── 底栏 / 播放条：上一版是无卡片的一行，贴在底边 ─────────────── */
-  #bar{position:fixed;left:26px;right:26px;bottom:20px;z-index:12;display:flex;
-    align-items:center;gap:14px;font-size:11px;color:var(--fg2)}
-  #play{width:26px;height:26px;flex:0 0 auto;border:1px solid var(--line);border-radius:8px;
-    background:transparent;color:var(--fg);cursor:pointer;font-size:12px;
+  #bar{position:fixed;left:26px;right:26px;bottom:20px;z-index:10;display:flex;
+    align-items:center;gap:15px;font-size:11px;color:var(--dim)}
+  #play{width:26px;height:26px;flex:0 0 auto;border:1px solid rgba(110,160,210,.35);
+    background:rgba(10,16,26,.7);color:#A9C3D8;cursor:pointer;font-size:11px;
     display:grid;place-items:center;letter-spacing:0}
-  #play:hover{border-color:var(--accent);color:var(--hot)}
-  #track{flex:1 1 auto;height:22px;background:transparent;position:relative;cursor:pointer;
-    display:flex;align-items:center;min-width:80px}
-  #track::before{content:'';position:absolute;left:0;right:0;top:10px;height:3px;
-    background:var(--line);border-radius:3px;pointer-events:none}
-  #fill{position:absolute;left:0;top:10px;height:3px;border-radius:3px;
-    background:linear-gradient(90deg,var(--accent),var(--hot))}
-  #knob{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;
-    background:var(--fg);box-shadow:0 0 10px var(--accent);transition:left .1s linear,box-shadow .2s ease}
-  #track:hover #knob{box-shadow:0 0 16px var(--accent)}
-  #tlabel{min-width:126px;text-align:right;color:var(--fg2);letter-spacing:.02em;font-size:11px}
-  #spd{display:flex;gap:3px}
-  #spd button{padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:transparent;
-    color:var(--fg2);font:11px/1.4 var(--mono);cursor:pointer}
-  #spd button.on{background:var(--field);border-color:var(--accent);color:var(--hot)}
-  #shot,#pure{padding:6px 11px;border:1px solid var(--line);border-radius:8px;background:transparent;
-    color:var(--fg2);font:11px/1.4 var(--mono);cursor:pointer}
-  #shot:hover,#pure:hover{border-color:var(--accent);color:var(--fg)}
+  #play:hover{border-color:rgba(140,210,255,.7);color:var(--hot)}
+  #track{flex:1;height:16px;background:transparent;position:relative;cursor:pointer;display:flex;align-items:center}
+  #track::before{content:'';position:absolute;left:0;right:0;top:7px;height:2px;background:rgba(110,160,210,.18);pointer-events:none}
+  #fill{position:absolute;left:0;top:7px;height:2px;background:linear-gradient(90deg,rgba(110,200,255,.35),#9fdcff);
+    box-shadow:0 0 10px rgba(110,200,255,.7)}
+  #knob{position:absolute;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;
+    background:#E8F2FF;box-shadow:0 0 12px rgba(140,215,255,.95)}
+  #tlabel{min-width:126px;text-align:right;color:#A9C3D8;letter-spacing:.06em}
 
+  /* 全息层：只盖住中央那块，screen 混合让暗的地方透过去 */
   #glc{position:fixed;left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-50%);
-    pointer-events:none;z-index:6;mix-blend-mode:var(--holo)}
+    pointer-events:none;z-index:6;mix-blend-mode:screen;opacity:1}
+  /* 图例折在左下角，但**不能盖到盘上**：盘的外圈半径约 min(窗宽/2-26, 窗高*0.46-6)，
+     所以右边必须停在盘外——宽度按这个几何算，窗高越高盘越大，图例就自动收窄。
+     2026-11-27 用户说「她对自己的说法｜实心大点＝固化」「立场 看过的东西」都压着星盘。 */
+  #legend{position:fixed;left:20px;bottom:46px;z-index:10;font-size:10px;
+    --disc: min(50vw - 26px, 46vh - 6px);
+    color:var(--dim);letter-spacing:.04em;display:flex;gap:7px 10px;flex-wrap:wrap;
+    max-width:360px;
+    max-width:min(360px, calc(50vw - var(--disc) - 30px));
+    background:linear-gradient(135deg,rgba(8,13,22,.86),rgba(8,13,22,.55) 82%,rgba(4,8,15,.14));
+    padding:7px 10px;border-radius:9px;line-height:1.5}
+  @media (max-width:1240px){ #legend{max-width:min(250px, calc(50vw - var(--disc) - 26px));font-size:9.5px;gap:6px 8px} }
+  #legend span{display:flex;align-items:center;gap:6px}
+  #legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
 
-  #hint{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);z-index:10;
-    font-size:11px;color:var(--fg3);letter-spacing:.04em;pointer-events:none;transition:opacity .8s}
+  #hint{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:10;
+    font-size:10.5px;color:#3c4a5c;letter-spacing:.16em;pointer-events:none;
+    transition:opacity .8s}
 
-  /* ── 页签 / 搜索 ───────────────────────────────────────────── */
-  #tabs{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;
-    gap:4px;z-index:21;background:var(--card);border:1px solid var(--line);border-radius:12px;
-    padding:5px;backdrop-filter:blur(12px);box-shadow:var(--shadow)}
-  #tabs button{border:0;background:transparent;color:var(--fg2);font:12px/1 var(--mono);
-    padding:8px 16px;border-radius:8px;cursor:pointer}
-  #tabs button.on{background:var(--field);color:var(--hot)}
-  #mfind{display:flex;align-items:center;border-left:1px solid var(--line2);margin-left:4px;padding-left:6px}
-  #mfindq{width:210px;height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;
-    outline:none;color:var(--fg);font:12px/1 var(--mono)}
-  #mfindq::placeholder{color:var(--fg3)}
-  #mfindq:focus{background:var(--field)}
-  #mfindr{position:fixed;z-index:22;display:none;max-height:min(56vh,460px);overflow:auto;padding:8px;
-    background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
-    backdrop-filter:blur(12px)}
-  #mfindr.on{display:block}
-  #mfindr .r{display:grid;grid-template-columns:auto auto;gap:0 12px;padding:10px 12px;border-radius:9px;cursor:pointer}
-  #mfindr .r:hover,#mfindr .r.on{background:var(--field)}
-  #mfindr .r b{font:11.5px/1.6 var(--mono);color:var(--accent);letter-spacing:.03em}
-  #mfindr .r .d{justify-self:end;font:11.5px/1.6 var(--mono);color:var(--fg3)}
-  #mfindr .r p{grid-column:1/-1;margin:3px 0 0;font:12.5px/1.7 var(--mono);color:var(--fg)}
-  #mfindr .r mark{background:var(--field);color:var(--hot);border-radius:3px;padding:0 2px;
-    box-shadow:inset 0 0 0 1px var(--accent)}
-  #mfindr .empty,#mfindr .more{padding:10px 12px;font:11.5px/1.7 var(--mono);color:var(--fg2)}
-  #mfindr .more{position:sticky;bottom:-8px;margin-top:4px;border-top:1px solid var(--line2);
-    background:var(--card)}
+#tabs{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:2px;z-index:14;
+  background:rgba(8,14,24,.72);border:1px solid rgba(126,151,174,.26);border-radius:9px;padding:3px}
+#tabs button{border:0;background:transparent;color:rgba(150,180,210,.72);font:12px/1 ui-monospace,monospace;
+  padding:6px 16px;border-radius:7px;cursor:pointer}
+#tabs button.on{background:rgba(126,151,174,.26);color:#E8F2FF}
+#healthpane{position:fixed;inset:0;z-index:13;display:none;overflow:auto;background:rgba(4,7,13,.94)}
+#healthpane.on{display:block}
+#healthpane .wrap{max-width:760px;margin:76px auto 60px;padding:0 24px}
+#healthpane h3{font:500 15px/1.6 ui-monospace,monospace;color:rgba(224,240,255,.94);margin:22px 0 10px}
+#healthpane .line{font:12.5px/1.95 ui-monospace,monospace;color:rgba(170,196,220,.86)}
+#healthpane .num{color:#E8F2FF;font-weight:500}
+#healthpane .tip{font:11.5px/1.7 ui-monospace,monospace;color:rgba(120,145,170,.72);margin-top:2px}
+/* memory-tabs:begin */
+#tabs{z-index:21}
+#healthpane{z-index:20;background:#05070d}
+#healthpane .why{font:11.5px/1.85 ui-monospace,monospace;color:rgba(126,152,176,.84)}
+/* 体检页顶上那一句「这张图能回答什么」：比正文大一档、亮一点，但不抢三组的位置 */
+#healthpane .lede{margin:0 0 14px;padding:0 0 12px;border-bottom:1px solid rgba(120,170,225,.12);
+  font:12.5px/1.9 ui-monospace,monospace;color:rgba(186,212,238,.92)}
+#healthpane .lede b{font-weight:600;color:rgba(214,236,255,.98)}
+#hgroups{margin-bottom:26px}
+#hgroups .grp{border:1px solid rgba(126,151,174,.16);border-radius:8px;margin:10px 0;overflow:hidden}
+#hgroups .gh{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:0;background:rgba(126,151,174,.08);
+  color:#E8F2FF;font:12.5px/1 ui-monospace,monospace;text-align:left;cursor:pointer}
+#hgroups .gh:hover{background:rgba(126,151,174,.16)}
+#hgroups .gh .caret{margin-left:auto;color:rgba(169,195,216,.70);transform:rotate(0deg);transition:transform .16s}
+#hgroups .open .gh .caret{transform:rotate(90deg)}
+#hgroups .gl{display:none;padding:4px 12px 10px}
+#hgroups .open .gl{display:block}
+#hgroups .grp.empty .gh{cursor:default;color:rgba(169,195,216,.62)}
+#hgroups .grp.empty .gl{display:block}
+#hgroups .line{font:12px/1.8 ui-monospace,monospace;color:rgba(169,195,216,.86)}
+#hgroups .why{color:#7E97AE}
+/* 搜索：长在「全貌 / 体检」那颗胶囊的右端，不另起一块浮层 */
+#tabs{align-items:center}
+#mfind{display:flex;align-items:center;border-left:1px solid rgba(120,170,225,.20);margin-left:2px;padding-left:4px}
+#mfindq{width:184px;height:24px;padding:0 8px;border:0;border-radius:7px;background:transparent;outline:none;
+  color:#E8F2FF;font:12px/1 ui-monospace,monospace}
+#mfindq::placeholder{color:rgba(140,170,200,.60)}
+#mfindq:focus{background:rgba(126,151,174,.16)}
+#mfindr{position:fixed;z-index:22;display:none;max-height:min(56vh,420px);overflow:auto;padding:6px;
+  background:rgba(8,13,22,.95);border:1px solid rgba(120,170,225,.22);border-radius:10px;
+  box-shadow:0 18px 50px rgba(0,0,0,.55);backdrop-filter:blur(10px)}
+#mfindr.on{display:block}
+#mfindr .r{display:grid;grid-template-columns:auto auto;gap:0 10px;padding:8px 10px;border-radius:7px;cursor:pointer}
+#mfindr .r:hover,#mfindr .r.on{background:rgba(110,180,255,.13)}
+#mfindr .r b{font:10.5px/1.7 ui-monospace,monospace;color:rgba(150,205,245,.92);letter-spacing:.08em}
+#mfindr .r .d{justify-self:end;font:10.5px/1.7 ui-monospace,monospace;color:rgba(128,152,178,.88)}
+#mfindr .r p{grid-column:1/-1;margin:1px 0 0;font:12.5px/1.72 ui-monospace,monospace;color:rgba(216,236,252,.94)}
+#mfindr .r mark{background:rgba(120,205,255,.34);color:#f4fbff;border-radius:3px;padding:0 1px;box-shadow:0 0 0 1px rgba(140,215,255,.16)}
+#mfindr .empty,#mfindr .more{padding:9px 10px;font:11.5px/1.7 ui-monospace,monospace;color:rgba(136,161,186,.86)}
+  #mfindr .more{position:sticky;bottom:-6px;margin-top:4px;background:linear-gradient(rgba(6,11,20,0),rgba(6,11,20,.96) 38%);border-top:1px solid rgba(120,170,220,.12)}
+/* 阶段带：四段名字，横着一排，摆在标题下面（它是一句「走到哪了」） */
+#stages{position:static;margin-top:6px;display:flex;gap:5px;align-items:center;
+  font:10px/1.5 ui-monospace,monospace;color:rgba(120,152,184,.62);
+  /* #hud 整体是 pointer-events:none（不然挡着画布），凡是能点的容器都得自己打开 ——
+     不然点上去事件穿到画布，看上去就是「点不了」。 */
+  pointer-events:auto}
+#stages button{padding:0;border:0;background:transparent;color:rgba(132,164,196,.62);
+  font:10px/1.5 ui-monospace,monospace;cursor:pointer;pointer-events:auto}
+#stages button:hover{color:#E8F2FF}
+#stages button.on{color:rgba(200,230,255,.94)}
+#stages span{color:rgba(110,140,170,.5)}
+/* 体检叠层：图例上方那三颗小钮，点一下只剩这一类，其余全部压暗 */
+#lens{position:static;margin-top:11px;display:flex;gap:6px;pointer-events:auto}
+#lens button{display:inline-flex;gap:4px;align-items:center;padding:3px 7px;white-space:nowrap;font-size:10px;border:1px solid rgba(126,151,174,.26);
+  border-radius:999px;background:rgba(10,16,26,.72);color:rgba(178,203,226,.86);
+  font:10.5px/1.6 ui-monospace,monospace;cursor:pointer;pointer-events:auto}
+#lens button b{color:rgba(226,241,255,.92);font-weight:400}
+#lens button:hover{border-color:rgba(126,151,174,.42);color:#E8F2FF}
+#lens button.on{border-color:rgba(160,215,255,.62);background:rgba(126,151,174,.26);color:#E8F2FF}
+/* 播放速度：跟播放键一起放在底栏左边 */
+#spd{display:flex;gap:2px;margin-right:4px}
+#spd button{padding:2px 6px;border:1px solid rgba(126,151,174,.26);border-radius:6px;background:transparent;
+  color:rgba(169,195,216,.82);font:10px/1.5 ui-monospace,monospace;cursor:pointer}
+#spd button.on{background:rgba(126,151,174,.26);border-color:rgba(160,215,255,.44);color:#E8F2FF}
+#shot{margin-left:8px;padding:2px 8px;border:1px solid rgba(126,151,174,.26);border-radius:6px;
+  background:transparent;color:rgba(169,195,216,.82);font:10px/1.5 ui-monospace,monospace;cursor:pointer}
+#shot:hover{border-color:rgba(126,151,174,.42);color:#E8F2FF}
+#plife{margin-top:10px;padding-top:9px;border-top:1px solid rgba(126,151,174,.16);
+  font:11px/1.75 ui-monospace,monospace;color:rgba(172,204,234,.88)}
+#plife i{display:block;font-style:normal;font-size:10px;color:rgba(130,165,200,.62);margin-bottom:3px}
+/* 纯净模式：所有界面层一起收，只留盘。收的时候带一点位移，收得干净但不突然。 */
+#pure{margin-left:6px;padding:2px 8px;border:1px solid rgba(126,151,174,.26);border-radius:6px;
+  background:transparent;color:rgba(169,195,216,.82);font:10px/1.5 ui-monospace,monospace;cursor:pointer}
+#pure:hover{border-color:rgba(126,151,174,.42);color:#E8F2FF}
+#purehint{position:fixed;z-index:30;left:50%;bottom:18px;transform:translateX(-50%) translateY(6px);
+  padding:6px 12px;border:1px solid rgba(126,151,174,.26);border-radius:999px;background:rgba(6,11,20,.86);
+  color:rgba(170,200,228,.88);font:10.5px/1.6 ui-monospace,monospace;opacity:0;pointer-events:none;
+  transition:opacity .22s,transform .22s;white-space:nowrap}
+body.pure #hud,body.pure #right,body.pure #tabs,body.pure #bar,body.pure #legend,
+body.pure #lens,body.pure #stages,body.pure #hint,body.pure #panel,body.pure #credit{
+  opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .22s,transform .22s}
+body.pure #purehint{opacity:1;transform:translateX(-50%) translateY(0)}
+/* 纯净模式下鼠标贴近底边：只把底栏叫回来，其余仍收着 */
+body.pure.peek #bar,body.pure.peek #credit{opacity:1;pointer-events:auto;transform:none}
+body.pure.peek #purehint{opacity:0}
+/* 分享页标识：右下角一个小签，不进主视觉，截图时也不抢眼 */
+#credit{position:fixed;z-index:10;right:26px;bottom:58px;display:flex;gap:6px;align-items:center;
+  font:10px/1.6 ui-monospace,monospace;color:rgba(126,151,174,.60);transition:opacity .22s,transform .22s}
+#credit a{color:rgba(146,190,230,.78);text-decoration:none;letter-spacing:.02em}
+#credit a:hover{color:#E8F2FF}
+#credit span{color:rgba(110,140,170,.42)}
+#credit em{font-style:normal;color:rgba(126,151,174,.60)}
+/* memory-tabs:end */
 
-  /* ── 体检页 ─────────────────────────────────────────────────── */
-  #healthpane{position:fixed;inset:0;z-index:20;display:none;overflow:auto;background:var(--bg)}
-  #healthpane.on{display:block}
-  #healthpane .wrap{max-width:820px;margin:82px auto 72px;padding:0 24px}
-  #healthpane h3{font:600 15px/1.6 var(--mono);color:var(--hot);margin:26px 0 10px}
-  #healthpane .lede{margin:0 0 16px;padding:0 0 14px;border-bottom:1px solid var(--line2);
-    font:12.5px/1.8 var(--mono);color:var(--fg2)}
-  #healthpane .lede b{font-weight:600;color:var(--fg)}
-  #healthpane .line,#hgroups .line{font:12.5px/1.8 var(--mono);color:var(--fg2)}
-  #healthpane .num{color:var(--fg);font-weight:600}
-  #healthpane .tip{font:11.5px/1.7 var(--mono);color:var(--fg3);margin-top:3px}
-  #healthpane .why{font:11.5px/1.75 var(--mono);color:var(--fg3)}
-  #hgroups{margin-bottom:26px}
-  #hgroups .grp{border:1px solid var(--line2);border-radius:12px;margin:12px 0;overflow:hidden}
-  #hgroups .gh{display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;border:0;
-    background:var(--field);color:var(--fg);font:14px/1.4 var(--mono);text-align:left;cursor:pointer}
-  #hgroups .gh:hover{background:var(--card2)}
-  #hgroups .gh .caret{margin-left:auto;color:var(--fg3);transition:transform .16s}
-  #hgroups .open .gh .caret{transform:rotate(90deg)}
-  #hgroups .gl{display:none;padding:6px 14px 12px}
-  #hgroups .open .gl{display:block}
-  #hgroups .grp.empty .gh{cursor:default;color:var(--fg3)}
-  #hgroups .grp.empty .gl{display:block}
+#tabs{z-index:21}
+#healthpane{z-index:20}
+#hgroups{margin-bottom:26px}
+#hgroups .grp{border:1px solid rgba(126,151,174,.16);border-radius:8px;margin:10px 0;overflow:hidden}
+#hgroups .gh{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:0;background:rgba(126,151,174,.08);
+  color:#E8F2FF;font:12.5px/1 ui-monospace,monospace;text-align:left;cursor:pointer}
+#hgroups .gh:hover{background:rgba(126,151,174,.16)}
+#hgroups .gh .caret{margin-left:auto;color:rgba(169,195,216,.70);transform:rotate(0deg);transition:transform .16s}
+#hgroups .open .gh .caret{transform:rotate(90deg)}
+#hgroups .gl{display:none;padding:4px 12px 10px}
+#hgroups .open .gl{display:block}
+#hgroups .grp.empty .gh{cursor:default;color:rgba(169,195,216,.62)}
+#hgroups .grp.empty .gl{display:block}
+#hgroups .line{font:12px/1.8 ui-monospace,monospace;color:rgba(169,195,216,.86)}
+#hgroups .why{color:#7E97AE}
 
-  /* ── 纯净模式 ───────────────────────────────────────────────── */
-  #purehint{position:fixed;z-index:30;left:50%;bottom:18px;transform:translateX(-50%) translateY(6px);
-    padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);
-    color:var(--fg2);font:13px/1.6 var(--mono);opacity:0;pointer-events:none;
-    transition:opacity .22s,transform .22s;white-space:nowrap}
-  body.pure #hud,body.pure #tabs,body.pure #bar,body.pure #legendbox,
-  body.pure #hint,body.pure #panel,body.pure #credit{
-    opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .22s,transform .22s}
-  body.pure #purehint{opacity:1;transform:translateX(-50%) translateY(0)}
-  body.pure.peek #bar,body.pure.peek #credit{opacity:1;pointer-events:auto;transform:none}
-  body.pure.peek #purehint{opacity:0}
-
-  /* 分享页标识 */
-  #credit{position:fixed;z-index:10;right:24px;bottom:84px;display:flex;gap:6px;align-items:center;
-    font:var(--fs-small)/1.6 var(--mono);color:var(--fg2);transition:opacity .22s,transform .22s}
-  #credit a{color:var(--fg2);text-decoration:none}
-  #credit a:hover{color:var(--fg)}
-  #credit em{font-style:normal;color:var(--fg2)}
-
-  /* 上一版没有窄屏抽屉：图例自己在 1240px 收窄，面板固定在右边。 */
-
-  /* ── 手机窄屏（≤700）：常驻信息进底部抽屉；面板贴底、不遮中心 ──── */
-  #msheet{display:none}
-  canvas{touch-action:none}
-  @media (max-width:700px){
-    #tabs{left:10px;right:10px;top:8px;transform:none;width:auto;padding:4px}
-    #tabs button{padding:8px 10px;font-size:13.5px;white-space:nowrap}
-    #mfind{flex:1;min-width:0}
-    #mfindq{width:100%;min-width:0;height:32px;font-size:13.5px}
-    #hud{display:none}
-    #legendbox{display:none}
-    #hint{display:none}
-    #bar{left:10px;right:10px;bottom:54px;gap:9px;font-size:13px;padding:8px 10px}
-    #play{width:34px;height:34px}
-    #track{height:24px}
-    #track::before,#fill{top:11px}
-    #tlabel{min-width:0;font-size:13px;white-space:nowrap}
-    #spd,#shot,#pure{display:none}
-    #credit{display:none}
-    /* 让开两样东西：底栏（bottom 54 + 高约 52）和抽屉把手（44）——
-       面板贴到 116px 才不压住播放条。 */
-    #panel{left:10px;right:10px;top:auto;bottom:196px;width:auto;max-height:34vh;
-      padding:16px 16px 14px;border-radius:16px;cursor:default}
-    #pclose{width:34px;height:34px;right:6px;top:6px;font-size:20px}
-    #panel .txt{font-size:14px;line-height:1.8}
-    #healthpane .wrap{margin:58px auto 110px;padding:0 14px}
-    #healthpane h3{font-size:17px}
-    #hgroups .gh{padding:12px}
-    /* 抽屉：平时只露 44px 的把手，点一档才展开 */
-    #msheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:18;
-      background:var(--card);border-top:1px solid var(--line);backdrop-filter:blur(12px);
-      transform:translateY(calc(100% - 44px));transition:transform .22s ease}
-    body.mopen #msheet{transform:none}
-    #msheet .mtabs{display:flex;align-items:center;gap:4px;height:44px;padding:0 8px;flex:0 0 auto}
-    #msheet .mtabs button{border:0;background:transparent;color:var(--fg2);
-      font:14px/1 var(--mono);padding:8px 10px;border-radius:8px;cursor:pointer}
-    #msheet .mtabs button.on{background:var(--field);color:var(--hot)}
-    #msheet .mtabs .mclose{margin-left:auto;color:var(--fg2);font-size:16px;padding:8px 12px}
-    #msheet .mpanes{flex:1 1 auto;min-height:0;overflow:auto;padding:2px 14px 16px;max-height:44vh}
-    #msheet .mpane{display:none}
-    #msheet .mpane.on{display:block}
-    #msheet .stats{display:block;font-size:13px;line-height:1.85;margin-top:0}
-    #msheet .stats span{display:block}
-    #msheet #stages{margin-top:0}
-    #msheet #lens{margin-top:6px}
-    #msheet #unitbtns{margin-top:8px}
-    #msheet #legend{display:flex;position:static;max-width:none;background:none;border:0;
-      padding:0;box-shadow:none;margin-top:12px;font-size:13px;gap:8px 12px}
-    #msheet .mhint{margin:4px 0 12px;font-size:13px;line-height:1.7;color:var(--fg2)}
-    #msheet .mmom{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2)}
-    #msheet .mmom>i{display:block;font-style:normal;font-size:13px;letter-spacing:.06em;
-      color:var(--fg3);margin-bottom:6px}
-    #msheet .mmom span{display:flex;align-items:baseline;gap:10px;line-height:1.85;font-size:13.5px}
-    #msheet .mmom b{font-weight:400;color:var(--fg)}
-    #msheet .mmom em{font-style:normal;margin-left:auto;color:var(--fg3);font-size:13px}
-    body.mopen #panel{opacity:0;pointer-events:none}
-  }
-
-  /* 尊重系统的「减少动效」：保留状态变化，但不做过渡。 */
-  @media (prefers-reduced-motion: reduce){
-    *{transition-duration:.01ms !important;animation-duration:.01ms !important}
-  }
-
-  /* ── 嵌入（?embed=1）：藏掉外链说明类 chrome，只留画布与控制 ────── */
+/* ── 手机窄屏（2026-12-01）：只在这一档改，桌面规则一字不动 ───────────────
+   常驻信息（统计 / 筛选 / 单位）收进底部三档抽屉；详情面板落到底部当一张卡；
+   底栏让出抽屉那一截。触摸手势见下面 JS 的双指缩放。 */
+#msheet{display:none}
+canvas{touch-action:none}
+@media (max-width:700px){
+  #tabs{left:10px;right:10px;top:8px;transform:none;width:auto;padding:3px;gap:2px}
+  #tabs button{padding:7px 9px;font-size:12px;white-space:nowrap}
+  #mfind{flex:1;min-width:0;margin-left:2px;padding-left:4px}
+  #mfindq{width:100%;min-width:0;height:28px;font-size:11.5px}
+  #hud{display:none}
+  #legend{display:none}
+  #hint{display:none}
+  #bar{left:10px;right:10px;bottom:52px;gap:8px;font-size:10px}
+  #play{width:32px;height:32px}
+  #track{height:22px}
+  #track::before,#fill{top:10px}
+  #tlabel{min-width:0;font-size:10px;white-space:nowrap}
+  #spd,#shot,#pure{display:none}
+  #credit{display:none}
+  #panel{left:10px;right:10px;top:auto;bottom:92px;width:auto;max-height:40vh;padding:14px 14px 12px;
+    border-radius:12px;cursor:default}
+  #pclose{width:32px;height:32px;right:4px;top:2px;font-size:20px;display:grid;place-items:center}
+  #panel .txt{font-size:13.5px;line-height:1.85}
+  #healthpane .wrap{margin:54px auto 96px;padding:0 14px}
+  #healthpane h3{font-size:13.5px}
+  #hgroups .gh{padding:11px 12px}
+  /* 抽屉：平时只露 42px 的把手，点一档才展开 */
+  #msheet{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:18;
+    background:rgba(6,10,18,.95);border-top:1px solid rgba(126,151,174,.26);backdrop-filter:blur(10px);
+    transform:translateY(calc(100% - 42px));transition:transform .22s ease}
+  body.mopen #msheet{transform:none}
+  #msheet .mtabs{display:flex;align-items:center;gap:4px;height:42px;padding:0 8px;flex:0 0 auto}
+  #msheet .mtabs button{border:0;background:transparent;color:rgba(150,180,210,.7);
+    font:12px/1 ui-monospace,monospace;padding:7px 10px;border-radius:7px}
+  #msheet .mtabs button.on{background:rgba(126,151,174,.26);color:#E8F2FF}
+  #msheet .mtabs .mclose{margin-left:auto;color:rgba(169,195,216,.70);font-size:14px;padding:6px 12px}
+  #msheet .mpanes{flex:1 1 auto;min-height:0;overflow:auto;padding:2px 14px 16px;max-height:44vh}
+  #msheet .mpane{display:none}
+  #msheet .mpane.on{display:block}
+  #msheet .stats{display:block;font-size:12px;line-height:1.9;margin-top:0}
+  #msheet .stats span{display:block}
+  #msheet #stages{margin-top:0}
+  #msheet #lens{margin-top:4px;flex-wrap:wrap}
+  #msheet #unitbtns{margin-top:0}
+  #msheet #legend{display:flex;position:static;max-width:none;background:none;padding:0;
+    margin-top:12px;font-size:10px;gap:6px 8px}
+  #msheet .mhint{margin:2px 0 12px;font-size:11px;line-height:1.7;color:rgba(140,170,200,.82)}
+  /* 窄屏没有左栏了：那七条「第一次」改成抽屉里的一列清单 */
+  #msheet .mmom{margin-top:12px;padding-top:9px;border-top:1px solid rgba(126,151,174,.16)}
+  #msheet .mmom>i{display:block;font-style:normal;font-size:10px;letter-spacing:.14em;
+    color:rgba(130,165,200,.7);margin-bottom:4px}
+  #msheet .mmom span{display:flex;align-items:baseline;gap:10px;line-height:1.95;font-size:11.5px}
+  #msheet .mmom b{font-weight:400;color:#E8F2FF}
+  #msheet .mmom em{font-style:normal;margin-left:auto;color:rgba(140,170,200,.8);font-size:10.5px}
+  /* 抽屉展开时，详情卡先让开（收起抽屉后还在） */
+  body.mopen #panel{opacity:0;pointer-events:none}
+}
   html.embed #credit,html.embed #hint{display:none}
-
 </style>
 </head>
 <body>
-<!-- 嵌入：必须在第一帧之前定下来。
-     主题只有深空一套（2026-12-05 删掉日间），所以这里只处理 ?embed=1 与两处折叠记忆。 -->
-<script>
-(function () {
-  var root = document.documentElement;
-  var q = new URLSearchParams(location.search);
-  root.setAttribute('data-theme', 'night');
-  if (q.get('embed') === '1') root.classList.add('embed');
-  try {
-    if (localStorage.getItem('fish-map-hud') === '0') root.classList.add('hudclosed');
-    if (localStorage.getItem('fish-map-legend') === '0') root.classList.add('legendclosed');
-  } catch (e) { /* 隐私模式存不了就算了 */ }
-})();
-</script>
+<script>(function(){try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('embed')}catch(e){}})();</script>
 <div id="tabs"><button class="on" data-v="map">全貌</button><button data-v="health">体检</button></div>
 <div id="healthpane"><div class="wrap"><div id="hgroups"></div><div id="hstats"></div></div></div>
 <canvas id="c" width="2546" height="1149" style="width: 1455px; height: 657px; cursor: grab;" class=""></canvas>
 <canvas id="glc" width="300" height="300"></canvas>
 <div id="scan"></div>
 
-<div id="hudveil"></div>
 <div id="hud">
-  <div id="hudhead">
-    <div class="who" id="who">记忆星图</div>
-    <button id="hudtoggle" type="button" aria-label="收起左上信息栏" aria-expanded="true" title="收起 / 展开左上这一块">
-      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-  </div>
-  <div id="hudbody">
+  <div class="who" id="who">记忆星图</div>
   <div class="span" id="spanline">跨度 — 天 · 节点 — · 连线 —</div>
   <!-- 四段阶段名搬到上面来：它是一句「走到哪了」，读起来跟跨度同一层；
        放在最下面会占掉年表列的落脚点，矮窗口里年表就没地方摆了。 -->
@@ -409,27 +327,18 @@
   <div id="railgap"></div>
   <div id="unitbtns"><button data-u="auto" class="on">自动</button><button data-u="week">周</button><button data-u="month">月</button><button data-u="season">季</button><button data-u="year">年</button></div>
   <div id="unitsub">一圈 = 一周（自动） · 4 圈</div>
-  </div>
 </div>
 
 <div id="panel">
   <button id="pclose" title="关闭">×</button>
-  <button id="pcollapse" type="button" aria-label="收起详情面板" aria-expanded="true" title="收起 / 展开详情">
-    <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </button>
-  <div id="panelbody">
-    <div class="kind" id="pk">judgment</div>
-    <div id="ptags"></div>
-    <div class="txt" id="pt"></div>
-    <div class="rows" id="pr"></div>
-    <div id="plife"></div>
-  </div>
+  <div class="kind" id="pk">judgment</div>
+  <div id="ptags"></div>
+  <div class="txt" id="pt"></div>
+  <div class="rows" id="pr"></div>
+  <div id="plife"></div>
 </div>
 
-<div id="legendbox">
-  <button id="legendtoggle" type="button" title="图例：收起 / 展开">图例</button>
-  <div id="legend"><span><i style="background:var(--k-absent)"></i>你不在的那几天</span><span><i style="background:#6fc8ff;box-shadow:0 0 8px #6fc8ff"></i>判断</span><span><i style="background:#7ff0b6;box-shadow:0 0 8px #7ff0b6"></i>听说的事</span><span><i style="background:#ffd479;box-shadow:0 0 8px #ffd479"></i>对人的了解</span><span><i style="background:#ff9ad5;box-shadow:0 0 8px #ff9ad5"></i>立场</span><span><i style="background:#7c8ea8;box-shadow:0 0 8px #7c8ea8"></i>看过的东西</span><span><i style="background:#eee2ff;box-shadow:0 0 8px #eee2ff"></i>她对自己的说法</span><span style="color:#8fb4d0">｜</span><span>实心大点＝固化</span><span>红斜杠＝被推翻</span></div>
-</div>
+<div id="legend"><span><i style="background:rgba(200,228,255,.55);box-shadow:0 0 8px rgba(200,228,255,.5)"></i>你不在的那几天</span><span><i style="background:#6fc8ff;box-shadow:0 0 8px #6fc8ff"></i>判断</span><span><i style="background:#7ff0b6;box-shadow:0 0 8px #7ff0b6"></i>听说的事</span><span><i style="background:#ffd479;box-shadow:0 0 8px #ffd479"></i>对人的了解</span><span><i style="background:#ff9ad5;box-shadow:0 0 8px #ff9ad5"></i>立场</span><span><i style="background:#7c8ea8;box-shadow:0 0 8px #7c8ea8"></i>看过的东西</span><span><i style="background:#eee2ff;box-shadow:0 0 8px #eee2ff"></i>她对自己的说法</span><span style="color:#8fb4d0">｜</span><span>实心大点＝固化</span><span>红斜杠＝被推翻</span></div>
 
 
 <div id="bar">
@@ -475,176 +384,9 @@ window.onerror = function (m, s, l, c, e) {
 (function () {
   const V = window.__VIEW__;
   const cv = document.getElementById('c');
-  let ctx = themedCtx(cv.getContext('2d'));
+  let ctx = cv.getContext('2d');
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
   const FONT = '"Cascadia Mono","Consolas",ui-monospace,monospace';
-
-  // ── 双主题调色（2026-12-03）
-  // 页面不再给 canvas 套滤镜，改成两套真实色值：
-  //   · 点名取色的（判断 / 听说 / 对人 / 立场 / 她自己的说法、四个扇区、边、背景、光晕强度）
-  //     各有一套数值，日间用设计师给的那组（判断 #1D6FD6、听说 #0E8C7F、对人 #B4690E…）；
-  //   · 其余零散的环线、星尘、字色统一过 dayTone()：只翻明度、不动色相。
-  // 上一版是 invert(1) hue-rotate(180deg)：色相被转坏，暖黄变土褐、光晕成黑边、日期字发灰。
-  const isDay = () => document.documentElement.getAttribute('data-theme') === 'day';
-  // 已经按目标主题算好的色值：前缀 @ 绕过 dayTone 的二次映射。
-  const raw = (c) => '@' + c;
-
-  const KIND_COLOR = {
-    belief: '#6fc8ff', heard: '#7ff0b6', person: '#ffd479', stance: '#ff9ad5',
-    said: '#55667a', material: '#7c8ea8', self: '#eee2ff',
-  };
-  const KIND_COLOR_DAY = {
-    belief: '#1D5FD1', heard: '#0B7A6B', person: '#B45309', stance: '#9D3A8E',
-    said: '#6D4FC4', material: '#6B7280', self: '#6D4FC4',
-  };
-  const kindColor = (k) => raw(isDay() ? (KIND_COLOR_DAY[k] || '#46586E') : (KIND_COLOR[k] || '#6b8fa8'));
-  const sectorColor = (s) => raw(isDay() ? (KIND_COLOR_DAY[s.key] || '#46586E') : s.color);
-  const EDGE_COLOR_DAY = {
-    revise: '#1D5FD1', about: '#B45309', stance: '#9D3A8E', quote: '#0B7A6B',
-    conflict: '#B42318', hearsay: '#6B7280', day: '#B9AD9C', topic: '#8C7A66',
-  };
-  function edgeColor(kind) {
-    if (isDay()) return raw(EDGE_COLOR_DAY[kind] || '#5B7C9A');
-    return kind === 'revise' ? '#9fe4ff'
-      : kind === 'about' ? '#ffd479'
-      : kind === 'stance' ? '#ff9ad5'
-      : kind === 'quote' ? '#7fd3ff'
-      : kind === 'conflict' ? '#ff9a5c'
-      : kind === 'hearsay' ? '#8fb7d6'
-      : kind === 'day' ? '#5f7f9f' : '#6b8fa8';
-  }
-  // 光晕：日间压到深空的 45%，并且不再用加色合成——浅底上加色会糊成一块黑边。
-  // 日间关掉发光（2026-12-04）：白底上加色只会让线发灰、点发糊。
-  // 层级改由"实色 + 1px 同色描边"来表达，见 drawNode 里的描边。
-  const glowK = () => (isDay() ? 0 : 1);
-  const glowComp = () => (isDay() ? 'source-over' : 'lighter');
-
-  // 画布上的浮层（簇提示、连线的说明、引导语）也用两套皮肤：
-  // 深空是深底浅字，日间是白底墨字 + 暖灰描边。红字只用于"打架"这种警示。
-  const TIP = {
-    bg: () => (isDay() ? 'rgba(255,255,255,.97)' : 'rgba(6,10,18,.9)'),
-    border: () => (isDay() ? '#E6DFD3' : 'rgba(126,151,174,.38)'),
-    ink: () => (isDay() ? '#1F2937' : 'rgba(236,246,255,.96)'),
-    sub: () => (isDay() ? '#5B6572' : 'rgba(198,218,240,.92)'),
-    alert: () => (isDay() ? '#B42318' : '#FFB4A2'),
-  };
-  /** 一块浮层底板：底色 + 1px 描边（两套主题各自成立）。 */
-  function tipBox(c, x, y, w, h) {
-    c.beginPath();
-    c.rect(x, y, w, h);
-    if (CTX_SETTERS) CTX_SETTERS.fill.call(c, TIP.bg()); else c.fillStyle = TIP.bg();
-    c.fill();
-    if (CTX_SETTERS) CTX_SETTERS.stroke.call(c, TIP.border()); else c.strokeStyle = TIP.border();
-    c.lineWidth = 1;
-    c.stroke();
-  }
-  const clamp01 = (v) => Math.max(0, Math.min(1, v));
-  function parseColor(c) {
-    if (typeof c !== 'string') return null;
-    let m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c);
-    if (m) return { r: parseInt(m[1] + m[1], 16), g: parseInt(m[2] + m[2], 16), b: parseInt(m[3] + m[3], 16), a: 1 };
-    m = /^#([0-9a-f]{6})$/i.exec(c);
-    if (m) return { r: parseInt(c.slice(1, 3), 16), g: parseInt(c.slice(3, 5), 16), b: parseInt(c.slice(5, 7), 16), a: 1 };
-    m = /^rgba?(([^)]+))$/i.exec(c);
-    if (m) {
-      const q = m[1].split(',').map((x) => parseFloat(x));
-      return { r: q[0], g: q[1], b: q[2], a: q.length > 3 ? q[3] : 1 };
-    }
-    return null;
-  }
-  function rgbToHsl(r, g, b) {
-    r /= 255; g /= 255; b /= 255;
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
-    let h = 0, s = 0;
-    if (d) {
-      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-      h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? ((b - r) / d + 2) : ((r - g) / d + 4);
-      h *= 60;
-    }
-    return { h, s, l };
-  }
-  function hslToRgb(h, s, l) {
-    h = ((h % 360) + 360) % 360 / 360;
-    if (!s) { const v = Math.round(l * 255); return [v, v, v]; }
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    const p2 = 2 * l - q;
-    const f = (t) => {
-      t = (t + 1) % 1;
-      if (t < 1 / 6) return p2 + (q - p2) * 6 * t;
-      if (t < 1 / 2) return q;
-      if (t < 2 / 3) return p2 + (q - p2) * (2 / 3 - t) * 6;
-      return p2;
-    };
-    return [Math.round(f(h + 1 / 3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1 / 3) * 255)];
-  }
-  /**
-   * 深空的色值 → 日间对应的色值：明度翻过来，色相留着。
-   * 浅色（字、光晕、环线）落到墨色；深色（底、悬浮框）落到浅色。
-   * 不转色相，所以金色还是金色（暗金），不会变成土褐。
-   */
-  function dayTone(c) {
-    if (typeof c !== 'string' || !c) return c;
-    if (c.charCodeAt(0) === 64) return c.slice(1);       // '@' 开头：已经是目标色
-    if (c === 'transparent' || c === 'none') return c;
-    const q = parseColor(c);
-    if (!q) return c;
-    const { h, s, l } = rgbToHsl(q.r, q.g, q.b);
-    const L = l > 0.5 ? clamp01(0.10 + (1 - l) * 0.5) : clamp01(1 - l * 0.92);
-    const S = l > 0.5 ? Math.min(s, 0.9) * 0.85 : Math.min(s, 0.5);
-    const rgb = hslToRgb(h, S, L);
-    // 带 @ 返回：万一某个支路把这个值又交给映射一次（绘制路径上确实有这么一处），
-    // 第二次会当成"已取好的色"直接透传，不会翻第二遍——否则深墨会被翻回浅灰。
-    return '@rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + q.a + ')';
-  }
-  // 有些地方必须"这一个颜色，一字不差"（日期、扇区名、年表）：这些不走主题包装，
-  // 直接调原型上的 setter 写进去。包装层只负责那些零散的环线/星尘。
-  const CTX_SETTERS = (() => {
-    try {
-      const proto = Object.getPrototypeOf(document.createElement('canvas').getContext('2d'));
-      return {
-        fill: Object.getOwnPropertyDescriptor(proto, 'fillStyle').set,
-        stroke: Object.getOwnPropertyDescriptor(proto, 'strokeStyle').set,
-      };
-    } catch (err) { return null; }
-  })();
-  const exactFill = (c, col) => { if (CTX_SETTERS) CTX_SETTERS.fill.call(c, col); else c.fillStyle = col; };
-  /** 给一个 2D 上下文接上主题取色：fillStyle/strokeStyle 与渐变停靠点都过 dayTone。 */
-  function themedCtx(c) {
-    if (!c) return c;
-    const proto = Object.getPrototypeOf(c);
-    for (const key of ['fillStyle', 'strokeStyle']) {
-      const d = Object.getOwnPropertyDescriptor(proto, key);
-      if (!d || !d.set) continue;
-      Object.defineProperty(c, key, {
-        configurable: true,
-        get() { return d.get.call(c); },
-        set(v) {
-          if (typeof v === 'string') {
-            if (v.charCodeAt(0) === 64) v = v.slice(1);
-            else if (isDay()) v = dayTone(v);
-          }
-          d.set.call(c, v);
-        },
-      });
-    }
-    for (const key of ['createRadialGradient', 'createLinearGradient']) {
-      const orig = c[key];
-      if (typeof orig !== 'function') continue;
-      c[key] = function () {
-        const g = orig.apply(c, arguments);
-        const add = g.addColorStop.bind(g);
-        g.addColorStop = function (off, col) {
-          if (typeof col === 'string') {
-            if (col.charCodeAt(0) === 64) col = col.slice(1);
-            else if (isDay()) col = dayTone(col);
-          }
-          return add(off, col);
-        };
-        return g;
-      };
-    }
-    return c;
-  }
 
   let W = 0, H = 0, R = 0, CY = 0;
   // 背景 + 星尘烘在这两张离屏画布上（尺寸或 DPR 变了才重烘），每帧只贴一张。
@@ -658,9 +400,6 @@ window.onerror = function (m, s, l, c, e) {
   return m ? { zoom: Math.min(9, Math.max(0.3, +m[1])), x: 0, y: 0 } : { zoom: 1, x: 0, y: 0 };
 })();
   let hover = null, picked = null;
-  // 悬停高亮要淡入淡出（2026-12-03）：原来是指到哪颗哪颗"啪"地亮一圈。
-  // hoverA 是这条亮环的透明度，hoverNode 记住上一颗，移开时还来得及把它淡出去。
-  let hoverA = 0, hoverNode = null;
   let hoverCl = null;      // 鼠标停在某一簇上
   let hoverEdge = null;    // 鼠标停在某条线上
   let mouseAt = [0, 0];    // 最近一次鼠标位置（给悬停提示定位）
@@ -700,6 +439,10 @@ window.onerror = function (m, s, l, c, e) {
   let growT = /static/i.test(location.href) ? 1 : 0;                    // 入场 0..1
   const startedAt = performance.now();
   let fullMode = false;             // 是否显示"没认领的原话"
+
+  const KIND_COLOR = { belief: '#6fc8ff', heard: '#7ff0b6', person: '#ffd479',
+                       stance: '#ff9ad5', said: '#55667a', material: '#7c8ea8',
+                       self: '#eee2ff' };
 
   const KIND_NAME = { belief: '判断', heard: '听说的事', person: '对人的了解', stance: '立场',
                       said: '没认领的原话', material: '看过的东西', self: '她对自己的说法' };
@@ -963,8 +706,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   let holoFrame = 0;
   function drawHolo() {
     if (!holo) return;
-    // 日间：这层是全息辉光（screen 混合），浅底上会变成一圈灰霾——直接不画。
-    if (isDay()) return;
     const { gl, off, octx, tex, S } = holo;
     holoFrame++;
     // 深空闲（8 秒没人动）时纹理换得更慢：那时画面只剩呼吸，纹理更不更看不出来，
@@ -1039,35 +780,28 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       bgLayer = document.createElement('canvas');
       bgLayer.width = Math.max(1, Math.round(W * DPR));
       bgLayer.height = Math.max(1, Math.round(H * DPR));
-      const b = themedCtx(bgLayer.getContext('2d'));
+      const b = bgLayer.getContext('2d');
       b.setTransform(DPR, 0, 0, DPR, 0, 0);
-      // 背景烘焙按主题取两套停靠点：深空是近黑的深蓝，日间是 #F4F7FC 那一路的浅蓝白。
-      const stops = isDay() ? ['#FCF9F4', '#F8F2E9', '#F1E9DD'] : ['#0a1220', '#060a12', '#04060b'];
       const bg = b.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.62);
-      bg.addColorStop(0, raw(stops[0]));
-      bg.addColorStop(.45, raw(stops[1]));
-      bg.addColorStop(1, raw(stops[2]));
+      bg.addColorStop(0, '#0a1220');
+      bg.addColorStop(.45, '#060a12');
+      bg.addColorStop(1, '#04060b');
       b.fillStyle = bg; b.fillRect(0, 0, W, H);
-      for (const d of (isDay() ? [] : dust)) {
+      for (const d of dust) {
         b.beginPath();
         b.arc(d.x * W, d.y * H, d.r, 0, Math.PI * 2);
-        // 星尘：日间是一层很淡的墨点（同一批位置，压到深空的四成）
-        b.fillStyle = isDay() ? `rgba(146,126,102,${d.a * 0.32})` : `rgba(170,205,245,${d.a})`;
+        b.fillStyle = `rgba(170,205,245,${d.a})`;
         b.fill();
       }
     }
     ctx.drawImage(bgLayer, 0, 0, W, H);
 
-    const g = Math.min(1, growT);
+    const g = Math.min(1, growT); 
     const breath = 0.94 + 0.06 * Math.sin(performance.now() / 1400);
 
     // 点太多时先聚成簇（见 CLUSTER_AT）：不聚的话 700 颗点在 90° 扇区里连成一条实心带，
     // 既看不出「这里有东西」，也分不出哪段是哪天。
     const clusters = clustersNow(vis);
-    // 悬停环每帧朝目标靠 20%：指上去是渐亮、移开是渐暗，不是开关。
-    hoverA += ((hover ? 1 : 0) - hoverA) * 0.2;
-    if (hover) hoverNode = hover;
-    else if (hoverA < 0.02) hoverNode = null;
 
     ctx.save();
     ctx.globalAlpha = g;
@@ -1079,10 +813,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       ctx.arc(sx(0), sy(0), R * cam.zoom * 1.02,
         s.from * Math.PI / 180, s.to * Math.PI / 180);
       ctx.closePath();
-      // sectorColor() 带 @ 前缀（只给 themedCtx 认），主画布这边要先摘掉，
-      // 否则 hexA 给出 '@rgba(...)'，赋值被浏览器拒掉、fillStyle 留在上一笔（渐变/透明）——
-      // 2026-12-05 查「四象限文字不出现」时发现的就是这条：有名有号的那三块反而看不见。
-      ctx.fillStyle = hexA(sectorColor(s), 0.018 * breath).replace(/^@/, '');
+      ctx.fillStyle = hexA(s.color, 0.018 * breath);
       ctx.fill();
       // 分界射线
       ctx.beginPath();
@@ -1100,9 +831,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       for (const n of vis) {
         const s = V.sectors.find((x) => x.key === n.kind);
         if (!s) continue;
-        const key = s.key + (n.solid ? '|s' : '|n');
+        const key = s.color + (n.solid ? '|s' : '|n');
         let g = groups.get(key);
-        if (!g) { g = { color: sectorColor(s), solid: !!n.solid, pts: [] }; groups.set(key, g); }
+        if (!g) { g = { color: s.color, solid: !!n.solid, pts: [] }; groups.set(key, g); }
         g.pts.push(n);
       }
       for (const g of groups.values()) {
@@ -1142,8 +873,8 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       ctx.strokeStyle = 'rgba(135,185,240,.34)';
       ctx.lineWidth = Math.max(1, 1.1 * Math.min(cam.zoom, 2));
       ctx.stroke();
-      // 外环两道细边，把整圈收住（日间不要任何环线）
-      for (const rr of isDay() ? [] : [0.985, 1.045]) {
+      // 外环两道细边，把整圈收住
+      for (const rr of [0.985, 1.045]) {
         ctx.beginPath();
         ctx.arc(sx(0), sy(0), rr * cam.zoom * R, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(135,185,240,.26)';
@@ -1160,14 +891,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         // 只留一道极淡的虚线圆，把「身边的东西」和「某一天的事」分开。
         // 原来还写过一句「看过的东西 · 不在时间上」，常驻在右上角、播放时更显眼，
         // 破坏了盘的对称——2026-11-27 用户要求删掉；图例里已经有一条灰色「看过的东西」。
-        if (!isDay()) {
-          ctx.beginPath();
-          ctx.arc(sx(0), sy(0), 1.072 * cam.zoom * R, 0, Math.PI * 2);
-          ctx.setLineDash([3, 6]);
-          ctx.strokeStyle = 'rgba(130,175,220,.14)';
-          ctx.lineWidth = 1; ctx.stroke();
-          ctx.setLineDash([]);
-        }
+        ctx.beginPath();
+        ctx.arc(sx(0), sy(0), 1.072 * cam.zoom * R, 0, Math.PI * 2);
+        ctx.setLineDash([3, 6]);
+        ctx.strokeStyle = 'rgba(130,175,220,.14)';
+        ctx.lineWidth = 1; ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
 
@@ -1180,18 +909,14 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       if (!future && ring.t > cursor) continue;
       if (future && ring.t > futureMax) continue;
       const rr = rAt(ring.t) * cam.zoom * R;
-      // 日间：暖纸底上不要环形网格——只留日期标签，弧线整段跳过。
-      if (!isDay()) {
-        ctx.beginPath(); ctx.arc(sx(0), sy(0), rr, 0, Math.PI * 2);
-        if (future) {
-          ctx.setLineDash([1.5, 7]);
-          ctx.strokeStyle = 'rgba(140,190,240,.14)';
-        } else {
-          ctx.strokeStyle = 'rgba(140,190,240,.30)';
-        }
-        ctx.lineWidth = 1; ctx.stroke();
-        ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(sx(0), sy(0), rr, 0, Math.PI * 2);
+      if (future) {
+        ctx.setLineDash([1.5, 7]);
+        ctx.strokeStyle = 'rgba(140,190,240,.14)';
+      } else {
+        ctx.strokeStyle = 'rgba(140,190,240,.30)';
       }
+      ctx.lineWidth = 1; ctx.stroke();
       ctx.setLineDash([]);
       if (cam.zoom > 0.55) {
         // 放在正上方（纵轴方向）：圆环的「纵坐标」就是时间，读起来最顺。
@@ -1201,23 +926,13 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         const lx = sx(Math.cos(ang) * lr), ly = sy(Math.sin(ang) * lr);
         const day = Math.round((ring.t - TRUE0) / 86400000) + 1;
         const txt = dshort(ring.t) + '　第 ' + day + ' 天';
-        ctx.font = '12px ' + FONT;
+        ctx.font = '9.5px ' + FONT;
         ctx.textAlign = 'center';
         const tw = ctx.measureText(txt).width;
-        // 环上的日期：日间是白底深字，深空是黑底浅字——这条支路直接点名取色，
-        // 不走通用映射（它是"日期刻度"，最不能糊）。
-        // 日期刻度同样不受开场 alpha 影响：至少 0.9，日间字号才不会读成灰点。
-        const aDate = ctx.globalAlpha;
-        ctx.globalAlpha = Math.max(aDate, 0.9);
-        exactFill(ctx, isDay()
-          ? (future ? 'rgba(244,247,252,.55)' : 'rgba(244,247,252,.92)')
-          : (future ? 'rgba(5,9,16,.55)' : 'rgba(5,9,16,.72)'));
+        ctx.fillStyle = future ? 'rgba(5,9,16,.55)' : 'rgba(5,9,16,.72)';
         ctx.fillRect(lx - tw / 2 - 5, ly - 14, tw + 10, 14);
-        exactFill(ctx, isDay()
-          ? (future ? '#7C8FA6' : '#3F5068')
-          : (future ? 'rgba(160,190,220,.52)' : '#B7CCDF'));
+        ctx.fillStyle = future ? 'rgba(150,185,225,.42)' : 'rgba(168,205,240,.86)';
         ctx.fillText(txt, lx, ly - 4);
-        ctx.globalAlpha = aDate;
       }
     }
 
@@ -1228,8 +943,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     {
       const rOf = rAt;
       const cx0 = sx(0), cy0 = sy(0), RR = cam.zoom * R;
-      // 日间不画这圈冷带（它是一整圈底色），图例里仍写着「你不在的那几天」。
-      for (const ab of isDay() ? [] : (V.meta.absences || [])) {
+      for (const ab of V.meta.absences || []) {
         if (ab.from > cursor) continue;
         if (!inWin(ab.from) && !inWin(ab.to)) continue;
         const to = Math.min(ab.to, cursor);
@@ -1293,15 +1007,13 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const spineDim = cam.zoom > 2.5 ? Math.max(0.28, 2.5 / cam.zoom) : 1;
       // 加色混合叠三层：宽而淡的光晕 + 一层体 + 一条细芯。
       // shadowBlur 只是把线抹糊，叠不出亮；lighter 才会让线重叠的地方真的发白。
-      // 日间：白底上加色合成（lighter）会把线画成白色 → 用普通合成，颜色本身就是线。
-      ctx.globalCompositeOperation = isDay() ? 'source-over' : 'lighter';
+      ctx.globalCompositeOperation = 'lighter';
       // 亮度也收一档：以前四层最亮那层是 0.92 的芯，放大之后整条脊像一根灯管。
-      const sc = sectorColor(s);
-      trace(); ctx.strokeStyle = hexA(sc, .026 * spineDim); ctx.lineWidth = 14 * z; ctx.stroke();
-      trace(); ctx.strokeStyle = hexA(sc, .055 * spineDim); ctx.lineWidth = 6 * z; ctx.stroke();
-      trace(); ctx.strokeStyle = hexA(sc, .26 * spineDim); ctx.lineWidth = 2 * z; ctx.stroke();
+      trace(); ctx.strokeStyle = hexA(s.color, .026 * spineDim); ctx.lineWidth = 14 * z; ctx.stroke();
+      trace(); ctx.strokeStyle = hexA(s.color, .055 * spineDim); ctx.lineWidth = 6 * z; ctx.stroke();
+      trace(); ctx.strokeStyle = hexA(s.color, .26 * spineDim); ctx.lineWidth = 2 * z; ctx.stroke();
       ctx.globalCompositeOperation = 'source-over';
-      trace(); ctx.strokeStyle = hexA(sc, .55 * spineDim); ctx.lineWidth = 1.1 * z; ctx.stroke();
+      trace(); ctx.strokeStyle = hexA(s.color, .55 * spineDim); ctx.lineWidth = 1.1 * z; ctx.stroke();
       ctx.restore();
     }
 
@@ -1331,32 +1043,17 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       }
     }
 
-    // 扇区名（外缘）。2026-12-05：四个名字**一直画**，不再跟着「这一块有没有点」消失。
-    // 走到最后一帧时，空着的那两块名字一没，看图的人就不知道那块属于什么；
-    // 空扇区的名字压暗一档、留在原位，下面那道虚线弧只写「还没长出来」，不重复名字。
-    // 名字还要夹在视口里：缩放/平移之后 1.10R 会跑到屏幕外，而它是最基本的导航字。
-    const SEC_R = H < 780 ? 0.90 : 1.10;
-    ctx.font = '600 13px ' + FONT;
-    ctx.textAlign = 'center';
-    // 名字落在 HUD / 图例底下就等于没写：这两块是 DOM，画布上的字钻不出去。
-    // （1024×700 时「对人的了解」正好落进图例框里，被盖掉的就是它。）
-    const hudR = document.getElementById('hud')?.getBoundingClientRect();
-    const legR = document.getElementById('legendbox')?.getBoundingClientRect();
-    const inBox = (x, y, r) => !!r && r.width > 0 && x >= r.left - 6 && x <= r.right + 6 &&
-      y >= r.top - 14 && y <= r.bottom + 6;
+    // 扇区名（外缘）。空扇区的名字不在这儿写——写到下面那道弧上，一句话只说一次。
+    ctx.font = '10.5px ' + FONT;
     for (const s of V.sectors) {
-      const has = vis.some((n) => n.kind === s.key);
+      if (!vis.some((n) => n.kind === s.key)) continue;
       const mid = (s.from + s.to) / 2;
-      const a0 = ctx.globalAlpha;
-      // 扇区名是导航字：不管开场动画走到哪一帧，都按 ≥0.62 画（空扇区也不低于它）。
-      ctx.globalAlpha = Math.max(a0, has ? 0.9 : 0.62);
-      exactFill(ctx, has ? hexA(sectorColor(s), 0.95).replace(/^@/, '') : hexA(s.color, 0.5));
-      let lx = Math.max(14, Math.min(W - 14, sx(Math.cos(mid * Math.PI / 180) * SEC_R)));
-      let ly = Math.max(18, Math.min(H - 18, sy(Math.sin(mid * Math.PI / 180) * SEC_R)));
-      if (inBox(lx, ly, legR)) ly = legR.top - 14;
-      else if (inBox(lx, ly, hudR)) lx = Math.min(W - 14, hudR.right + 18);
-      ctx.fillText(s.label, lx, ly);
-      ctx.globalAlpha = a0;
+      ctx.save();
+      ctx.translate(sx(Math.cos(mid * Math.PI / 180) * 1.10), sy(Math.sin(mid * Math.PI / 180) * 1.10));
+      ctx.fillStyle = hexA(s.color, 0.55);
+      ctx.textAlign = 'center';
+      ctx.fillText(s.label, 0, 0);
+      ctx.restore();
     }
 
     // 阶段带：她这一路分四段——信任 / 自主 / 主动 / 整合。
@@ -1364,8 +1061,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     // 只画四道很淡的环带（阶段就是一圈时间）；名字与天数不往盘里写——
     // 盘上每一处都已经被点占着，四行字只会跟点、跟刻度、跟环标签互相挤。
     // 四段叫什么在左下那条小带上写着，点它还能跳到那一段。
-    // 日间不画这四道环带（用户：暖纸上不要环形网格）。
-    if (!WIN && !isDay()) {
+    if (!WIN) {
       const SB = [0.27, 0.54, 0.87, 1];
       let prev = 0;
       for (let i = 0; i < 4; i++) {
@@ -1390,33 +1086,25 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const mid = ((s.from + s.to) / 2) * Math.PI / 180;
       const rr = 0.70 * cam.zoom * R;
       ctx.save();
-      ctx.globalAlpha = 1;
       ctx.setLineDash([2, 8]);
       ctx.beginPath();
-      // 日间不画背景线（用户：暖纸上不要环形网格），空扇区只留一句"还没长出来"。
-      if (!isDay()) {
-        ctx.arc(sx(0), sy(0), rr, s.from * Math.PI / 180, s.to * Math.PI / 180);
-        ctx.strokeStyle = hexA(sectorColor(s), .28).replace(/^@/, ''); ctx.lineWidth = 1; ctx.stroke();
-      }
+      ctx.arc(sx(0), sy(0), rr, s.from * Math.PI / 180, s.to * Math.PI / 180);
+      ctx.strokeStyle = hexA(s.color, .28); ctx.lineWidth = 1; ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
-      ctx.font = '12.5px ' + FONT;
-      exactFill(ctx, hexA(s.color, .9));
+      ctx.font = '10px ' + FONT;
+      ctx.fillStyle = hexA(s.color, .52);
       ctx.textAlign = 'center';
-      const ghostR = H < 780 ? 0.74 : 0.86;
-      ctx.fillText('还没长出来', sx(Math.cos(mid) * ghostR), sy(Math.sin(mid) * ghostR));
+      ctx.fillText(s.label + ' · 还没长出来', sx(Math.cos(mid) * 0.86), sy(Math.sin(mid) * 0.86));
       ctx.restore();
     }
 
 
 
     if (cam.zoom > 0.42) {
-      ctx.globalAlpha = 1;
-      ctx.font = '12px ' + FONT;
+      ctx.font = '9.5px ' + FONT;
       ctx.textAlign = 'center';
       if (!pureMode && !WIN) {
-        ctx.globalAlpha = 1;
-        exactFill(ctx, isDay() ? 'rgba(27,42,58,.82)' : 'rgba(190,216,244,.92)');
+        ctx.fillStyle = 'rgba(150,185,220,.55)';
         ctx.fillText('第 1 天', sx(0), sy(0) + 15);
       }
       // 「今天」不画在圆盘外缘——那是「以后」。它落在今天真正的半径上，
@@ -1429,8 +1117,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         ctx.strokeStyle = 'rgba(190,225,255,.20)';
         ctx.lineWidth = 1; ctx.stroke();
         ctx.textAlign = 'left';
-        ctx.globalAlpha = 1;
-        exactFill(ctx, isDay() ? 'rgba(27,42,58,.7)' : 'rgba(200,226,250,.95)');
+        ctx.fillStyle = 'rgba(168,205,240,.72)';
         ctx.fillText('今天', sx(0) + 6, sy(0) - rToday + 2);
         ctx.textAlign = 'left';
       }
@@ -1443,14 +1130,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       if (!pureMode && ns.length < 12) {
         const today = ns.filter((n) => n.at >= T1 - DAY).length;
         const y0 = H - 150;
-        ctx.globalAlpha = 1;
         ctx.textAlign = 'center';
-        ctx.font = '14px ' + FONT;
-        ctx.globalAlpha = 1;
-        exactFill(ctx, isDay() ? 'rgba(27,42,58,.9)' : 'rgba(210,234,255,.96)');
+        ctx.font = '12px ' + FONT;
+        ctx.fillStyle = 'rgba(198,224,250,.80)';
         ctx.fillText(`第 ${V.meta.day} 天 / ${Math.max(GROW, V.meta.day)} 天`, sx(0), y0);
-        ctx.font = '12.5px ' + FONT;
-        exactFill(ctx, isDay() ? 'rgba(70,88,110,.9)' : 'rgba(186,210,236,.92)');
+        ctx.font = '10.5px ' + FONT;
+        ctx.fillStyle = 'rgba(152,186,218,.62)';
         const line = ns.length === 0
           ? '这里还空着——她还没开始记'
           : (today > 0 ? `今天新长出 ${today} 件，图上 ${ns.length} 件` : `今天还没有新的，图上 ${ns.length} 件`);
@@ -1461,9 +1146,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
 
     // 中心：她自己。不是一颗点，是几百颗粒子在往一处收——
     // 打开的时候从散着的地方慢慢聚成她的形状，成形之后还在轻轻呼吸。
-    // 日间不画这层（2026-12-04）：鲸鱼/全息是按深空底子调的加色粒子，落在浅底上
-    // 只会剩一团灰影。她那颗点仍然在（self 节点自己会画），只是不再有这层氛围。
-    if (!isDay()) drawSelf(growT);
+    drawSelf(growT);
 
     // 边
     const visId = new Set(vis.map((n) => n.id));
@@ -1505,7 +1188,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       for (const c of clusters) {
         const [x, y] = [sx(c.x), sy(c.y)];
         if (!Number.isFinite(x) || x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
-        const col = kindColor(c.kind) || '#6fc8ff';
+        const col = KIND_COLOR[c.kind] || '#6fc8ff';
         const hot = c === hoverCl;
         ctx.beginPath(); ctx.arc(x, y, c.r, 0, Math.PI * 2);
         ctx.fillStyle = hexA(col, (hot ? 0.22 : 0.11) * settleK); ctx.fill();
@@ -1520,7 +1203,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         // 数字只当「这一团有多少」的密度提示，不抢戏：10 颗以下不写。
         if (c.n >= 10) {
           ctx.textAlign = 'center';
-          ctx.font = '12px ' + FONT;
+          ctx.font = '8.5px ' + FONT;
           ctx.fillStyle = hexA(col, 0.66 * settleK);
           ctx.fillText(String(c.n), x, y + 3);
           ctx.textAlign = 'left';
@@ -1537,23 +1220,24 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         const clip = (s, max) => (s.length > max ? s.slice(0, max) + '…' : s);
         const body = c.best ? '「' + clip(c.best.replace(/\s+/g, ' '), 20) + '」' : '';
         const [cx, cy] = [sx(c.x), sy(c.y)];
-        ctx.font = '13px ' + FONT;
+        ctx.font = '10.5px ' + FONT;
         const w1 = ctx.measureText(head).width;
-        ctx.font = '12.5px ' + FONT;
+        ctx.font = '9.5px ' + FONT;
         const w2 = body ? ctx.measureText(body).width : 0;
-        const bw = Math.max(w1, w2) + 20;
-        const bh = body ? 46 : 28;
-        const ly = Math.max(20, cy - c.r - 8);          // 第一行的基线
-        const top = ly - 16;
-        tipBox(ctx, cx - bw / 2, top, bw, bh);
+        const bw = Math.max(w1, w2) + 14;
+        const bh = body ? 34 : 17;
+        const ly = Math.max(16, cy - c.r - 8);          // 第一行的基线
+        const top = ly - 12;
+        ctx.fillStyle = 'rgba(8,13,22,.88)';
+        ctx.fillRect(cx - bw / 2, top, bw, bh);
         ctx.textAlign = 'center';
-        ctx.font = '13px ' + FONT;
-        exactFill(ctx, TIP.ink());
+        ctx.font = '10.5px ' + FONT;
+        ctx.fillStyle = 'rgba(196,222,248,.92)';
         ctx.fillText(head, cx, ly);
         if (body) {
-          ctx.font = '12.5px ' + FONT;
-          exactFill(ctx, TIP.sub());
-          ctx.fillText(body, cx, ly + 20);
+          ctx.font = '9.5px ' + FONT;
+          ctx.fillStyle = 'rgba(168,196,224,.74)';
+          ctx.fillText(body, cx, ly + 15);
         }
         ctx.textAlign = 'left';
       }
@@ -1563,10 +1247,11 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     if (picked && !clusters) {
       const tip = '亮着的是它 · 有亮边和线的是直接连着的 · 细圈是前后一天里的';
       ctx.textAlign = 'center';
-      ctx.font = '12.5px ' + FONT;
+      ctx.font = '10.5px ' + FONT;
       const tw = ctx.measureText(tip).width;
-      tipBox(ctx, sx(0) - tw / 2 - 12, H - 128 - 16, tw + 24, 26);
-      exactFill(ctx, TIP.ink());
+      ctx.fillStyle = 'rgba(4,8,15,.72)';
+      ctx.fillRect(sx(0) - tw / 2 - 10, H - 128 - 12, tw + 20, 18);
+      ctx.fillStyle = 'rgba(160,195,230,.78)';
       ctx.fillText(tip, sx(0), H - 128);
       ctx.textAlign = 'left';
     }
@@ -1632,7 +1317,13 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     // 放大之后线也会挤成一团：按比例压淡一点，点才浮得出来。
     const edgeZoomDim = cam.zoom > 1.6 ? Math.max(0.34, 1.6 / cam.zoom) : 1;
     const edgeK = (litSet ? (lit ? 1 : 0.14) : 1) * fadeE * edgeZoomDim * settleK;
-      const col = edgeColor(e.kind);
+      const col = e.kind === 'revise' ? '#9fe4ff'
+                : e.kind === 'about'  ? '#ffd479'
+                : e.kind === 'stance' ? '#ff9ad5'
+                : e.kind === 'quote'  ? '#7fd3ff'
+                : e.kind === 'conflict' ? '#ff9a5c'
+                : e.kind === 'hearsay' ? '#8fb7d6'
+                : e.kind === 'day'    ? '#5f7f9f' : '#6b8fa8';
       // 三种关系分开看：改口链是硬的（最亮），引用同一个东西是次硬，
       // 「同一天想到的」只是时间上的邻居，画成虚线，别让人当成语义关系。
       const base = e.kind === 'day' ? 0.22
@@ -1664,9 +1355,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         ctx.setLineDash([]);
         continue;
       }
-      // 日间：白底上同一条线看起来比深空淡一档，把不透明度提 1.4 倍（封顶 0.68），
-      // 线宽不动——提亮是为了"看得见"，不是为了盖过节点。
-      const a = Math.min(isDay() ? 0.68 : 1, base * breath * edgeK * (isDay() ? 1.4 : 1));
+      const a = base * breath * edgeK;
       if (e.kind === 'conflict') {
         // 细实线当辉（2026-11-27，用户 m05667）：不用 shadowBlur——它是给每个绘制单元
         // 套一层雾，又慢又糊；改成加色混合叠三层不同宽度的**实线**：宽的一层很淡当雾，
@@ -1705,7 +1394,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     if (hoverEdge && !clusters && !lensMode && !pureMode) {
       const e = hoverEdge, A = nodeById(e.a), B = nodeById(e.b);
       if (A && B) {
-        const col = edgeColor(e.kind);
+        const col = e.kind === 'revise' ? '#9fe4ff'
+          : e.kind === 'about' ? '#ffd479'
+          : e.kind === 'stance' ? '#ff9ad5'
+          : e.kind === 'quote' ? '#7fd3ff'
+          : e.kind === 'conflict' ? '#ff9a5c'
+          : e.kind === 'day' ? '#7f9fbf' : '#7fa8c4';
         const bow = e.kind === 'day' ? 0.12 : 0.26;
         ctx.beginPath();
         ctx.moveTo(sx(A.x), sy(A.y));
@@ -1725,15 +1419,14 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         const nb = (KIND_NAME[B.kind] || '').replace('她对自己的说法', '她');
         const word = EDGE_WORD[e.kind] || e.kind;
         const label = `${word} · ${na} ↔ ${nb}`;
-        ctx.font = '12.5px ' + FONT;
+        ctx.font = '10.5px ' + FONT;
         const tw = ctx.measureText(label).width;
         let lx = Math.min(W - tw - 30, Math.max(16, mouseAt[0] + 14));
         let ly = Math.max(18, mouseAt[1] - 12);
-        tipBox(ctx, lx - 8, ly - 14, tw + 16, 20);
+        ctx.fillStyle = 'rgba(8,13,22,.88)';
+        ctx.fillRect(lx - 7, ly - 12, tw + 14, 17);
         ctx.textAlign = 'left';
-        // 两条判断打架、互相矛盾：这条用警示色（深空 #FFB4A2 / 日间 #B42318）。
-        const warn = e.kind === 'conflict' || e.kind === 'unsettled';
-        exactFill(ctx, warn ? TIP.alert() : TIP.ink());
+        ctx.fillStyle = hexA(col, 0.95);
         ctx.fillText(label, lx, ly);
       }
     }
@@ -1757,26 +1450,20 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       // 七条刻度就压到「信任 自主 主动 整合」和体检钮上——看着像两层字叠在一起。
       // 两处（密集时整列、贴锚点找不到位时的兜底）共用这一份量法，
       // 各算各的才会出现「一处改了、另一处还压着」。
-      // 2026-12-03：HUD 变成一张卡片，刻度不能再挂在卡片"里面"——那会被卡片底色盖掉。
-      // 现在上界是整张卡片的底边（卡片本身最高 40vh），下界让到左下角图例的顶边。
-      const hudEl = document.getElementById('hud');
-      const hudBox = hudEl ? hudEl.getBoundingClientRect() : null;
+      const hudEl = document.getElementById('stats');
+      const hudBox = hudEl && hudEl.parentElement ? hudEl.parentElement.getBoundingClientRect() : null;
+      // 现在这一列是「体检三钮 → 七条刻度 → 单位钮」自上而下排的：
+      // 刻度上界接在 #lens 底边，下界让到 #unitbtns 顶边。
       const lensEl = document.getElementById('lens');
       const lensRect = lensEl ? lensEl.getBoundingClientRect() : null;
       const unitEl = document.getElementById('unitbtns');
       const unitRect = unitEl ? unitEl.getBoundingClientRect() : null;
-      const legEl = document.getElementById('legendbox');
-      const legRect = legEl ? legEl.getBoundingClientRect() : null;
-      // 2026-12-05：年表回到 HUD 里那个 186px 的洞里（见 #railgap）——
-      // 上一版就是这个结构：从 lens 那排下面开始，到「自动/周/月」那排上面结束。
-      const RAIL_TOP = (lensRect && lensRect.height ? lensRect.bottom
-        : (hudBox ? hudBox.bottom : Math.min(250, H * 0.34))) + 16;
+      const RAIL_TOP = (lensRect && lensRect.height ? lensRect.bottom : (hudBox ? hudBox.bottom : Math.min(250, H * 0.34))) + 16;
       // 下界要给「最后一条的副标」留位置：副标在基线下方约 12px，
       // 只留 10px 的话它会压到「自动 / 周 / 月」那一排上（610 高时尤其明显）。
       const RAIL_BOTTOM = (unitRect && unitRect.height ? unitRect.top : H - 176) - 26;
-      // 一条至少 17px（名字 + 上面那根刻度），最多 44px；不够就只出名字。
+      // 一条至少 20px（名字 + 上面那根刻度），最多 44px；不够就只出名字。
       const space = Math.max(0, RAIL_BOTTOM - RAIL_TOP);
-      // 13px 名字 + 12px 副标：两条之间至少 17px，不然副标压到下一条头上。
       const railGap = Math.max(17, Math.min(44, space / Math.max(1, MOM.length - 1)));
       const railShowSub = railGap >= 30;
       // 只要没压到 17px 那个下限，就说明 n 条都排得下——别再拿浮点除法去 floor，
@@ -1796,12 +1483,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         const showSub = railShowSub;
         const fits = railFits;
         ctx.textAlign = 'left';
-        // 年表这一列是"时间竖轴"，两套主题下都要能读：日间写墨色、深空写浅色，
-        // 并且先把 globalAlpha 归位——外层渲染留下的半透明会把整列压成灰字。
-        ctx.save();
-        ctx.globalAlpha = 1;
-        const RAIL_INK = isDay() ? '#1B2A3A' : 'rgba(235,246,255,.97)';
-        const RAIL_SUB = isDay() ? '#46586E' : 'rgba(196,218,240,.95)';
         for (let i = 0; i < n; i++) {
           if (i >= fits) break;   // 实在放不下：先保证每条不叠，后面几条宁可不摆
           const m = MOM[i];
@@ -1810,28 +1491,25 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           const ty = top + i * gap;
           ctx.fillStyle = 'rgba(150,192,238,.30)';
           ctx.fillRect(18, ty - 9, 2, 17);
-          ctx.font = '13px ' + FONT;
-          exactFill(ctx, RAIL_INK);
+          ctx.font = '11.5px ' + FONT;
+          ctx.fillStyle = 'rgba(226,242,255,.88)';
           const nameW = ctx.measureText(m.label).width;
           ctx.fillText(m.label, 26, ty);
           if (showSub) {
-            ctx.font = '12px ' + FONT;
-            exactFill(ctx, RAIL_SUB);
-            ctx.fillText(ds + '　' + m.sub, 26, ty + 15);
+            ctx.font = '9.5px ' + FONT;
+            ctx.fillStyle = 'rgba(160,190,220,.84)';
+            ctx.fillText(ds + '　' + m.sub, 26, ty + 12);
           } else {
             // 挤得只放得下一行：日期跟在名字后面，别让它整个消失。
-            ctx.font = '12px ' + FONT;
-            exactFill(ctx, RAIL_SUB);
+            ctx.font = '9.5px ' + FONT;
+            ctx.fillStyle = 'rgba(160,190,220,.80)';
             ctx.fillText(ds, 26 + nameW + 8, ty);
           }
         }
-        ctx.restore();
         if (railMore > 0) {
-          ctx.save(); ctx.globalAlpha = 1;
-          ctx.font = '12px ' + FONT;
-          exactFill(ctx, RAIL_SUB);
+          ctx.font = '9.5px ' + FONT;
+          ctx.fillStyle = 'rgba(150,180,210,.66)';
           ctx.fillText('还有 ' + railMore + ' 条', 26, Math.min(H - 30, top + fits * gap));
-          ctx.restore();
         }
         return;
       }
@@ -1933,8 +1611,8 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           ctx.fillStyle = 'rgba(238,249,255,.97)';
           ctx.fillText(label, x, y);
           ctx.font = '9.5px ' + FONT;
-          ctx.fillStyle = 'rgba(196,218,240,.95)';
-          ctx.fillText(sub, x, y + 11);
+          ctx.fillStyle = 'rgba(160,190,220,.84)';
+          ctx.fillText(sub, x, y + 12);
           ctx.globalAlpha = 1;
         } else if (MOM.length === 1) {
           // 只有一条刻度：不摆一整列再拉一根长引线（一条孤零零的字谁看都觉得图坏了），
@@ -1943,10 +1621,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           if (guideOn) {
             // 什么都不画
           } else {
-          ctx.font = '12px ' + FONT;
-          const wLabel = ctx.measureText(label).width;
-          ctx.font = '10px ' + FONT;
-          const bw = Math.max(wLabel, ctx.measureText(sub).width) + 20;
+          const bw = Math.max(label.length * 12.6, sub.length * 9.6) + 14;
           // 贴着锚点往外摆：朝圆盘外侧退 26px，不往盘心那堆点里挤。
           const vx = ax - sx(0), vy = ay - sy(0);
           const vl = Math.hypot(vx, vy) || 1;
@@ -1957,16 +1632,15 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           ctx.strokeStyle = `rgba(150,192,238,${0.26 * ease})`; ctx.lineWidth = 0.8; ctx.stroke();
           ctx.beginPath(); ctx.arc(ax, ay, 2.2, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(178,220,255,${0.85 * ease})`; ctx.fill();
-          tipBox(ctx, lx - 8, ly - 14, bw + 4, 38);
+          ctx.fillStyle = 'rgba(6,10,18,.82)';
+          ctx.fillRect(lx - 8, ly - 14, bw + 4, 32);
           ctx.textAlign = 'left';
           ctx.font = '12px ' + FONT;
-          exactFill(ctx, TIP.ink());
-          ctx.globalAlpha = ease;
+          ctx.fillStyle = `rgba(232,246,255,${0.94 * ease})`;
           ctx.fillText(label, lx, ly);
-          ctx.font = '10px ' + FONT;
-          exactFill(ctx, TIP.sub());
-          ctx.fillText(sub, lx, ly + 16);
-          ctx.globalAlpha = 1;
+          ctx.font = '9px ' + FONT;
+          ctx.fillStyle = `rgba(160,190,220,${0.84 * ease})`;
+          ctx.fillText(sub, lx, ly + 12);
           }
         } else {
           if (W < 700) return;   // 手机窄屏：停播后的左栏改成抽屉里的清单
@@ -1985,17 +1659,16 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           ctx.fillStyle = `rgba(178,220,255,${0.85 * ease})`; ctx.fill();
           // 垫底：引线会从字背后穿过去
           ctx.fillStyle = 'rgba(6,10,18,.66)';
-          ctx.fillRect(colX - 5, ty - 14, lineW + 22, 18);
+          ctx.fillRect(colX - 5, ty - 14, lineW + 10, railShowSub ? 28 : 18);
           ctx.textAlign = 'left';
-          // 停播后一行说完：名字 + 日期（2026-12-05 用户定案「播放时两行、播完一行，
-          // 但日期得在」）。日期不能丢——上一版每行都带着它。
           ctx.font = '12px ' + FONT;
           ctx.fillStyle = `rgba(232,246,255,${0.94 * ease})`;
           ctx.fillText(label, colX, ty - 1);
-          const lw = ctx.measureText(label).width;
-          ctx.font = '10px ' + FONT;
-          ctx.fillStyle = `rgba(172,200,226,${0.9 * ease})`;
-          ctx.fillText(ds, colX + lw + 8, ty - 1);
+          if (railShowSub) {
+            ctx.font = '9px ' + FONT;
+            ctx.fillStyle = `rgba(160,190,220,${0.84 * ease})`;
+            ctx.fillText(sub, colX, ty + 12);
+          }
         }
       });
     })();
@@ -2013,12 +1686,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         .map((k) => (V.sectors.find((s) => s.key === k) || {}).label || '')
         .filter(Boolean);
       const line = `${visCount()} 颗${names.length ? ' · ' + names.join(' / ') : ''}`;
-      ctx.font = '12.5px ' + FONT;
+      ctx.font = '10.5px ' + FONT;
       ctx.textAlign = 'left';
       const tw = ctx.measureText(line).width;
       ctx.fillStyle = 'rgba(4,8,15,.62)';
       ctx.fillRect(22, H - 34, tw + 16, 20);
-      ctx.fillStyle = 'rgba(188,210,236,.92)';
+      ctx.fillStyle = 'rgba(150,183,214,.62)';
       ctx.fillText(line, 30, H - 20);
       ctx.textAlign = 'left';
     }
@@ -2054,9 +1727,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         ctx.beginPath(); ctx.arc(x, y, 19, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(150,205,255,.12)';
         ctx.lineWidth = 1; ctx.stroke();
-        ctx.font = '12px ' + FONT;
+        ctx.font = '9px ' + FONT;
         ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(216,238,255,.96)';
+        ctx.fillStyle = 'rgba(205,232,255,.86)';
         ctx.fillText(String(i + 1), x, y - 18);
         ctx.textAlign = 'left';
       }
@@ -2064,11 +1737,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         // 这句话摆下缘居中：那儿空，不压在点和字上。
         // 它正好落在最外面那圈刻度上，所以先垫一小条底——不然字和刻度互相划。
         const tip = '这三颗是她最近留下的。点一颗看看。';
-        ctx.font = '13px ' + FONT;
+        ctx.font = '11.5px ' + FONT;
         ctx.textAlign = 'center';
         const tw = ctx.measureText(tip).width;
-        tipBox(ctx, sx(0) - tw / 2 - 10, H - 104 - 14, tw + 20, 22);
-        exactFill(ctx, TIP.ink());
+        ctx.fillStyle = 'rgba(4,8,15,.78)';
+        ctx.fillRect(sx(0) - tw / 2 - 10, H - 104 - 12, tw + 20, 19);
+        ctx.fillStyle = 'rgba(190,220,250,.86)';
         ctx.fillText(tip, sx(0), H - 104);
         ctx.textAlign = 'left';
       }
@@ -2090,11 +1764,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           ctx.beginPath(); ctx.arc(fx, fy, 9, 0, Math.PI * 2);
           ctx.strokeStyle = 'rgba(210,240,255,.95)'; ctx.lineWidth = 1.6; ctx.stroke();
           const tip = '就在这儿';
-          ctx.font = '13px ' + FONT;
+          ctx.font = '11.5px ' + FONT;
           ctx.textAlign = 'center';
           const tw2 = ctx.measureText(tip).width;
-          tipBox(ctx, fx - tw2 / 2 - 8, fy - 40 - 14, tw2 + 16, 21);
-          exactFill(ctx, TIP.ink());
+          ctx.fillStyle = 'rgba(8,13,22,.86)';
+          ctx.fillRect(fx - tw2 / 2 - 8, fy - 40 - 12, tw2 + 16, 18);
+          ctx.fillStyle = 'rgba(205,238,255,.95)';
           ctx.fillText(tip, fx, fy - 40);
           ctx.textAlign = 'left';
           ctx.restore();
@@ -2217,7 +1892,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       selfLayer = document.createElement('canvas');
       selfLayer.width = Math.max(1, Math.round(W * DPR));
       selfLayer.height = Math.max(1, Math.round(H * DPR));
-      selfCtx = themedCtx(selfLayer.getContext('2d'));
+      selfCtx = selfLayer.getContext('2d');
       selfCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
     if (selfTick++ % 2 === 0) {
@@ -2229,9 +1904,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       try { drawSelfBody(g); } finally { ctx = main; }
     }
     ctx.save();
-    ctx.globalCompositeOperation = glowComp();
-    // 日间：她是浅底上的一层淡影（不加色、也不压黑），压到 55% 贴回去。
-    if (isDay()) ctx.globalAlpha = 0.38;
+    ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(selfLayer, 0, 0, W, H);
     ctx.restore();
   }
@@ -2367,14 +2040,13 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     const N = 128;
     const c = document.createElement('canvas');
     c.width = N; c.height = N;
-    const g2 = themedCtx(c.getContext('2d'));
+    const g2 = c.getContext('2d');
     if (!g2 || !g2.createRadialGradient) { glowSprites.set(key, null); return null; }
     const gr = N / 2;
     const inner = gr * (0.5 / (solid ? 7 : 5));
     const grad = g2.createRadialGradient(gr, gr, inner, gr, gr, gr);
-    const gk = glowK();
-    grad.addColorStop(0, hexA(col, (solid ? .30 : .16) * gk));
-    grad.addColorStop(.32, hexA(col, (solid ? .10 : .05) * gk));
+    grad.addColorStop(0, hexA(col, solid ? .30 : .16));
+    grad.addColorStop(.32, hexA(col, solid ? .10 : .05));
     grad.addColorStop(1, hexA(col, 0));
     g2.fillStyle = grad;
     g2.fillRect(0, 0, N, N);
@@ -2383,7 +2055,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   }
 
   function drawNode(n, breath, focus, lensSet) {
-    const col = kindColor(n.kind) || '#8fa4bd';
+    const col = KIND_COLOR[n.kind] || '#8fa4bd';
     const decay = decayOf(n);
     // 淡忘的样子：变暗、变小、慢慢往外飘——不是删掉，是退到边上
     const [x, y] = posOf(n);
@@ -2457,13 +2129,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const gr = rad * (n.solid ? 7 : 5);
       const sp = glowSprite(col, n.solid);
       ctx.save();
-      ctx.globalCompositeOperation = glowComp();
+      ctx.globalCompositeOperation = 'lighter';
       if (sp) ctx.drawImage(sp, x - gr, y - gr, gr * 2, gr * 2);
       else {
-        const gk = glowK();
         const glow = ctx.createRadialGradient(x, y, rad * .5, x, y, gr);
-        glow.addColorStop(0, hexA(col, (n.solid ? .30 : .16) * gk));
-        glow.addColorStop(.32, hexA(col, (n.solid ? .10 : .05) * gk));
+        glow.addColorStop(0, hexA(col, n.solid ? .30 : .16));
+        glow.addColorStop(.32, hexA(col, n.solid ? .10 : .05));
         glow.addColorStop(1, hexA(col, 0));
         ctx.fillStyle = glow;
         ctx.beginPath(); ctx.arc(x, y, gr, 0, Math.PI * 2); ctx.fill();
@@ -2473,25 +2144,22 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
 
     // 鼠标扫过时补一层柔光 + 一圈亮环：只加光，不动大小和位置——只是告诉人「这颗能点」。
     // 2026-11-27 用户说微光不够明显：光晕提到 .52、半径 4.4 倍，再补一圈实线亮环 + 外层虚环。
-    const hoverOn = !pbMode && (hover === n || (hoverNode === n && hoverA > 0.02));
-    if (hoverOn) {
-      const ha = hover === n ? Math.max(0.05, hoverA) : hoverA;
+    if (hover === n && !pbMode) {
       const hr = rad * 4.4;
-      const gk = glowK();
       const hg = ctx.createRadialGradient(x, y, rad * .5, x, y, hr);
-      hg.addColorStop(0, hexA(col, .52 * gk * ha));
-      hg.addColorStop(.38, hexA(col, .20 * gk * ha));
+      hg.addColorStop(0, hexA(col, .52));
+      hg.addColorStop(.38, hexA(col, .20));
       hg.addColorStop(1, hexA(col, 0));
       ctx.save();
-      ctx.globalCompositeOperation = glowComp();
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = hg;
       ctx.beginPath(); ctx.arc(x, y, hr, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       ctx.save();
       ctx.beginPath(); ctx.arc(x, y, rad + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = hexA(col, .95 * ha); ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = hexA(col, .95); ctx.lineWidth = 1.6; ctx.stroke();
       ctx.beginPath(); ctx.arc(x, y, rad + 10, 0, Math.PI * 2);
-      ctx.setLineDash([2, 4]); ctx.strokeStyle = hexA(col, .45 * ha); ctx.lineWidth = 1; ctx.stroke();
+      ctx.setLineDash([2, 4]); ctx.strokeStyle = hexA(col, .45); ctx.lineWidth = 1; ctx.stroke();
       ctx.restore();
     }
 
@@ -2514,16 +2182,10 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     }
     ctx.fillStyle = hexA(col, n.solid ? 0.95 : 0.78);
     // 回放里不叠外发光：每颗点都是同一套「亮，但不出光晕」，从头到尾一个样。
-    // 日间也不发光（白底上光是脏的），改由下面那圈描边给边缘。
     ctx.shadowColor = hexA(col, 0.9);
-    ctx.shadowBlur = (pbMode || isDay()) ? 0 : (n.solid ? 16 : 8);
+    ctx.shadowBlur = pbMode ? 0 : (n.solid ? 16 : 8);
     ctx.fill();
     ctx.shadowBlur = 0;
-    if (isDay()) {
-      ctx.strokeStyle = hexA(col, 0.9);
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
 
     if (n.kind === 'self') {
       ctx.beginPath(); ctx.arc(x, y, rad * 0.52, 0, Math.PI * 2);
@@ -2599,14 +2261,11 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const max = full ? 40 : 14;
       if (label.length > max) label = label.slice(0, max) + '…';
       const lx = x + rad + 7, ly = y + 3.5;
-      // 2026-12-03：字号提到 12.5/13（原来 11/11.5，缩放后基本读不出来）。
-      // 占位宽度改成真量一遍：估计值按 11px 的 0.6em 算的，字号一变大就偏小，
-      // 相邻两条标签会叠在一起——"防重叠"变成"看着像没防"。
-      ctx.font = (n.solid || isFocus ? '13px ' : '12.5px ') + FONT;
-      if (claimLabel(lx, ly, ctx.measureText(label).width)) {
+      if (claimLabel(lx, ly, label.length * (full ? 6.6 : 7))) {
+        ctx.font = (n.solid || isFocus ? '11.5px ' : '11px ') + FONT;
         ctx.fillStyle = isFocus ? 'rgba(240,250,255,1)'
-                      : n.solid ? 'rgba(226,244,255,.96)'
-                      : 'rgba(196,216,238,.92)';
+                      : n.solid ? 'rgba(226,244,255,.94)'
+                      : 'rgba(170,195,220,.72)';
         ctx.fillText(label, lx, ly);
       }
     }
@@ -2625,13 +2284,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   }
 
   function hexA(hex, a) {
-    // 调色板取出来的颜色带 @ 前缀（已经是目标主题的数值），原样透传、不再被 dayTone 映射一次。
-    let hex2 = String(hex || '');
-    const pre = hex2.charAt(0) === '@' ? '@' : '';
-    if (pre) hex2 = hex2.slice(1);
-    const h = hex2.replace('#', '');
+    const h = hex.replace('#', '');
     const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
-    return pre + `rgba(${r},${g},${b},${a})`;
+    return `rgba(${r},${g},${b},${a})`;
   }
 
   const nodeById = (id) => V.nodes.find((n) => n.id === id);
@@ -2989,9 +2644,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     const p = document.getElementById('panel');
     if (!n) { p.classList.remove('on'); return; }
     p.classList.add('on');
-    p.classList.remove('packed');
-    const pc = document.getElementById('pcollapse');
-    if (pc) { pc.setAttribute('aria-expanded', 'true'); pc.setAttribute('aria-label', '收起详情面板'); }
     // 面板盖住右边 348px。被盖住的点挪到面板左边一点点就够了——
     // 早先的版本把它挪到「左半边正中」，一放大整张盘都被推出屏幕，
     // 顺着线看下一个点的意思反而没了。
@@ -3132,17 +2784,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     }
     function place() {
       if (placed) return;
-      // 窄屏没有左上那张卡了，它的信息不能跟着消失：
-      // 跨度/天数、四段阶段、六行计数、体检三钮全搬进「概况」；图例进「筛选」。
-      panes.overview.append(
-        document.getElementById('spanline'),
-        document.getElementById('stages'),
-        document.getElementById('stats'),
-        document.getElementById('lens'));
-      panes.filter.append(document.getElementById('legendbox'));
+      panes.overview.append(document.getElementById('stages'), document.getElementById('stats'),
+        document.getElementById('legend'));
       const mom = momentsList();
       // 左栏在窄屏被藏了，那七条「第一次」搬到这儿；空数据时整块不出现
       if (mom) panes.overview.append(mom);
+      panes.filter.append(document.getElementById('lens'));
       panes.units.append(document.getElementById('unitbtns'), document.getElementById('unitsub'));
       const q = document.getElementById('mfindq');
       if (q) q.placeholder = '搜一句话 / 一个人';
@@ -3151,13 +2798,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     function restore() {
       if (!placed) return;
       const railgap = document.getElementById('railgap');
-      const body = document.getElementById('hudbody');
-      for (const id of ['stages', 'stats', 'lens']) body.insertBefore(document.getElementById(id), railgap);
-      // 跨度那一行回到标题下面（它本来就在 #hudbody 第一位）
-      const span = document.getElementById('spanline');
-      body.insertBefore(span, body.firstChild);
-      body.append(document.getElementById('unitbtns'), document.getElementById('unitsub'));
-      document.body.insertBefore(document.getElementById('legendbox'), document.getElementById('bar'));
+      for (const id of ['stages', 'stats', 'lens']) hud.insertBefore(document.getElementById(id), railgap);
+      hud.append(document.getElementById('unitbtns'), document.getElementById('unitsub'));
+      document.body.insertBefore(document.getElementById('legend'), document.getElementById('bar'));
       const q = document.getElementById('mfindq');
       if (q) q.placeholder = '搜一句话 / 一个人（也能写 kind:判断 topic:梦）';
       placed = false;
@@ -3375,7 +3018,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     const out = document.createElement('canvas');
     out.width = cv.width; out.height = cv.height + (HEAD + FOOT) * DPR;
     const g2 = out.getContext('2d');
-    g2.fillStyle = '#04080f'; g2.fillRect(0, 0, out.width, out.height);
+    g2.fillStyle = '#05070d'; g2.fillRect(0, 0, out.width, out.height);
     g2.drawImage(cv, 0, HEAD * DPR);
     g2.setTransform(DPR, 0, 0, DPR, 0, 0);
 
@@ -3394,7 +3037,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     g2.fillStyle = 'rgba(226,241,255,.94)';
     const who = (V.meta.name ? V.meta.name + ' 的' : '') + '记忆星图';
     g2.fillText(who, 24, 25);
-    g2.font = '12.5px ' + FONT;
+    g2.font = '10.5px ' + FONT;
     g2.fillStyle = 'rgba(150,183,214,.78)';
     g2.fillText(`跨度 ${V.meta.days} 天 · 节点 ${V.nodes.length} · 连线 ${V.edges.length}`, 24, 42);
 
@@ -3402,7 +3045,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     g2.fillStyle = 'rgba(4,8,15,1)';
     g2.fillRect(0, H, W, FOOT);
     g2.textAlign = 'left';
-    g2.font = '12.5px ' + FONT;
+    g2.font = '10.5px ' + FONT;
     let lx = 24;
     const kinds = [];
     for (const n of V.nodes) {
@@ -3442,51 +3085,36 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
 
   const legend = document.getElementById('legend');
   legend.innerHTML = '';
-  // 2026-12-03：色值改走主题变量——图例和画布上的点必须同色，
-  // 而日间那套是要压暗的（浅底上 #6fc8ff 几乎看不见）。
-  const dot = (bg, label, extra) =>
-    '<span><i style="background:' + bg + ';' + (extra || '') + '"></i>' + label + '</span>';
 
   if ((V.nodes || []).some((n) => n.unsettled)) {
     legend.insertAdjacentHTML('beforeend',
-      dot('transparent', '还没定下来', 'border:1px dashed var(--k-unsettled)'));
+      '<span><i style="background:transparent;border:1px dashed #b79dff"></i>还没定下来</span>');
   }
   if ((V.edges || []).some((e) => e.kind === 'conflict')) {
-    legend.insertAdjacentHTML('beforeend', dot('var(--k-conflict)', '两条判断打架'));
+    legend.insertAdjacentHTML('beforeend',
+      '<span><i style="background:#ff9a5c;box-shadow:0 0 8px rgba(255,154,92,.7)"></i>两条判断打架</span>');
   }
   if ((V.meta.absences || []).length) {
-    legend.insertAdjacentHTML('beforeend', dot('var(--k-absent)', '你不在的那几天'));
+    legend.insertAdjacentHTML('beforeend',
+      '<span><i style="background:rgba(200,228,255,.55);box-shadow:0 0 8px rgba(200,228,255,.5)"></i>你不在的那几天</span>');
   }
   // 图例只解释图上真有的东西。空盘上摆六种点，等于六次「你没有」。
   for (const [k, name] of Object.entries(KIND_NAME)) {
     if (k === 'said') continue;
     if (!(V.nodes || []).some((n) => n.kind === k)) continue;
-    legend.insertAdjacentHTML('beforeend', dot('var(--k-' + k + ',' + KIND_COLOR[k] + ')', name));
+    legend.insertAdjacentHTML('beforeend',
+      `<span><i style="background:${KIND_COLOR[k]};box-shadow:0 0 8px ${KIND_COLOR[k]}"></i>${name}</span>`);
   }
   const hasSolid = (V.nodes || []).some((n) => n.solid);
   const hasRefuted = (V.nodes || []).some((n) => n.verdict === 'refuted');
   if (hasSolid || hasRefuted) {
     legend.insertAdjacentHTML('beforeend',
+      `<span style="color:#8fb4d0">｜</span>` +
       (hasSolid ? '<span>实心大点＝固化</span>' : '') +
       (hasRefuted ? '<span>红斜杠＝被推翻</span>' : ''));
   }
   if (!legend.children.length) {
-    legend.insertAdjacentHTML('beforeend', '<span>还没有能画成点的东西</span>');
-  }
-
-  // ── 折叠（2026-12-03；2026-12-05 只留详情面板）
-  // 主题切换已删：只剩深空一套，不再需要换色、作废烘焙层或遮罩过渡。
-  {
-    const panelEl = document.getElementById('panel');
-    const pBtn = document.getElementById('pcollapse');
-    if (panelEl && pBtn) {
-      pBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const packed = panelEl.classList.toggle('packed');
-        pBtn.setAttribute('aria-expanded', packed ? 'false' : 'true');
-        pBtn.setAttribute('aria-label', packed ? '展开详情面板' : '收起详情面板');
-      });
-    }
+    legend.insertAdjacentHTML('beforeend', '<span style="color:#6f8aa4">还没有能画成点的东西</span>');
   }
 
   // 第一次打开、盘上东西还少：给三个引导圈。教一次够了——点过任意一下就把这记号写进本地。
@@ -3525,22 +3153,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   // 只排一帧再等，截图时画布还是空的。
   ready = true;
   if (/static/i.test(location.href)) { growT = 1; draw(); drawHolo(); window.__frozen = 1; }
-  // 离线 demo 用：把一条「两条判断打架」的连线悬停住，好核对 tooltip 的两套皮肤。
-  if (window.__DEMO_HOVER__) {
-    const e0 = (V.edges || []).find((e) => e.kind === 'conflict') || (V.edges || [])[0];
-    if (e0) {
-      hoverEdge = e0;
-      mouseAt = [Math.round(W * 0.5), Math.round(H * 0.28)];
-      requestDraw();
-    }
-  }
-  // 离线 demo 用：把窄屏底部抽屉拉开，好核对「概况」里搬进去的数字。
-  if (window.__DEMO_SHEET__) document.body.classList.add('mopen');
-  // 离线 demo 用（生产页面里没有这个变量）：把详情面板打开，好核对排版。
-  if (window.__DEMO_PANEL__) {
-    const n0 = V.nodes.find((n) => n.kind === 'belief' && n.solid) || V.nodes.find((n) => n.kind === 'belief') || V.nodes[0];
-    if (n0) showPanel(n0);
-  }
   if (/showpanel/i.test(location.href)) { const n0 = V.nodes.find((n) => n.unsettled) || V.nodes.find((n) => n.kind === 'self') || V.nodes.find((n) => n.solid && !n.verdict) || V.nodes[0]; if (n0) showPanel(n0); }
   else requestDraw();
   setTimeout(() => { document.getElementById('hint').style.opacity = 0; }, 7000);
@@ -3557,7 +3169,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
 
     const box = document.createElement('div');
     box.id = 'mfind';
-    box.innerHTML = '<input id="mfindq" type="text" placeholder="搜一句话 / 一个人" autocomplete="off" spellcheck="false" aria-label="搜索记忆">';
+    box.innerHTML = '<input id="mfindq" type="text" placeholder="搜一句话 / 一个人（也能写 kind:判断 topic:梦）" autocomplete="off" spellcheck="false" aria-label="搜索记忆">';
     tabs.appendChild(box);
     const q = box.querySelector('input');
 
