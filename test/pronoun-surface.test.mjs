@@ -37,6 +37,7 @@ import { registerLook } from '../lib/look.js'
 import { registerSpeak } from '../lib/speak.js'
 import { registerRecall } from '../lib/recall.js'
 import { registerSoul } from '../lib/soul.js'
+import { registerScene } from '../lib/scene.js'
 import { registerHerDiary } from '../lib/herdiary.js'
 import { registerHerPeople } from '../lib/herpeople.js'
 import { registerHerPerson } from '../lib/herperson.js'
@@ -95,6 +96,7 @@ function registerAllTools(root) {
     registerSpeak(ctx, { root, client: {}, speakEnabled: true })
     registerRecall(ctx, { root })
     registerSoul(ctx, { root })
+    registerScene(ctx, { root, enabled: true })
     registerHerDiary(ctx, { root })
     registerHerPeople(ctx, { root })
     registerHerPerson(ctx, { root })

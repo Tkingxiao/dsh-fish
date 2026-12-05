@@ -41,6 +41,8 @@ export type SystemOnlyEventType =
   | 'ask'
   | 'heard'
   | 'comment'
+  | 'mood'
+  | 'scene'
 
 export type EventType = HerEventType | SystemOnlyEventType
 

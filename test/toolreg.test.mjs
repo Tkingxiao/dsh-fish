@@ -36,7 +36,7 @@ import { defineTool } from '../lib/tool.js'
  * 她自己记人）。
  */
 const ALL_TOOLS = [
-  'growth_commit', 'her_recall', 'her_soul', 'her_stance', 'her_people', 'her_person', 'her_diary', 'her_leave', 'her_note',
+  'growth_commit', 'her_recall', 'her_soul', 'her_scene', 'her_stance', 'her_people', 'her_person', 'her_diary', 'her_leave', 'her_note',
   'her_appoint', 'her_make', 'her_work',
   'bili_look', 'bili_watch', 'bili_sub', 'bili_speak', 'ask_owner', 'ask_pronoun', 'her_dream',
   'bring_back', 'her_say',
