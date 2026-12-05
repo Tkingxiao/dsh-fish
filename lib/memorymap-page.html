@@ -62,7 +62,11 @@
      上一版是 250px 的纯文字列、没有卡片底：星盘是主角，这栏只贴着左边站着。
      卡片版（300px + 底色/描边/阴影/内部滚动）在 1024px 以下会把盘心压到右边，
      2026-12-04 用户截图反馈「左侧边栏直接挡得什么也看不到」，所以改回文字列。
-     宽度只比上一版多 8px，给 13px 的字号留位置（上一版是 10.5–11.5px）。 */
+     字号与上一版一致（10–11.5px）：放大过一轮，2026-12-05 用户对比旧版后要求退回。 */
+  /* 左侧暗晕：文字保持实心，只在背后垫一层很淡的暗，让盘上的线不穿字。
+     层级卡在画布（#glc z6）与 HUD（z10）之间；纯装饰层，不截鼠标。 */
+  #hudveil{position:fixed;left:0;top:0;width:360px;height:100vh;pointer-events:none;z-index:7;
+    background:linear-gradient(100deg,rgba(3,8,14,.86) 0%,rgba(3,8,14,.66) 55%,rgba(3,8,14,.18) 84%,rgba(3,8,14,0) 100%)}
   #hud{position:fixed;left:26px;top:22px;z-index:10;width:250px;
     display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
   #hudhead{display:flex;align-items:flex-start;gap:8px;width:100%}
@@ -121,7 +125,7 @@
   #panel.packed #pcollapse{position:static;margin:0}
   #panel .kind{font-size:var(--fs-head);line-height:1.4;font-weight:600;letter-spacing:.06em;
     color:var(--hot);padding-right:40px}
-  #panel .txt{margin-top:10px;font-size:12.5px;line-height:1.8;color:var(--fg);
+  #panel .txt{margin-top:10px;font-size:13px;line-height:1.8;color:var(--fg);
     white-space:pre-wrap;word-break:break-word;font-family:var(--mono)}
   #panel .rows{margin-top:16px;border-top:1px solid var(--line2);padding-top:14px;
     font-size:var(--fs-meta);line-height:1.8;color:var(--fg2)}
@@ -147,30 +151,30 @@
     font-size:var(--fs-meta);line-height:1.8;color:var(--fg2)}
   #plife i{display:block;font-style:normal;font-size:var(--fs-small);color:var(--fg3);margin-bottom:5px}
 
-  /* 单位 / 体检 / 四段：都是 13px 起步的钮 */
-  #unitbtns{margin-top:14px;display:flex;gap:4px;flex-wrap:wrap}
+  /* 单位钮：上一版是 10px、4px 7px，放大过一轮后整栏显胖，2026-12-05 退回 */
+  #unitbtns{margin-top:13px;display:flex;gap:3px;flex-wrap:wrap}
   #unitbtns button{border:1px solid var(--line);background:var(--field);color:var(--fg2);
-    font:13px/1 var(--mono);padding:6px 10px;border-radius:8px;cursor:pointer;letter-spacing:.02em}
+    font:10px/1 var(--mono);padding:4px 7px;border-radius:5px;cursor:pointer;letter-spacing:.04em}
   #unitbtns button:hover{border-color:var(--accent);color:var(--fg)}
   #unitbtns button.on{color:var(--hot);border-color:var(--accent);background:var(--card2)}
   #unitsub{margin-top:8px;font-size:var(--fs-small);color:var(--fg2);letter-spacing:.02em}
-  #winchip{display:none;margin-top:8px;font-size:var(--fs-small);letter-spacing:.02em;color:var(--fg2);
-    background:var(--field);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;
-    font-family:inherit;line-height:1.4}
+  #winchip{display:none;margin-top:7px;font-size:10px;letter-spacing:.06em;color:var(--fg2);
+    background:var(--field);border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer;
+    font-family:inherit;line-height:1.3}
   #winchip.on{display:inline-block}
   #winchip:hover{border-color:var(--accent);color:var(--fg)}
-  #stages{margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;
-    font-size:13px;line-height:1.6;color:var(--fg3)}
-  #stages button{padding:2px 4px;border:0;background:transparent;color:var(--fg3);
-    font:13px/1.6 var(--mono);cursor:pointer;border-radius:6px}
+  #stages{margin-top:6px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;
+    font:10px/1.5 var(--mono);color:var(--fg3)}
+  #stages button{padding:0;border:0;background:transparent;color:var(--fg3);
+    font:10px/1.5 var(--mono);cursor:pointer;border-radius:0}
   #stages button:hover{color:var(--fg)}
   #stages button.on{color:var(--hot);background:var(--field);font-weight:600}
   #stages span{color:var(--fg3)}
   /* 三颗计数排成一行（2026-12-05 用户定案）：不换行、字号与内边距收小一点，
      250px 的栏宽刚好放得下「快忘了的 140 / 被推翻的 46 / 互相矛盾的 253」。 */
   #lens{margin-top:10px;display:flex;gap:5px;flex-wrap:nowrap}
-  #lens button{display:inline-flex;gap:4px;align-items:center;padding:4px 7px;white-space:nowrap;
-    font:11px/1.5 var(--mono);border:1px solid var(--line);border-radius:999px;
+  #lens button{display:inline-flex;gap:4px;align-items:center;padding:3px 7px;white-space:nowrap;
+    font:10.5px/1.6 var(--mono);border:1px solid var(--line);border-radius:999px;
     background:var(--field);color:var(--fg2);cursor:pointer}
   #lens button b{color:var(--hot);font-weight:600}
   #lens button:hover{border-color:var(--accent);color:var(--fg)}
@@ -387,6 +391,7 @@
 <canvas id="glc" width="300" height="300"></canvas>
 <div id="scan"></div>
 
+<div id="hudveil"></div>
 <div id="hud">
   <div id="hudhead">
     <div class="who" id="who">记忆星图</div>
