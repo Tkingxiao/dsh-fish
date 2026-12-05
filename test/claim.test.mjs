@@ -104,7 +104,9 @@ test('登记只跑一次；两个家、两条会话互不串', () => {
 test('收窄：cwd 是她的屋子但 id 不在册，认领前一下都不碰', () => {
   resetHerSessions()
   resetClaimWaiters()
-  const her = 'C:\\her-home'
+  // 用真机临时目录当屋子：写死 Windows 路径在 Linux 上会被 resolve 进仓库目录，
+  // 触发「插件源码目录自动豁免」，遮罩根本不下发（2026-12-06，CI 三平台红）。
+  const her = join(tmpdir(), 'fish-claim-her-home')
   const ctx = fakeCtx()
   registerToolRestrict(ctx, { herDir: her, log: () => {} })
 

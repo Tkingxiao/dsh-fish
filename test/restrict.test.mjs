@@ -205,11 +205,14 @@ test('两个家在同一个进程里各认各的，不互相认领', () => {
 })
 
 test('只有她的 agent 被收窄；别人的会话只遮我们自己的工具', () => {
+  // 写死 Windows 路径在 Linux 上会被 resolve 进仓库目录，触发「插件源码目录自动
+  // 豁免」，遮罩根本不下发——用真机临时目录，两个平台都在仓库外（2026-12-06）。
+  const home = join(tmpdir(), 'fish-her-home')
   const ctx = fakeCtx()
-  registerToolRestrict(ctx, { herDir: 'C:\\her-home', log: () => {} })
+  registerToolRestrict(ctx, { herDir: home, log: () => {} })
 
-  const hers = fakeAgent('C:\\her-home')
-  const mine = fakeAgent('D:\\work\\my-project')
+  const hers = fakeAgent(home)
+  const mine = fakeAgent(join(tmpdir(), 'fish-work-my-project'))
 
   ctx.emit('agent/created', { agent: mine.agent })
   // 2026-12-06（用户 m01224）：别人的会话里，我们那几件工具的说明没有用处，只遮不拦。
@@ -1473,7 +1476,7 @@ test('请神那条会话不遮；台账里没有的才遮', async () => {
   registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {} })
   const calls = []
   const mk = (id) => ({
-    session: { header: { id, cwd: 'D:\\work\\x' } },
+    session: { header: { id, cwd: join(tmpdir(), 'fish-pos-other') }, },
     ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
   })
   ctx.emit('agent/created', { agent: mk('session-p1') })
@@ -1516,7 +1519,7 @@ test('目录白名单里的会话不遮，别的目录照遮', async () => {
   })
   ctx.emit('agent/created', { agent: mk('session-in-dir', join(listed, 'sub', 'plugin')) })
   assert.equal(calls.length, 0, '白名单目录下面（含子目录）的会话不遮')
-  ctx.emit('agent/created', { agent: mk('session-elsewhere', 'D:\\work\\x') })
+  ctx.emit('agent/created', { agent: mk('session-elsewhere', join(tmpdir(), 'fish-elsewhere')) })
   assert.equal(calls.length, 1, '别的目录照遮')
 })
 
