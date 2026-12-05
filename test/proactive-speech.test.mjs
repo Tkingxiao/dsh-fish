@@ -163,6 +163,17 @@ test('只调工具没写正文：这一轮留着，不折、不记开口', async
   assert.equal(r.folded, 0)
   assert.ok(r.logs.some((l) => l.includes('做了件事')))
   assert.match(r.section, /落进你们俩这条对话里/)
+  // 2026-12-05（外部报告「点点 30 分钟唤醒」）：这一类也要记账，否则四道闸都看不见它。
+  assert.ok(r.meta.includes('proactive-tool'), '动手轮要落 proactive-tool:，不能什么都不写')
+})
+
+test('发送工具排了队、还没发出去：也记成「醒着没跟人说话」，不能绕过封顶（2026-12-05）', async () => {
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', value: { ok: true, queued: true } })
+  assert.ok(!r.meta.includes('proactive-turn'), '排着队不算开口')
+  assert.ok(!r.meta.includes('proactive-fail'), '工具没坏，也不算没送到')
+  assert.ok(r.meta.includes('proactive-tool'), '排队轮同样要记账，否则它也会 30 分钟一轮')
+  assert.equal(r.folded, 0)
+  assert.ok(r.logs.some((l) => l.includes('排着队')))
 })
 
 test('配了 sendTools：发送工具成功就算开口，不折', async () => {
