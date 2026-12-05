@@ -185,6 +185,28 @@ test('星图：同一件事说了两遍，并成一个点，次数累加', async
 
 // 2026-12-03（星图联调）：`voice` 事件带谁说的，星图上却只按 bvid 连到视频——
 // 评论区里别人的话连不到人，「认识人的记忆点」就少了一半。现在两样都连。
+test('星图：判断带分级/来路，画面和心情按天进视图（2026-12-06）', async () => {
+  const at = '2026-11-01T10:00:00.000Z'
+  const events = [
+    { id: 'e1', type: 'scene', ts: at, text: '桌上那杯茶凉了，杯沿有一圈茶渍。', refs: ['b1'] },
+    { id: 'e2', type: 'mood', ts: at, mood: { primary: 'fear', note: '怕这句应得太快' } },
+  ]
+  const base = {
+    beliefs: [], ranked: [{ id: 'b1' }], solid: [], voices: [], people: [], growthDays: 30,
+    beliefsHistory: [{ id: 'b1', text: '他嘴硬。', since: at, status: 'active', stand: 'hold', why: '他每次都先否认，后来自己又做。', basis: ['told'] }],
+  }
+  const v = buildViewData(events, base, [], Date.parse(at) + 86400000)
+  const b = v.nodes.find((n) => n.id === 'b1')
+  assert.equal(b.stand, 'hold')
+  assert.equal(b.why, '他每次都先否认，后来自己又做。')
+  assert.deepEqual(b.basis, ['told'])
+  assert.equal(v.scenes.length, 1)
+  assert.equal(v.scenes[0].refs[0], 'b1')
+  assert.equal(v.moodDays.length, 1)
+  assert.equal(v.moodDays[0].total, 1)
+  assert.equal(v.moodDays[0].counts.fear, 1)
+})
+
 test('星图：评论区里的话也连到说这话的人（2026-12-03）', async () => {
   const { buildViewData } = await import('../lib/memorymap.js')
   const { deriveSelf } = await import('../lib/derive.js')

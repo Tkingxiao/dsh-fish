@@ -354,7 +354,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       278 个测试文件，node --test 直接跑，全量 3929 条
+test/       278 个测试文件，node --test 直接跑，全量 3941 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -400,7 +400,9 @@ node --test
 - **@吴晓观**（交流群 1 群群友）—— 记忆机制思路起点（0.8.6「固化的认知随时间退去」「翻旧事先给清单再给全文」「记忆数字说清口径」），落入本插件时全部独立重写。
 - **@无**（交流群 2 群群友）—— 主观能动性思路起点（「主动性不该是定时器，而是攒够了的冲动」），0.9.0「攒劲与兴趣回灌」据此自研实现。
 - **@Bacon-01** —— 贡献 0.8.6 B 站手机扫码登录与自写零依赖二维码编码器 `lib/qr.js`（[PR #17](https://github.com/mochi-fish/dsh-fish/pull/17)）。
-- **@BBleae**（晴猫）—— 本项目最大的外部贡献者。从 0.8.0 到 1.1.5 横跨十余个版本提交六十多个 PR 与 Issue（匿名 `buvid3`、叫醒间隔、插件消息不误记「他来过」、0.9.9 单版 18 个 PR、1.0「折叠不断来路」三处改进、1.0.7 改名识别与中性代称修正 [#161](https://github.com/mochi-fish/dsh-fish/pull/161)/[#162](https://github.com/mochi-fish/dsh-fish/pull/162)/[#163](https://github.com/mochi-fish/dsh-fish/pull/163)、观测台与客户端分片解耦 [#173](https://github.com/mochi-fish/dsh-fish/pull/173)，以及 1.1.4 的五条：认称呼更严 [#185](https://github.com/mochi-fish/dsh-fish/pull/185)、便条与「翻一翻」照实说 [#186](https://github.com/mochi-fish/dsh-fish/pull/186)、首醒认 `seen:` [#187](https://github.com/mochi-fish/dsh-fish/pull/187)、`her_recall` 翻日记 [#188](https://github.com/mochi-fish/dsh-fish/pull/188)、睡整倍数不吞提醒 [#189](https://github.com/mochi-fish/dsh-fish/pull/189)）。
+- **@BBleae**（晴猫）—— 本项目最大的外部贡献者。从 0.8.0 到 1.2.0 横跨十余个版本提交六十多个 PR 与 Issue（匿名 `buvid3`、叫醒间隔、插件消息不误记「他来过」、0.9.9 单版 18 个 PR、1.0「折叠不断来路」三处改进、1.0.7 改名识别与中性代称修正 [#161](https://github.com/mochi-fish/dsh-fish/pull/161)/[#162](https://github.com/mochi-fish/dsh-fish/pull/162)/[#163](https://github.com/mochi-fish/dsh-fish/pull/163)、观测台与客户端分片解耦 [#173](https://github.com/mochi-fish/dsh-fish/pull/173)，以及 1.1.4 的五条：认称呼更严 [#185](https://github.com/mochi-fish/dsh-fish/pull/185)、便条与「翻一翻」照实说 [#186](https://github.com/mochi-fish/dsh-fish/pull/186)、首醒认 `seen:` [#187](https://github.com/mochi-fish/dsh-fish/pull/187)、`her_recall` 翻日记 [#188](https://github.com/mochi-fish/dsh-fish/pull/188)、睡整倍数不吞提醒 [#189](https://github.com/mochi-fish/dsh-fish/pull/189)；1.1.6–1.1.9 的 `her_person` 第一行写「{T}本人」[#197](https://github.com/mochi-fish/dsh-fish/pull/197)、claim 行与「7 天内记过没有」用同一个钟 [#199](https://github.com/mochi-fish/dsh-fish/pull/199)、桥来信 `heard` 账本与共用会话隐私档 [#206](https://github.com/mochi-fish/dsh-fish/pull/206)；1.2.0 把桥接契约搬进 `docs/桥接契约.md`，并把几条只能靠人记的规矩补成测试 [#210](https://github.com/mochi-fish/dsh-fish/pull/210)）。
+- **@Tkingxiao** —— 1.1.9 的观测站与数据安全加固从 [PR #202](https://github.com/mochi-fish/dsh-fish/pull/202) 来，但不是整包合并：只读观测站（本地 beta、默认关）按他的方案收下；恢复先暂存校验、事件按到达顺序排队、轮次结算防重入这几处，按本项目的队列与备份机制重写后合入；那个 PR 同时混着 WebUI、加固与文档去历史化，三百多个文件没法逐条审，所以没有整体要。判断「写判断时看着哪张图」按他 [issue #194](https://github.com/mochi-fish/dsh-fish/issues/194) 的方向重做成「只认点名的图」；[PR #203](https://github.com/mochi-fish/dsh-fish/pull/203) 的锁与配置一致性、[PR #195](https://github.com/mochi-fish/dsh-fish/pull/195) 的证据约束与 200 题对照，做召回评估时参考了他的思路，代码按本项目口径重写。
+- **@joker**（交流群 2 群群友）—— 1.1.9 / 1.2.0 的「她醒来怎么接上自己」这个题目来自他。据他的想法做了：判断三档（我的看法 / 我认下 / 我猜的，认下必须指回原事）、按需的「接上这一阵」（连续记忆，最多 700 字、默认关）、可选的「为什么」、六类心情与「这一刻的画面」，以及星图里能点开的三档外圈和画面标记。手写账本、整本注入、永久锚、自动改写判断这些没有做——她的记忆仍然只能从事件里长出来。
 - **@foxbye** —— 提出架构级派生性能建议（[#105](https://github.com/mochi-fish/dsh-fish/issues/105) / [#106](https://github.com/mochi-fish/dsh-fish/issues/106)），使 0.9.8 全量派生耗时减半。
 - **@zifa25796** —— 贡献上下文洞察与会话压力胶囊核心评分公式（[PR #146](https://github.com/mochi-fish/dsh-fish/pull/146) / [#148](https://github.com/mochi-fish/dsh-fish/pull/148)）。
 - **@t2972746** —— 贡献看评论带登录态（[#150](https://github.com/mochi-fish/dsh-fish/pull/150)）、看画面取字幕（[#151](https://github.com/mochi-fish/dsh-fish/pull/151)）、搜索词轮换与兴趣选片（[#152](https://github.com/mochi-fish/dsh-fish/pull/152)）、请求事件后续结局（[#156](https://github.com/mochi-fish/dsh-fish/pull/156)），并促成 1.0.5 `her_stance` 口径收紧。

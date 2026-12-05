@@ -105,14 +105,18 @@ test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', as
 
   const { agent, calls, guards, sections } = agentOf('session-qq-new-1', join(bridgeDir, 'room'))
   ctx.emit('agent/created', { agent })
-  assert.equal(calls.length, 0, '建会话时一个工具都不收：目录只是登记条件')
+  // 2026-12-06（用户 m01224）：建会话时仍然不收窄——目录只是登记条件；但会先遮一次
+  // 我们自己的工具说明，别的会话不该念到她的家当。遮是 deny、不收 allow，两件事分开断言。
+  assert.equal(calls.length, 1, '建会话时只遮工具说明，不收窄')
+  assert.equal(calls[0].allow, undefined, '遮罩不许写 allow：还没认领，他就可能是本人')
+  assert.ok(Array.isArray(calls[0].deny) && calls[0].deny.length > 0, '遮罩要给 deny 名单')
   assert.equal(sections.length, 0, '建会话时身份一段都不挂')
 
   const r = claimBridgeSession({ root, sessionId: 'session-qq-new-1', herDir: her })
   assert.equal(r.ok, true, JSON.stringify(r))
   assert.equal(r.code, 'ok')
   assert.equal(isHerSessionId('qq-new-1', her), true)
-  assert.ok(calls.length >= 1, '认领后收一次工具面')
+  assert.ok(calls.length >= 2, '认领后收一次工具面')
   assert.ok(guards.length >= 1, '认领后挂上兜底守卫')
   assert.ok(sections.length >= 7, `认领后补挂身份段（实挂 ${sections.length}）`)
 

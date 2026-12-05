@@ -4,11 +4,12 @@
 
 ## 自检（逐条打勾，全绿才提交）
 
-- [ ] `node --test` 全绿（当前基线 3929 条）
+- [ ] `node --test` 全绿（当前基线 3941 条）
 - [ ] 三个依赖字段还是 `{}`
 - [ ] 没有新增人格设置入口
 - [ ] 新输入口都过了 `lib/guard.js`
 - [ ] 加 / 改名 / 删了工具的话，`test/toolmap.test.mjs` 的 `MAP`（或 `lib/toolreg.js` 的 `SCENE_TOOLS`）跟着改了
+- [ ] 改了 `lib/client/*.js` 或 `lib/session-pressure-formulas.js` 的话，跑过 `node scripts/build-client.mjs` 重产 `lib/client.js`（CI 另有 `--check` 逐字节比对）
 - [ ] 界面文案（`lib/client.js`）没有男字旁的「他」、「四道门」、「三道门」
 - [ ] 给她看的文本里指主人的那个字写的是 `{T}`，没有写死「他」（见 `AGENTS.md` 第 4 条）
 - [ ] 改了 `EVENT_SCHEMA_VERSION` 的话，`CHANGELOG.md` 里写了迁移说明

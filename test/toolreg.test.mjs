@@ -26,7 +26,7 @@ import {
   sceneFishTools,
   SCENE_TOOLS,
 } from '../lib/toolreg.js'
-import { FISH_TOOLS, HER_TOOLS, fishToolsNow, herToolsNow, herSceneToolsNow, registerToolRestrict } from '../lib/restrict.js'
+import { FISH_TOOLS, HER_TOOLS, fishToolsNow, herToolsNow, herSceneToolsNow, registerToolRestrict, toolsByConfig } from '../lib/restrict.js'
 import { withUseDuringRegistration } from '../lib/use.js'
 import { defineTool } from '../lib/tool.js'
 
@@ -135,7 +135,8 @@ test('her_say 不再看主动搭话的开关——只要注册了就在手边', 
   const allow = hers.calls[0].allow
   assert.ok(allow.includes('her_say'), '不管主动搭话开没开，她都得能开口（设置页文案就是这么写的）')
   assert.ok(!allow.includes('bring_back'), '出门工具不许进家里的 allow')
-  for (const n of FISH_TOOLS.filter((x) => x !== 'her_dream')) {
+  // 2026-12-06（用户 m01224）：跟着开关走的那几件（bili_speak 等）只在开着时进 allow。
+  for (const n of toolsByConfig(FISH_TOOLS.filter((x) => x !== 'her_dream'), null)) {
     assert.ok(allow.includes(n), `${n} 是家里随时能用的，得在 allow 里`)
   }
 })
@@ -152,7 +153,7 @@ test('没有注册记录时（收窄先于工具注册）allow 照基线算，he
   const allow = hers.calls[0].allow
   assert.ok(allow.includes('her_say'), `重启后第一拍她就得够得着 her_say：${allow.join(',')}`)
   assert.ok(!allow.includes('bring_back'), '出门工具不许进家里的 allow')
-  assert.deepEqual(allow, HER_TOOLS.filter((n) => n !== 'her_dream'))
+  assert.deepEqual(allow, toolsByConfig(HER_TOOLS, null).filter((n) => n !== 'her_dream'))
 })
 
 test('注册期记账由 withUseDuringRegistration 顺手做掉，注册失败的不记', () => {

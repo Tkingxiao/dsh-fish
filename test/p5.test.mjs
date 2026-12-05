@@ -226,7 +226,7 @@ test('观测台提交的每个顶层键都在 /config 白名单里（防漂移�
   // 2026-10-29 用户真机报「没保存：不允许修改：bili」：0.6.5 加了 bili 两个设置项，
   // 客户端整表提交带着它，服务端白名单没登记 → **每一项设置都存不进去**。
   // 上一版回归测试手写了一份 patch 形状，自己也会漏，所以这里改成互相反查：
-  //   客户端 buildConfig() 的顶层键 ←→ 服务端 allowed 数组，缺一个就红。
+  //   客户端 buildConfig() 的顶层键 ←→ 服务端 CONFIG_KEYS 白名单，缺一个就红。
   const client = await readFile(CLIENT, 'utf8')
   const start = client.indexOf('const buildConfig = () => ({')
   assert.ok(start > 0, '找不到 buildConfig()')
@@ -236,11 +236,8 @@ test('观测台提交的每个顶层键都在 /config 白名单里（防漂移�
   const keys = [...client.slice(start, end).matchAll(/^ {8}([a-zA-Z]+):/gm)].map((m) => m[1])
   assert.ok(keys.length >= 10, `buildConfig() 只解析出 ${keys.length} 个顶层键，缩进可能变了`)
 
-  const { readObserveSource } = await import('../test-support/observe-source.mjs')
-  const server = await readObserveSource()
-  const m = server.match(/const allowed = \[([^\]]+)\]/)
-  assert.ok(m, '找不到 /config 的白名单')
-  const allowed = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
+  // 服务端白名单直接 import，不靠正则去抓源码：白名单换了写法这里照旧是准的。
+  const { CONFIG_KEYS: allowed } = await import('../lib/observe-config.js')
 
   const missing = keys.filter((k) => !allowed.includes(k))
   assert.deepEqual(missing, [], `这些键客户端会提交、服务端会 400 挡回来：${missing.join(', ')}`)

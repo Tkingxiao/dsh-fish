@@ -72,6 +72,11 @@
   #ptags .refined{color:#ffdd9e;border-color:rgba(235,190,110,.5);background:rgba(220,170,80,.13)}
   #ptags .stale{color:#9fb2c6;border-color:rgba(140,165,190,.42);background:rgba(120,145,170,.1)}
   #ptags .plain{color:#93a9c0;border-color:rgba(120,150,180,.3);background:rgba(100,130,160,.07)}
+  #ptags .hold{color:#ffe0a3;border-color:rgba(235,190,110,.62);background:rgba(220,170,80,.16)}
+  #ptags .guess{color:#cfc0ff;border-color:rgba(170,150,235,.52);background:rgba(140,120,220,.12);border-style:dashed}
+  #ptags .view{color:#a9c4dd;border-color:rgba(130,165,200,.38);background:rgba(100,140,180,.09)}
+  #pr .refchip{display:inline-block;margin:1px 4px 1px 0;padding:0 5px;border-bottom:1px dashed rgba(150,190,225,.45);
+    color:#bcd8f0;font-size:10.5px;cursor:pointer}  #pr .refchip:hover{color:#fff;border-bottom-color:#fff}
   #ptags i{font-style:normal;color:#8ea6bf;font-size:10.5px;line-height:1.7;flex-basis:100%;margin-top:1px}  #pclose:hover{background:rgba(120,170,225,.16);color:rgba(225,245,255,.95)}  #panel .kind{font-size:10px;letter-spacing:.2em;color:var(--dim)}
   #panel .txt{margin-top:9px;font-size:13px;line-height:1.9;color:#e8f3ff;
     white-space:pre-wrap;word-break:break-word;font-family:var(--mono)}
@@ -83,6 +88,7 @@
   #panel .rows .kv{display:flex;gap:10px;align-items:baseline}
   #panel .rows .kv i{flex:0 0 56px;min-width:0}
   #panel .rows .kv span{flex:1 1 auto;min-width:0;word-break:break-word}
+  #panel .rows .kv.daynote i{flex:0 0 70px;white-space:nowrap}
   /* 能点的字段：看着像链接但不当成蓝字（满屏蓝会吵），悬停才亮起来。 */
   #panel .rows .lnk{color:rgba(150,200,240,.92);cursor:pointer;
     border-bottom:1px dashed rgba(140,190,235,.34);transition:color .16s,border-color .16s}
@@ -196,6 +202,14 @@
 #lens button b{color:rgba(226,241,255,.92);font-weight:400}
 #lens button:hover{border-color:rgba(126,151,174,.42);color:#E8F2FF}
 #lens button.on{border-color:rgba(160,215,255,.62);background:rgba(126,151,174,.26);color:#E8F2FF}
+/* 画面默认显示，不再提供开关；这一层只保留悬浮提示 */
+/* 叠加层的悬浮提示：延迟 0.5s 出现，4.5s 后自己收；不是常驻面板 */
+#layertip{position:fixed;z-index:40;max-width:280px;padding:7px 9px;border:1px solid rgba(126,151,174,.34);
+  border-radius:9px;background:rgba(7,12,20,.92);color:rgba(214,232,248,.92);font:11px/1.65 ui-monospace,monospace;
+  pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .16s,transform .16s;white-space:pre-wrap}
+#layertip.show{opacity:1;transform:none}
+#layertip b{color:#E8F2FF;font-weight:500}
+#layertip .dim{color:rgba(150,178,202,.8)}
 /* 播放速度：跟播放键一起放在底栏左边 */
 #spd{display:flex;gap:2px;margin-right:4px}
 #spd button{padding:2px 6px;border:1px solid rgba(126,151,174,.26);border-radius:6px;background:transparent;
@@ -216,7 +230,7 @@
   color:rgba(170,200,228,.88);font:10.5px/1.6 ui-monospace,monospace;opacity:0;pointer-events:none;
   transition:opacity .22s,transform .22s;white-space:nowrap}
 body.pure #hud,body.pure #right,body.pure #tabs,body.pure #bar,body.pure #legend,
-body.pure #lens,body.pure #stages,body.pure #hint,body.pure #panel,body.pure #credit{
+body.pure #lens,body.pure #layertip,body.pure #stages,body.pure #hint,body.pure #panel,body.pure #credit{
   opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .22s,transform .22s}
 body.pure #purehint{opacity:1;transform:translateX(-50%) translateY(0)}
 /* 纯净模式下鼠标贴近底边：只把底栏叫回来，其余仍收着 */
@@ -291,6 +305,7 @@ canvas{touch-action:none}
   #msheet .stats span{display:block}
   #msheet #stages{margin-top:0}
   #msheet #lens{margin-top:4px;flex-wrap:wrap}
+  #msheet #lens{margin-top:4px;flex-wrap:wrap}
   #msheet #unitbtns{margin-top:0}
   #msheet #legend{display:flex;position:static;max-width:none;background:none;padding:0;
     margin-top:12px;font-size:10px;gap:6px 8px}
@@ -323,7 +338,9 @@ canvas{touch-action:none}
        放在最下面会占掉年表列的落脚点，矮窗口里年表就没地方摆了。 -->
   <div id="stages"><button data-st="0">信任</button><span>›</span><button data-st="1">自主</button><span>›</span><button data-st="2">主动</button><span>›</span><button data-st="3">整合</button></div>
   <div class="stats" id="stats"><span>判断 <b>0</b></span><span>听说的事 <b>0</b></span><span>对人的了解 <b>0</b></span><span>立场 <b>0</b></span><span>固化 <b>0</b></span><span>已推翻 <b>0</b></span></div>
-  <div id="lens"><button data-l="fade">快忘了的 <b>0</b></button><button data-l="refuted">被推翻的 <b>0</b></button><button data-l="conflict">互相矛盾的 <b>0</b></button></div>
+  <div id="lens"><button data-l="fade">快忘了的 <b>0</b></button><button data-l="refuted">被推翻的 <b>0</b></button><button data-l="conflict">互相矛盾的 <b>0</b></button>
+  </div>
+  <div id="layertip"></div>
   <div id="railgap"></div>
   <div id="unitbtns"><button data-u="auto" class="on">自动</button><button data-u="week">周</button><button data-u="month">月</button><button data-u="season">季</button><button data-u="year">年</button></div>
   <div id="unitsub">一圈 = 一周（自动） · 4 圈</div>
@@ -402,6 +419,7 @@ window.onerror = function (m, s, l, c, e) {
   let hover = null, picked = null;
   let hoverCl = null;      // 鼠标停在某一簇上
   let hoverEdge = null;    // 鼠标停在某条线上
+  let hoverScene = null;   // 鼠标停在一个画面标记上
   let mouseAt = [0, 0];    // 最近一次鼠标位置（给悬停提示定位）
   let introT0 = 0;   // 开场那一下缩放（0.96 → 1，300ms）的起点
   let cursor = (() => { const m = /[?&]t=([\d.]+)/.exec(location.href); return m ? V.meta.t0 + (V.meta.t1 - V.meta.t0) * Math.min(1, Math.max(0, +m[1])) : V.meta.t1; })();  // 回放游标
@@ -442,10 +460,15 @@ window.onerror = function (m, s, l, c, e) {
 
   const KIND_COLOR = { belief: '#6fc8ff', heard: '#7ff0b6', person: '#ffd479',
                        stance: '#ff9ad5', said: '#55667a', material: '#7c8ea8',
-                       self: '#eee2ff' };
+                       self: '#eee2ff', scene: '#ffc46b' };
 
   const KIND_NAME = { belief: '判断', heard: '听说的事', person: '对人的了解', stance: '立场',
-                      said: '没认领的原话', material: '看过的东西', self: '她对自己的说法' };
+                      said: '没认领的原话', material: '看过的东西', self: '她对自己的说法',
+                      scene: '画面' };
+
+  const STAND_TEXT = { view: '她的看法', hold: '她认可的', guess: '她的猜测' };
+  const BASIS_TEXT = { told: '亲耳听的', relayed: '听人转述的', work: '书或作品里读到的', crowd: '别人写的字' };
+  const MOOD_NAME = { fear: '怕', want: '想要', anger: '气', shame: '羞', relief: '松', unsure: '说不清' };
 
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
@@ -503,6 +526,8 @@ window.onerror = function (m, s, l, c, e) {
   // 第 3 天打开时不该只剩两圈黑底——外面那 27 圈是「还没走到」，不是「没画」。
   const GROW = Math.max(1, Number(V.meta && V.meta.growth) || 30);
   const TRUE0 = V.meta.t0, T1 = V.meta.t1;
+  const DAYNO = Number.isFinite(V.meta.day) ? V.meta.day
+    : Math.max(1, Math.round((T1 - TRUE0) / DAY) + 1);
   const TSPAN = Math.max(T1 - TRUE0, GROW * DAY);
   // 聚焦窗口：节点很少的时候，整段摊平会散成几颗孤点，所以收窄到最近几天。
   // 收窄的条件是「窗口里至少装得下 8 颗（或全部）」——装不下就放更宽一档。
@@ -574,8 +599,7 @@ window.onerror = function (m, s, l, c, e) {
   function ringLabel() {
     const u = ringUnitFor(winSpan());
     const auto = ringMode === 'auto' ? '（自动）' : '';
-    const tail = WIN ? ` · 只看最近 ${WIN.days} 天` : (GROW > V.meta.day ? ` · 走到第 ${V.meta.day} 天 / ${GROW} 天` : '');
-    return `一圈 = 一${u.name}${auto}${tail}`;
+    return `一圈 = 一${u.name}${auto}`;
   }
 
   document.getElementById('unitbtns').addEventListener('click', (e) => {
@@ -1133,7 +1157,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         ctx.textAlign = 'center';
         ctx.font = '12px ' + FONT;
         ctx.fillStyle = 'rgba(198,224,250,.80)';
-        ctx.fillText(`第 ${V.meta.day} 天 / ${Math.max(GROW, V.meta.day)} 天`, sx(0), y0);
+        ctx.fillText(`第 ${DAYNO} 天 / ${Math.max(GROW, DAYNO)} 天`, sx(0), y0);
         ctx.font = '10.5px ' + FONT;
         ctx.fillStyle = 'rgba(152,186,218,.62)';
         const line = ns.length === 0
@@ -1182,6 +1206,10 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         drawNode(n, breath, focus, lensSet);
       }
     }
+
+    // 画面钉在它指的那条记录旁边；跟着播放时间依次出现。
+    // 心情不再画在盘上，只留在判断详情里。
+    if (!clusters) drawScenes(vis);
 
     // 簇：一小团光 + 数字（几颗），点一下放大到这里
     if (clusters) {
@@ -1244,17 +1272,6 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     }
 
     // 不写这一句的话，那圈细虚线只会被当成装饰。
-    if (picked && !clusters) {
-      const tip = '亮着的是它 · 有亮边和线的是直接连着的 · 细圈是前后一天里的';
-      ctx.textAlign = 'center';
-      ctx.font = '10.5px ' + FONT;
-      const tw = ctx.measureText(tip).width;
-      ctx.fillStyle = 'rgba(4,8,15,.72)';
-      ctx.fillRect(sx(0) - tw / 2 - 10, H - 128 - 12, tw + 20, 18);
-      ctx.fillStyle = 'rgba(160,195,230,.78)';
-      ctx.fillText(tip, sx(0), H - 128);
-      ctx.textAlign = 'left';
-    }
 
     // 边：画在节点之后，否则全被节点的光晕吃掉了
     // 线一多就不画「同一天」和「同一个话题」这两种：它们只是时间/话题上的邻居，
@@ -1494,6 +1511,10 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
           ctx.font = '11.5px ' + FONT;
           ctx.fillStyle = 'rgba(226,242,255,.88)';
           const nameW = ctx.measureText(m.label).width;
+          // 盘上的线会从左边擦过去：给这一列垫一块极淡的底，字才读得清。
+          ctx.fillStyle = 'rgba(5,9,16,.62)';
+          ctx.fillRect(14, ty - 11, Math.max(150, nameW + 72), showSub ? 28 : 16);
+          ctx.fillStyle = 'rgba(226,242,255,.88)';
           ctx.fillText(m.label, 26, ty);
           if (showSub) {
             ctx.font = '9.5px ' + FONT;
@@ -2024,6 +2045,84 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
 
   // 一个节点最终落在屏幕哪儿——绘制和命中都用它。
   // 以前命中用 n.x/n.y 原坐标，而绘制多乘了淡忘外飘的 spread，点上去就错位。
+  // 叠加层：画面现在只跟时间出现，不再有开关。
+  // 两者都不改节点/扇区，只多一层可关的标记，所以默认星图和原来一样。
+  function standOf(n) {
+    return (n && (n.stand === 'hold' || n.stand === 'guess')) ? n.stand : 'view';
+  }
+
+  function sceneAnchor(sc) {
+    const refs = Array.isArray(sc.refs) ? sc.refs : [];
+    for (const id of refs) {
+      const n = V.nodes.find((x) => x.id === id && x.kind !== 'self');
+      if (n) return n;
+    }
+    return null;
+  }
+
+  function drawScenes(vis) {
+    sceneMarks = [];
+    if (!Array.isArray(V.scenes) || !V.scenes.length) return;
+    const [cx0, cy0] = [sx(0), sy(0)];
+    for (const sc of V.scenes) {
+      // 跟着播放游标依次出现：还没走到那一刻的画面先不画；
+      // 刚出现时淡入，和判断点/年轮用的是同一条时间轴。
+      const rise = (cursor - sc.at) / 420;
+      if (rise <= 0) continue;
+      const alpha = Math.min(1, rise);
+      const n = sceneAnchor(sc);
+      let x, y, node;
+      if (n && onScreen(n)) {
+        // refs 指到的是一条真节点：钉在它外面一点。
+        const [x0, y0] = posOf(n);
+        const ang = Math.atan2(y0 - cy0, x0 - cx0);
+        x = x0 + Math.cos(ang) * 10;
+        y = y0 + Math.sin(ang) * 10;
+        node = n;
+      } else {
+        // refs 指的是 utterance/heard 这类不画成点的记录：按时间落在「判断」扇区的外圈，
+        // 不硬塞到一颗不存在的节点旁边。
+        const u = Math.max(0, Math.min(1, (sc.at - TRUE0) / Math.max(1, TSPAN)));
+        const a = (-90 + 90 * u) * Math.PI / 180;
+        const r = rAt(sc.at);
+        x = sx(Math.cos(a) * r); y = sy(Math.sin(a) * r);
+        node = { x: Math.cos(a) * r, y: Math.sin(a) * r, at: sc.at };
+      }
+      if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
+      const hot = hoverScene === sc;
+      const r = hot ? 5.4 : 3.8;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // 外面先垫一层很淡的光，暗底上才找得到这颗小菱形
+      ctx.beginPath(); ctx.arc(x, y, r + 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = hot ? 'rgba(255,196,107,.22)' : 'rgba(255,196,107,.10)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fillStyle = hot ? 'rgba(255,214,148,.98)' : 'rgba(255,196,107,.9)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20,26,34,.9)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
+      sceneMarks.push({ sc, node, x, y });
+    }
+  }
+
+  function sceneHit(mx, my) {
+    let best = null, bd = 1e9;
+    for (const s of sceneMarks) {
+      const d = Math.hypot(s.x - mx, s.y - my);
+      if (d < 11 && d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  function standTipHtml(n) {
+    const why = (n.why || '').trim();
+    const cut = why.length > 64 ? why.slice(0, 64) + '…' : why;
+    return `<b>${STAND_TEXT[standOf(n)]}</b>${cut ? `\n${cut}` : ''}\n<span class="dim">${dt(n.at)}</span>`;
+  }
+
   function posOf(n) {
     const decay = decayOf(n);
     const spread = 1 + (decay * 0.026) / Math.max(0.05, n.r);
@@ -2236,6 +2335,21 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       ctx.arc(x, y, rad + 2.6, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(160,215,255,.55)'; ctx.lineWidth = 1;
       ctx.setLineDash([2, 3]); ctx.stroke(); ctx.setLineDash([]);
+    }
+
+    // 判断的分级：她认可的实线圈、她的猜测虚线圈；「她的看法」不额外画环。
+    // 只加在判断上，不碰听说/人物/立场；外圈不和 refined 的缺口抢位置。
+    if (n.kind === 'belief') {
+      const st = standOf(n);
+      if (st === 'hold') {
+        ctx.beginPath(); ctx.arc(x, y, rad + 5.2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,214,140,.92)'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (st === 'guess') {
+        ctx.beginPath(); ctx.arc(x, y, rad + 5.2, 0, Math.PI * 2);
+        ctx.setLineDash([2, 3]);
+        ctx.strokeStyle = 'rgba(190,172,255,.68)'; ctx.lineWidth = 1.2;
+        ctx.stroke(); ctx.setLineDash([]);
+      }
     }
 
     // 体检叠层：选中的这一类套一圈，说明「对，就是它」。
@@ -2471,18 +2585,35 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     } else {
       mouseAt = [e.clientX, e.clientY];
       const h = hit(e.clientX, e.clientY);
-      const cl = h ? null : clusterHit(e.clientX, e.clientY);
-      const eg = (h || cl) ? null : edgeHit(e.clientX, e.clientY);
-      if (h !== hover || cl !== hoverCl || eg !== hoverEdge) {
-        hover = h; hoverCl = cl; hoverEdge = eg; requestDraw();
+      const sh = h ? null : sceneHit(e.clientX, e.clientY);
+      const cl = (h || sh) ? null : clusterHit(e.clientX, e.clientY);
+      const eg = (h || sh || cl) ? null : edgeHit(e.clientX, e.clientY);
+      if (h !== hover || cl !== hoverCl || eg !== hoverEdge || (sh ? sh.sc : null) !== hoverScene) {
+        hover = h; hoverCl = cl; hoverEdge = eg; hoverScene = sh ? sh.sc : null; requestDraw();
       }
-      cv.style.cursor = h || cl || eg ? 'pointer' : 'grab';
+      cv.style.cursor = h || sh || cl || eg ? 'pointer' : 'grab';
+
+      // 叠加层只给“有话说”的标记出提示：认下/猜的判断、画面。
+      if (sh) {
+        armLayerTip('scene:' + sh.sc.id,
+          `<b>画面</b>\n${escAttr(sh.sc.text || '')}\n<span class="dim">${dt(sh.sc.at)}</span>`,
+          e.clientX, e.clientY);
+      } else if (h && h.kind === 'belief' && standOf(h) !== 'view') {
+        armLayerTip('stand:' + h.id, standTipHtml(h), e.clientX, e.clientY);
+      } else {
+        hideLayerTip();
+      }
     }
   });
   cv.addEventListener('pointercancel', (e) => {
     touches.delete(e.pointerId);
     if (touches.size < 2) pinch = null;
     dragging = false; cv.classList.remove('dragging');
+  });
+  cv.addEventListener('pointerleave', () => {
+    hover = null; hoverScene = null;
+    hideLayerTip();
+    requestDraw();
   });
   cv.addEventListener('pointerup', (e) => {
     touches.delete(e.pointerId);
@@ -2491,6 +2622,12 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     if (touches.size > 0) { dragging = false; cv.classList.remove('dragging'); return; }
     dragging = false; cv.classList.remove('dragging');
     if (!moved) {
+      // 画面优先：钉在记录旁边的一个小菱形。
+      const sh = sceneHit(e.clientX, e.clientY);
+      if (sh) {
+        showPanel({ ...sh.sc, kind: 'scene', x: sh.node.x, y: sh.node.y });
+        return;
+      }
       // 先看有没有点中一簇：点簇＝放大到那儿，不选任何一颗
       const cl = clusterHit(e.clientX, e.clientY);
       if (cl) {
@@ -2628,6 +2765,20 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
         if (window.__MAPSEARCH) window.__MAPSEARCH(val);
         return;
       }
+      if (act === 'ref') {
+        const hit = (V.nodes || []).find((x) => x.id === val);
+        if (!hit) {
+          document.getElementById('plife').innerHTML = `这条指回 <b>${escAttr(String(val).slice(0, 18))}</b>，图上没画它。`;
+          return;
+        }
+        picked = hit;
+        cursor = Math.min(V.meta.t1, Math.max(V.meta.t0, hit.at + 800));
+        syncBar();
+        showPanel(hit);
+        window.__MAPFLASH = { id: hit.id, until: performance.now() + 2600 };
+        requestDraw();
+        return;
+      }
       if (act === 'when') {
         const at = Number(val);
         if (!Number.isFinite(at)) return;
@@ -2639,6 +2790,13 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       }
     });
   })();
+
+  function refLabel(id) {
+    const hit = (V.nodes || []).find((n) => n.id === id);
+    const t = String((V.refText && V.refText[id]) || (hit && hit.text) || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '这条记录';
+    return t.length > 18 ? t.slice(0, 18) + '…' : t;
+  }
 
   function showPanel(n) {
     const p = document.getElementById('panel');
@@ -2658,6 +2816,15 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     // 状态用胶囊写在最上面——光看图上「实心带白心」没人懂，得在这里说明白。
     const tags = [];
     let hint = '';
+    if (n.kind === 'belief') {
+      const st = standOf(n);
+      tags.push([st === 'hold' ? 'hold' : st === 'guess' ? 'guess' : 'view', STAND_TEXT[st]]);
+      hint = hint || (st === 'hold'
+        ? '这条是她认可的，图上的实线环就是它。'
+        : st === 'guess'
+          ? '这条是她猜的，还没验；图上的虚线环就是它。'
+          : '这是她现在的看法，还没到“认下”。');
+    }
     // 被推翻/被改写优先——一条已经否掉的判断，还挂着「已固化」会自相矛盾
     if (n.verdict === 'refuted') {
       tags.push(['refuted', '被推翻']);
@@ -2673,6 +2840,10 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     if (n.kind === 'self') {
       tags.push(['self', '她对自己的说法']);
       hint = '这不是她记着的某件事，是她讲自己的方式。图上那一圈空心环就是它。';
+    }
+    if (n.kind === 'scene') {
+      tags.push(['plain', '画面']);
+      hint = '这是她记下的一个画面，不是判断；它只钉在指回的那条记录旁边。';
     }
     if (n.unsettled) {
       tags.push(['unsettled', '还没定下来']);
@@ -2697,6 +2868,30 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     if (n.who) link('关于', n.who, 'search', n.who, '搜这个人');
     if (n.from) link('来源', n.from, 'search', n.from, '搜这个来源');
     if (n.judged) row('判断', `关于这个人的 ${n.judged} 条`);
+    if (n.why) row('为什么', n.why);
+    if (Array.isArray(n.basis) && n.basis.length) {
+      row('来路', n.basis.map((b) => BASIS_TEXT[b] || b).join(' · '));
+    }
+    if (Array.isArray(n.refs) && n.refs.length) {
+      const chips = n.refs.map((id) => `<span class="refchip lnk" data-act="ref" data-v="${escAttr(id)}" title="跳到这条记录">${escAttr(refLabel(id))}</span>`).join('');
+      rows.push(`<div class="kv"><i>指回</i><span>${chips}</span></div>`);
+    }
+    if (n.kind === 'belief') {
+      const keyOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const days = new Set([keyOf(n.at)]);
+      for (const id of (n.refs || [])) {
+        const rn = (V.nodes || []).find((x) => x.id === id);
+        if (rn && Number.isFinite(rn.at)) days.add(keyOf(rn.at));
+      }
+      const ms = (V.moodDays || []).filter((x) => days.has(x.day));
+      const ss = (V.scenes || []).filter((s) => days.has(keyOf(s.at)));
+      if (ms.length || ss.length) {
+        const bits = [];
+        for (const m of ms) for (const t of (m.texts || [])) bits.push(`${m.day.slice(5)} ${t}`);
+        for (const s of ss) bits.push(`画面 ${String(s.text || '')}`);
+        rows.push(`<div class="kv daynote"><i>那天还记了</i><span>${bits.join('；')}</span></div>`);
+      }
+    }
     document.getElementById('pr').innerHTML = rows.join('');
     document.getElementById('pr').dataset.at = String(n.at);
     document.getElementById('pr').dataset.id = n.id;
@@ -2706,7 +2901,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   // 一条判断的「生平」：哪一天长出来 → 被想起几次、被检验几次 → 后来有没有被推掉 →
   // 现在还算不算数。四件事本来就散在几个字段里，连成一句话才看得出它活过多久。
   function lifeOf(n) {
-    if (n.kind === 'self' || n.kind === 'material') return '';
+    if (n.kind === 'self' || n.kind === 'material' || n.kind === 'scene') return '';
     const bits = [];
     bits.push(`${dt(n.at)} 长出来`);
     if (n.mentions) bits.push(`后来被想起 ${n.mentions} 次`);
@@ -2945,7 +3140,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     lensBox.querySelector('[data-l=fade] b').textContent = n.fade;
     lensBox.querySelector('[data-l=refuted] b').textContent = n.refuted;
     lensBox.querySelector('[data-l=conflict] b').textContent = n.conflict;
-    for (const b of lensBox.querySelectorAll('button')) {
+    for (const b of lensBox.querySelectorAll('button[data-l]')) {
       b.classList.toggle('on', b.dataset.l === lensMode);
     }
   }
@@ -2956,6 +3151,36 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     refreshLens(); requestDraw();
   });
   refreshLens();
+
+  // 叠加层：画面没有开关，按播放时间自己出现。
+  const layersTip = document.getElementById('layertip');
+  let sceneMarks = [];          // 每帧重算：{ sc, x, y }
+  let tipKey = '';
+  let tipShow = 0, tipHide = 0;
+
+  function hideLayerTip() {
+    clearTimeout(tipShow); clearTimeout(tipHide);
+    tipKey = '';
+    layersTip.classList.remove('show');
+  }
+  function armLayerTip(key, html, clientX, clientY) {
+    // 同一颗不反复重置计时：鼠标在节点上移动时，提示该在 0.5s 后出现一次。
+    if (key === tipKey) return;
+    clearTimeout(tipShow); clearTimeout(tipHide);
+    tipKey = key;
+    tipShow = setTimeout(() => {
+      if (!tipKey) return;
+      layersTip.innerHTML = html;
+      const pad = 12;
+      const w = layersTip.offsetWidth || 220;
+      const h = layersTip.offsetHeight || 60;
+      layersTip.style.left = Math.max(pad, Math.min(innerWidth - w - pad, clientX + 14)) + 'px';
+      layersTip.style.top = Math.max(pad, Math.min(innerHeight - h - pad, clientY + 14)) + 'px';
+      layersTip.classList.add('show');
+      // 4.5s 后自己收；鼠标还停着也不追着显示了，避免挡着看图。
+      tipHide = setTimeout(() => { layersTip.classList.remove('show'); tipKey = ''; }, 4500);
+    }, 500);
+  }
 
   // 阶段带那排字：不快照、也不改画法，点一下把时间轴挪到那一段的起点。
   // 「你现在在哪一段」跟着 cursor 亮一颗——回放时它会自己往后走。
@@ -3105,6 +3330,17 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     legend.insertAdjacentHTML('beforeend',
       `<span><i style="background:${KIND_COLOR[k]};box-shadow:0 0 8px ${KIND_COLOR[k]}"></i>${name}</span>`);
   }
+  if ((V.scenes || []).length) {
+    legend.insertAdjacentHTML('beforeend',
+      `<span><i style="background:${KIND_COLOR.scene};box-shadow:0 0 8px ${KIND_COLOR.scene}"></i>画面</span>`);
+  }
+  if ((V.nodes || []).some((n) => n.kind === 'belief')) {
+    const bs = (V.nodes || []).filter((n) => n.kind === 'belief');
+    legend.insertAdjacentHTML('beforeend',
+      '<span><i style="background:transparent;border:1px solid #ffd68c"></i>她认可的</span>' +
+      '<span><i style="background:transparent;border:1px solid rgba(160,190,220,.55)"></i>她的看法</span>' +
+      (bs.some((n) => standOf(n) === 'guess') ? '<span><i style="background:transparent;border:1px dashed #beacff"></i>她的猜测</span>' : ''));
+  }
   const hasSolid = (V.nodes || []).some((n) => n.solid);
   const hasRefuted = (V.nodes || []).some((n) => n.verdict === 'refuted');
   if (hasSolid || hasRefuted) {
@@ -3184,7 +3420,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     for (const n of V.nodes) {
       if (!n || !n.text) continue;
       IDX.push({ at: n.at || 0, kind: KIND[n.kind] || n.kind || '一条', kindName: KIND[n.kind] || n.kind || '',
-        topic: n.topic || '', who: n.who || '', verdict: n.verdict || '', text: String(n.text),
+        topic: n.topic || '', who: n.who || '', verdict: n.verdict || '', stand: n.stand || '', text: String(n.text),
         meta: [n.topic, n.who, n.from].filter(Boolean).join(' '), n });
     }
     for (const m of (V.meta && V.meta.moments) || []) {
@@ -3207,7 +3443,7 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
     // 小语法：`kind:判断` / `topic:梦` / `who:时梦尘` / `verdict:refuted` /
     // `before:11.1` / `after:11.1` / `in:11`（某个月）/ `in:11.1..11.20`（区间）可以叠加，
     // 剩下的字还是当正文找。不给语法时行为跟以前一模一样。
-    const FILTER_RE = /\b(kind|topic|who|verdict|before|after|in):([^\s]+)/gi;
+    const FILTER_RE = /\b(kind|topic|who|verdict|stand|before|after|in):([^\s]+)/gi;
     function parseQuery(raw) {
       const s = String(raw || '');
       const filters = [];
@@ -3262,6 +3498,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
             if (!String(it.who || '').toLowerCase().includes(low)) { ok = false; break; }
           } else if (k === 'verdict') {
             if (!verdictHit(it.verdict, v)) { ok = false; break; }
+          } else if (k === 'stand') {
+            const want = low === '认下' ? 'hold' : low === '猜' ? 'guess' : low === '看法' ? 'view' : low;
+            if (!String(it.stand || '').toLowerCase().includes(want)) { ok = false; break; }
           } else if (k === 'in') {
             if (!inHit(it.at, v)) { ok = false; break; }
           } else if (k === 'before' || k === 'after') {

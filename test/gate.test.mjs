@@ -55,3 +55,31 @@ test('四种开关组合：她看得见的正文都没有系统词', () => {
     }
   }
 })
+
+// 2026-12-06（用户 m01224）：看画面关掉时 bili_watch 不在她手上，说明书不能留着这个名字。
+test('看画面关着：上网这一节还在，但不再提 bili_watch', () => {
+  const d = doc({ browse: true, canWatch: false })
+  assert.match(d, /## 上网/)
+  assert.match(d, /what=home/, '读列表还在，这一节不能整段退回「出不去」')
+  assert.doesNotMatch(d, /bili_watch/, '工具已经不在她手上，说明书不能留一个够不着的名字')
+  assert.match(d, /这会儿网上的画面我看不见/)
+  // 2026-12-06（用户 m01651）：关的是网上的视频，不是她的眼睛——手边的图必须照旧说清。
+  assert.match(d, /本机的图/, '别让她以为连手边的图都看不了')
+  assert.doesNotMatch(d, BANNED)
+})
+
+test('看画面开着：照旧写 bili_watch', () => {
+  const d = doc({ browse: true, canWatch: true })
+  assert.match(d, /bili_watch/)
+  assert.doesNotMatch(d, /这会儿网上的画面我看不见/)
+})
+
+// 2026-12-06（用户 m01651）：读字幕关掉时，查字幕那件也不在她手上；
+// 它和「看画面」是两颗开关，关一颗不连坐另一颗。
+test('读字幕关着：说明书里不再提 bili_sub', () => {
+  const d = doc({ browse: true, canSub: false })
+  assert.match(d, /## 上网/)
+  assert.doesNotMatch(d, /bili_sub/, '开关关着，工具不在手上，名字也不该留在说明书里')
+  assert.match(d, /bili_look/, '别连坐：上网其他几件照旧')
+  assert.match(d, /bili_watch/)
+})

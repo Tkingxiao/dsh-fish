@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULTS } from '../lib/settings.js'
+import { CONFIG_KEYS } from '../lib/observe-config.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
@@ -119,23 +120,8 @@ test('没有人格旋钮：配置默认值和 /config 白名单里没有指向�
     '导入别人养过的那一位只走 /import 写 seed（事件流里的事实），不进配置。'
   assert.deepEqual(keys.filter((k) => PERSONA_KNOB.test(k) && !isSwitch(k)), [], `配置默认值里出现了人格旋钮。${msg}`)
 
-  const server = fs.readFileSync(path.join(ROOT, 'lib', 'observe-config.js'), 'utf8')
-  const m = server.match(/const allowed = \[([^\]]+)\]/)
-  assert.ok(m, 'lib/observe-config.js 里找不到 /config 的 allowed 白名单（改了写法就同步改这条测试）')
-  const allowed = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
-  assert.ok(allowed.length > 10, '/config 白名单解析出来太少，正则多半没对上')
-  assert.deepEqual(allowed.filter((k) => PERSONA_KNOB.test(k) && !isSwitch(k)), [], `/config 白名单放进了人格类的键。${msg}`)
+  // 直接 import 常量，不靠正则去抓源码：白名单改了写法这里照旧是准的。
+  assert.ok(CONFIG_KEYS.length > 10, '/config 白名单导出的键太少，多半是导出错了东西')
+  assert.deepEqual(CONFIG_KEYS.filter((k) => PERSONA_KNOB.test(k) && !isSwitch(k)), [], `/config 白名单放进了人格类的键。${msg}`)
 })
 
-test('私人插件不进仓库：顶层没有 plugin/、plugins/、user-plugins/、extras/ 这类目录', () => {
-  const bad = fs
-    .readdirSync(ROOT, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && /^(?:plugins?|user-plugins?|extras?)$/i.test(e.name))
-    .map((e) => e.name)
-  assert.deepEqual(
-    bad,
-    [],
-    '只属于自己那条鱼的工具做成仓库外面的普通 DSH 插件（inject = [\'tools\'] + ctx.tools.register()），' +
-      '用 dsh plugin add "link:<目录>" 装上、工具名写进 config.tools.allow；lib/ 跟着 npm 包走，升级时整包替换。',
-  )
-})

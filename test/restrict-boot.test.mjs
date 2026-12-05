@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { writeConfig } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
-import { readRestrictState, currentToolSurface } from '../lib/restrict.js'
+import { readRestrictState, currentToolSurface, toolsByConfig, HER_TOOLS } from '../lib/restrict.js'
 import { forgetRegisteredTools, SCENE_TOOLS } from '../lib/toolreg.js'
 
 async function withRoot(fn) {
@@ -172,9 +172,16 @@ test('新启动：她的会话早于工具注册建好，her_say 照样在 allow
       assert.equal(host.guardFn({ name: 'her_say', arguments: { text: '嗯' } }), undefined, '守卫不能拦 her_say')
 
       // 不止 her_say：这一版真注册了的家用工具，冷启动都得够得着（下次再漏一件也会在这里红）。
+      // 2026-12-06（用户 m01224）：会跟着上网/评论开关离开工具面的那几件不在此列——
+      // 它们注册着，但默认配置下本来就不该进 allow。
+      const gated = new Set(toolsByConfig(HER_TOOLS, null))
       for (const name of host.tools.keys()) {
         if (SCENE_TOOLS[name]) {
           assert.ok(!sent.includes(name), `${name} 是场景工具，不进家里的 allow`)
+          continue
+        }
+        if (!gated.has(name)) {
+          assert.ok(!sent.includes(name), `${name} 的开关关着，不该进 allow`)
           continue
         }
         assert.ok(sent.includes(name), `${name} 注册了、家里能用，冷启动的 allow 里却没有`)

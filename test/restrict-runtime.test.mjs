@@ -20,7 +20,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { HER_TOOLS, FISH_TOOLS, registerToolRestrict, readRestrictState, currentAllowTools, visibleAllowTools, forgetBlockedTools, rememberKnownTools, rememberHerSession } from '../lib/restrict.js'
+import { HER_TOOLS, FISH_TOOLS, registerToolRestrict, readRestrictState, currentAllowTools, visibleAllowTools, forgetBlockedTools, rememberKnownTools, rememberHerSession, toolsByConfig } from '../lib/restrict.js'
 import { forgetRegisteredTools, noteRegisteredTool } from '../lib/toolreg.js'
 import { writeSelfDoc, selfDocPath } from '../lib/selfdoc.js'
 import { writeConfig } from '../lib/store.js'
@@ -514,7 +514,8 @@ test('老宿主（view 不给 visible）没有 read_image、白名单多一个�
       log: (m) => logs.push(m),
       onResult: (r) => seen.push(r),
     })
-    const names = HER_TOOLS.filter((n) => n !== 'read_image')
+    // 2026-12-06（用户 m01224）：bili_speak 跟着「发评论」开关走，默认关着就不在她手上。
+    const names = toolsByConfig(HER_TOOLS, null).filter((n) => n !== 'read_image')
     const host = hostAgent(herDir, () => names, { visible: false })
     bus.emit('agent/created', { agent: host.agent })
     await until(() => seen.some((r) => r.why === 'deferred' || r.why.startsWith('applied')), 1500)

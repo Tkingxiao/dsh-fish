@@ -113,11 +113,15 @@ test('收窄：cwd 是她的屋子但 id 不在册，认领前一下都不碰', 
   const agent = herAgent('session-bridge-1', her, calls, guards)
 
   ctx.emit('agent/created', { agent })
-  assert.equal(calls.length, 0, '认领前不许收窄：他本人也可能开在这个工作区')
+  // 2026-12-06（用户 m01224）：遮一次说明，但**不收窄**——认领前他还可能是本人，
+  // 所以这里只允许 deny、不许有 allow（allow 才是「按她的名单收」）。
+  assert.equal(calls.length, 1, '认领前只遮工具说明')
+  assert.equal(calls[0].allow, undefined, '认领前不许收窄：他本人也可能开在这个工作区')
+  assert.ok(Array.isArray(calls[0].deny) && calls[0].deny.includes('her_recall'), '遮的是我们自己的工具')
   assert.equal(guards.length, 0, '兜底守卫也不许挂')
 
   claimSession('session-bridge-1', her)
-  assert.equal(calls.length, 1, '认领后按她的白名单收一次')
+  assert.equal(calls.length, 2, '认领后按她的白名单收一次')
   assert.equal(guards.length, 1, '认领后把兜底守卫挂上')
   resetHerSessions()
   resetClaimWaiters()

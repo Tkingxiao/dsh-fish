@@ -12,3 +12,5 @@
 6. **认会话 id，不认工作目录。** 不要放宽 `lib/claim.js` 里 `isBridgeMessage()` 的 `kind` 判据。
 7. **工具写进她的身份文档，先写处境（什么时候想起它），再写动作**；参数、枚举、默认值只留在工具自己的 `description`。
 8. 动了升级 / 迁移脚本（`scripts/fix-legacy-link.mjs`、`lib/selfupdate.js`），同步改 `README.md` 的升级表和 `docs/releases/` 的逐版说明。
+
+这些判断的来由（踩过的事故、被推翻的方案、当时的用户裁定）记在 [`docs/规约缘由.md`](docs/规约缘由.md)，不占每轮的上下文；判断变了，那一页跟着改。

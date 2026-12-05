@@ -13,9 +13,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { HER_TOOLS, currentToolSurface, currentAllowTools, isHerAgent, knownToolNames, ownLayerNames, registerToolRestrict, rememberFromView, rememberKnownTools, readRestrictState, describeRestrict, toolSurfaceText, toolSurfaceFor, outsideSurfaceText, visibleToolsOf, foldedRecallNote, blockedTools, forgetBlockedTools, recheckToolRestrict, asHerSession, rememberHerSession, resetHerSessions, seedHerSessions } from '../lib/restrict.js'
+import { HER_TOOLS, toolsByConfig, currentToolSurface, currentAllowTools, isHerAgent, knownToolNames, ownLayerNames, registerToolRestrict, rememberFromView, rememberKnownTools, readRestrictState, describeRestrict, toolSurfaceText, toolSurfaceFor, outsideSurfaceText, visibleToolsOf, foldedRecallNote, blockedTools, forgetBlockedTools, recheckToolRestrict, asHerSession, rememberHerSession, resetHerSessions, seedHerSessions } from '../lib/restrict.js'
 import * as restrictMod from '../lib/restrict.js'
 import { wishesOf } from '../lib/wish.js'
+import { netSwitchesOf } from '../lib/observe-config.js'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -203,7 +204,7 @@ test('两个家在同一个进程里各认各的，不互相认领', () => {
   resetHerSessions()
 })
 
-test('只有她的 agent 被收窄，别人的会话一个都不碰', () => {
+test('只有她的 agent 被收窄；别人的会话只遮我们自己的工具', () => {
   const ctx = fakeCtx()
   registerToolRestrict(ctx, { herDir: 'C:\\her-home', log: () => {} })
 
@@ -211,12 +212,68 @@ test('只有她的 agent 被收窄，别人的会话一个都不碰', () => {
   const mine = fakeAgent('D:\\work\\my-project')
 
   ctx.emit('agent/created', { agent: mine.agent })
-  assert.equal(mine.calls.length, 0, '别人的会话不该被限制')
+  // 2026-12-06（用户 m01224）：别人的会话里，我们那几件工具的说明没有用处，只遮不拦。
+  assert.equal(mine.calls.length, 1, '别人的会话要遮一次，让我们的工具说明别进他的上下文')
+  assert.equal(mine.calls[0].allow, undefined, '别人的会话不写 allow——他该有什么由宿主决定')
+  assert.ok(mine.calls[0].deny.includes('growth_commit'), '遮的是我们自己的工具名')
+  assert.ok(!mine.calls[0].deny.includes('read_image'), 'read_image 是宿主的，不许连坐遮掉')
 
   ctx.emit('agent/created', { agent: hers.agent })
   assert.equal(hers.calls.length, 1, '她这条应该被限制一次')
-  assert.deepEqual(hers.calls[0].allow, HER_TOOLS.filter((n) => n !== 'her_dream'), '只写 allow，不在清单里的一律挡掉；her_dream 是 .dev 下才加的工具')
-  assert.equal(hers.calls[0].deny, undefined, '不用 deny：宿主将来新增工具时 allow 会自动挡住它')
+  assert.deepEqual(
+    hers.calls[0].allow,
+    toolsByConfig(HER_TOOLS, null).filter((n) => n !== 'her_dream'),
+    '只写 allow，不在清单里的一律挡掉；her_dream 是 .dev 下才加的工具，bili_speak 跟着发评论开关默认关',
+  )
+  assert.equal(hers.calls[0].deny, undefined, '她这条不用 deny：宿主将来新增工具时 allow 会自动挡住它')
+})
+
+test('上网关掉时，那四件不进她的 allow（2026-12-06，用户 m01224）', () => {
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, {
+    herDir: 'C:\\her-home',
+    config: { bili: { enabled: false }, video: { enabled: true }, comment: { enabled: true } },
+    log: () => {},
+  })
+  const hers = fakeAgent('C:\\her-home')
+  ctx.emit('agent/created', { agent: hers.agent })
+  const allow = hers.calls[0].allow
+  for (const name of ['bili_look', 'bili_watch', 'bili_sub', 'bili_speak']) {
+    assert.ok(!allow.includes(name), `总闸关着时 ${name} 不该在她手上`)
+  }
+  assert.ok(allow.includes('her_recall'), '别的能力一件都不许连坐')
+})
+
+test('只关看画面：摘 bili_watch，读的和说的都还在', () => {
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, {
+    herDir: 'C:\\her-home',
+    config: { bili: { enabled: true }, video: { enabled: false }, comment: { enabled: true } },
+    log: () => {},
+  })
+  const hers = fakeAgent('C:\\her-home')
+  ctx.emit('agent/created', { agent: hers.agent })
+  const allow = hers.calls[0].allow
+  assert.ok(!allow.includes('bili_watch'))
+  assert.ok(allow.includes('bili_look'), '读列表不看视频开关')
+  assert.ok(allow.includes('bili_speak'), '评论开关开着就该说得出话')
+})
+
+test('toolsByConfig 是纯函数：几颗开关各自管自己那几件', () => {
+  const names = ['bili_look', 'bili_watch', 'bili_sub', 'bili_speak', 'her_recall']
+  assert.deepEqual(toolsByConfig(names, {}), ['bili_look', 'bili_watch', 'bili_sub', 'her_recall'], '默认配置：能读、能看画面、能查字幕；评论默认关，所以没有 bili_speak')
+  assert.deepEqual(
+    toolsByConfig(names, { bili: { enabled: true, sub: true }, video: { enabled: true }, comment: { enabled: true } }),
+    names,
+    '全开时一件都不摘',
+  )
+  assert.deepEqual(toolsByConfig(names, { bili: { enabled: false } }), ['her_recall'], '总闸关掉：四件一起摘')
+  // 2026-12-06（用户 m01651）：字幕那一颗单管 bili_sub，别的照旧。
+  assert.deepEqual(
+    toolsByConfig(names, { bili: { enabled: true, sub: false }, video: { enabled: true }, comment: { enabled: true } }),
+    ['bili_look', 'bili_watch', 'bili_speak', 'her_recall'],
+    '只关字幕：摘 bili_sub，读/看画面/说话都不连坐',
+  )
 })
 
 test('额外放行会并进 allow，且去重', () => {
@@ -658,7 +715,11 @@ test('restrict 因「名字还没登记」抛错时：先不收窄，等登记�
   names = new Set([...HER_TOOLS])
   await new Promise((r) => setTimeout(r, 40))
   assert.equal(calls.length, 2, '登记齐之后应该再收一次')
-  assert.deepEqual(calls[1].allow, HER_TOOLS.filter((n) => n !== 'her_dream'), '收窄用的是完整清单（减去 .dev 专属的 her_dream），不是交集')
+  assert.deepEqual(
+    calls[1].allow,
+    toolsByConfig(HER_TOOLS, null).filter((n) => n !== 'her_dream'),
+    '收窄用的是完整清单（减去 .dev 专属的 her_dream 与此刻不该在她手上的几件），不是交集',
+  )
 })
 
 test('工具名一直登记不齐：不收窄，但兜底守卫仍然在（挡住 subagent）', async () => {
@@ -1381,4 +1442,105 @@ test('旧话被压成摘要了去哪儿翻：宿主真给了 search_context 才�
   assert.match(both, /search_context/)
   assert.match(both, /decompress/)
   assert.match(both, /搜不到不等于没发生过/, '别让她把「搜不到」当成「没发生过」')
+})
+
+// 2026-12-06 复核：出门 / 请神那条会话不是「家里那条」，但它是她——
+// 遮罩盖上去会把 bring_back、her_* 整片摘掉。判据照 identity.js：先对会话 id，没绑 id 才对目录。
+test('出门那条会话不下 deny：它是她，只是不在家', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-away-'))
+  await writeFile(join(root, 'outings.json'), JSON.stringify({
+    version: 1,
+    outings: [{ status: 'active', sessionId: 'session-out1', cwd: 'D:\\trip\\ws', startedAt: Date.now() }],
+  }), 'utf8')
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {} })
+  const calls = []
+  const agent = {
+    session: { header: { id: 'session-out1', cwd: 'D:\\trip\\ws' } },
+    ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
+  }
+  ctx.emit('agent/created', { agent })
+  assert.equal(calls.length, 0, '出门那条是她的，别遮')
+})
+
+test('请神那条会话不遮；台账里没有的才遮', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-poss-'))
+  await writeFile(join(root, 'possessions.json'), JSON.stringify({
+    version: 1,
+    possessions: [{ status: 'active', sessionId: 'session-p1' }],
+  }), 'utf8')
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {} })
+  const calls = []
+  const mk = (id) => ({
+    session: { header: { id, cwd: 'D:\\work\\x' } },
+    ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
+  })
+  ctx.emit('agent/created', { agent: mk('session-p1') })
+  assert.equal(calls.length, 0, '请神那条也带着她的东西，别遮')
+  ctx.emit('agent/created', { agent: mk('session-other') })
+  assert.equal(calls.length, 1, '台账里没有的才会被遮')
+})
+
+// 2026-12-06（用户 m02047）：遮罩只是「别让普通会话每轮读用不上的说明书」，
+// 不是权限边界。要修插件、复现她的一次工具调用，就得看得见——所以留了两条窄口。
+test('整机开关 tools.showForeign 开着就不遮', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-show-'))
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {}, config: { tools: { showForeign: true } } })
+  const calls = []
+  const agent = {
+    session: { header: { id: 'session-foreign', cwd: 'D:\\work\\x' } },
+    ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
+  }
+  ctx.emit('agent/created', { agent })
+  assert.equal(calls.length, 0, '整机开关开着还遮，等于没有这个口子')
+})
+
+test('目录白名单里的会话不遮，别的目录照遮', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-dirs-'))
+  // 用临时目录当例子：白名单是给「专门修插件/复现问题」的目录用的，
+  // 不该拿自己日常的运维工作区当样例（2026-12-06，用户 m02162）。
+  const listed = await mkdtemp(join(tmpdir(), 'fish-listed-'))
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, {
+    root,
+    herDir: 'C:\\her-home',
+    log: () => {},
+    config: { tools: { showForeignDirs: [listed] } },
+  })
+  const calls = []
+  const mk = (id, cwd) => ({
+    session: { header: { id, cwd } },
+    ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
+  })
+  ctx.emit('agent/created', { agent: mk('session-in-dir', join(listed, 'sub', 'plugin')) })
+  assert.equal(calls.length, 0, '白名单目录下面（含子目录）的会话不遮')
+  ctx.emit('agent/created', { agent: mk('session-elsewhere', 'D:\\work\\x') })
+  assert.equal(calls.length, 1, '别的目录照遮')
+})
+
+test('插件源码目录自动豁免：看 package.json 的包名', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-repo-'))
+  const repo = await mkdtemp(join(tmpdir(), 'fish-src-'))
+  await writeFile(join(repo, 'package.json'), JSON.stringify({ name: '@ssamurias/dsh-fish' }), 'utf8')
+  const other = await mkdtemp(join(tmpdir(), 'fish-other-'))
+  await writeFile(join(other, 'package.json'), JSON.stringify({ name: 'someone-else' }), 'utf8')
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {} })
+  const calls = []
+  const mk = (id, cwd) => ({
+    session: { header: { id, cwd } },
+    ctx: { tools: { restrict: (f) => { calls.push(f); return () => {} } }, effect: () => {} },
+  })
+  ctx.emit('agent/created', { agent: mk('session-repo', repo) })
+  assert.equal(calls.length, 0, '在这个仓库里开的会话就是用来修它的，别遮')
+  ctx.emit('agent/created', { agent: mk('session-other', other) })
+  assert.equal(calls.length, 1, '包名对不上的目录不算源码目录')
+})
+
+test('只切「允许她读字幕」也要算一次换刀条件', () => {
+  const on = netSwitchesOf({ bili: { enabled: true, sub: true }, video: { enabled: true }, comment: { enabled: false } })
+  const off = netSwitchesOf({ bili: { enabled: true, sub: false }, video: { enabled: true }, comment: { enabled: false } })
+  assert.notEqual(on, off, '少了 bili.sub，改它就得重启才生效')
 })
