@@ -58,7 +58,7 @@ test('交接页：还挂着的事写内容、不写条数（不吃状态）', ()
       { id: 'n3', text: '已经做完的', status: 'done' },
     ],
     appointments: [
-      { id: 'a1', what: '带猫复查', due: '2026-12-01', status: 'open' },
+      { id: 'a1', what: '带猫复查', due: '2099-12-01', status: 'open' },
       { id: 'a2', what: '已经过日子的', due: '2026-11-01', status: 'done' },
     ],
   })
@@ -135,7 +135,7 @@ test('buildHandoff 从盘上读便条、约定和原话', () => withRoot(async (
     { id: 'n1', text: '买猫粮', status: 'open', created: '2026-11-14T10:00:00.000Z' },
   ])
   await writeAppointments(root, [
-    { id: 'a1', what: '带猫复查', due: '2026-12-01', status: 'open', created: '2026-11-14T10:00:00.000Z' },
+    { id: 'a1', what: '带猫复查', due: '2099-12-01', status: 'open', created: '2026-11-14T10:00:00.000Z' },
   ])
   await addExchange(root, { me: '今天有点累', her: '那就早点睡' })
   const text = await buildHandoff(root, { turns: 2 })
@@ -248,3 +248,35 @@ test('buildHandoff 把三样材料从盘上读齐（没数据时也不报错）'
   assert.match(plain, /上次停在这/)
   assert.doesNotMatch(plain, /上次停下的时候/, '盘上什么都没有时，那一节不该凭空冒出来')
 }))
+
+// 2026-12-05（issue #207）：过了日子的约定原先一律写成「还没到」，还按日子升序排，
+// 于是过期的永远排最前、把 APPOINTS_MAX（只有 1）占住，明天真要办的那件摆不出来。
+test('交接页：过了日子的约定不占位，也不写成「还没到」（issue #207）', () => {
+  const now = Date.parse('2026-12-05T12:00:00+08:00')
+  const one = renderHandoff({
+    exchanges: [],
+    appointments: [{ id: 'a1', what: '带猫复查', due: '2026-11-30', status: 'open' }],
+    now,
+  })
+  assert.match(one, /带猫复查/, '她没划掉的约定不能凭空消失')
+  assert.match(one, /日子是 11 月 30 日，已经过了/, '过了日子就照实写')
+  assert.doesNotMatch(one, /还没到/, '不许把过期写成「还没到」')
+
+  const two_ = renderHandoff({
+    exchanges: [],
+    appointments: [
+      { id: 'a1', what: '带猫复查', due: '2026-11-30', status: 'open' },
+      { id: 'a2', what: '回园逛一圈', due: '2026-12-07', status: 'open' },
+    ],
+    now,
+  })
+  assert.match(two_, /回园逛一圈/, '还没到的那件要占住唯一的名额')
+  assert.doesNotMatch(two_, /带猫复查/, '名额只有 1，还没到的那件先摆')
+  assert.equal(two_.match(/你和/g)?.length, 1, '名额仍然是 1，不许两条一起摆')
+})
+
+test('交接页：没写日子的约定写成「日子还没定」，不冒充「还没到」', () => {
+  const text = renderHandoff({ exchanges: [], appointments: [{ id: 'a1', what: '补牙', due: '', status: 'open' }] })
+  assert.match(text, /「补牙」——日子还没定/)
+})
+
