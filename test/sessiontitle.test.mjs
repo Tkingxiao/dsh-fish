@@ -52,6 +52,16 @@ test('名字太长就截断，别把下拉撑破', () => {
   assert.equal(clipTitle('', 20), '')
 })
 
+test('截断不许把 emoji 劈成半个（issue #213）', () => {
+  // 每个「鱼」都是代理对：按 UTF-16 下标切，正好落在中间就留下一个孤立代理项。
+  const title = '🎣'.repeat(10)
+  for (let max = 1; max <= 8; max += 1) {
+    const cut = clipTitle(title, max)
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    assert.equal(lone.test(cut), false, `max=${max} 时切出了孤立代理项：${JSON.stringify(cut)}`)
+  }
+})
+
 test('请神下拉的标签不再回退到会话 id 尾巴', async () => {
   const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
   assert.ok(!client.includes('s.title || s.sessionId.slice(-8)'), '下拉里不能再拿 id 尾巴当名字')

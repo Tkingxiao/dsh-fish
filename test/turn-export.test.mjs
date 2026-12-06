@@ -199,3 +199,28 @@ test('导出的判断带「哪天写下的」和来源：听说的不许印成�
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('一条判断都还没有时，导出要说「她还没有判断」，不许说「被预算挤掉」（issue #213）', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-turn-export-empty-'))
+  try {
+    await writeConfig(normalizeConfig({
+      window: ['00:00', '23:59'],
+      browse: { enabled: false },
+      comment: { enabled: false },
+      rules: { offers: false },
+      interest: { enabled: false },
+      memory: { docBudget: 800, sleepEveryDays: 0, beliefsShown: 3, sleepKeep: 3 },
+    }), root)
+    await writeFile(paths(root).events, `${JSON.stringify({
+      id: 'ev_seed', type: 'seed', text: '起点。', ts: iso(Date.now() - 5 * DAY), day: 1, stage: 1, source: 'system',
+    })}\n`)
+    await writeSelfDoc(root)
+    const r = await writeTurnExport(root)
+    assert.equal(r.ok, true, `导出应当成功：${r.why || ''}`)
+    const md = await readFile(r.file, 'utf8')
+    assert.match(md, /她还没有自己的判断/, '没有判断就说没有')
+    assert.ok(!md.includes('整段被预算挤掉了'), '这一段根本没建，不是被预算挤掉的')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

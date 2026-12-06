@@ -36,6 +36,7 @@ import {
   vbsBytes,
 } from '../lib/selfupdate.js'
 import { registerObserve } from '../lib/observe.js'
+import { readDependency } from '../lib/selfupdate.js'
 
 // ---------------------------------------------------------------- tar 工具
 
@@ -759,6 +760,18 @@ test('收拾现场：旧依赖键、旧 bundle 条目清掉，旧目录改名不
     assert.match(nm[0], /^dsh-fish\.disabled-/, '旧目录改名收起来，不直接删')
     const files = await readdir(dir)
     assert.ok(files.some((n) => n.includes('bak-normalize')), '改 manifest 前要备份')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('profile 的 package.json 带 UTF-8 BOM 也要读得出依赖（issue #213）', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'fish-bom-'))
+  try {
+    // 记事本存过的 JSON 会带 BOM；以前 JSON.parse 直接抛，依赖读空 → managed:false，
+    // 升级入口当场消失。
+    await writeFile(join(dir, 'package.json'), '\uFEFF' + JSON.stringify({ dependencies: { '@ssamurias/dsh-fish': '^1.2.0' } }), 'utf8')
+    assert.equal(readDependency(dir), '^1.2.0')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

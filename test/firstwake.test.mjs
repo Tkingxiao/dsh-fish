@@ -35,6 +35,17 @@ test('两个小时前他还在说话，这次不算睡醒', () => {
   assert.equal(firstWakeOfDay(events, now), false)
 })
 
+test('系统自己记的 absence 不算她活动过（issue #213）', () => {
+  // 冷落最后一笔记在 8:00，9:00 的这次醒来其实隔了一夜——但 absence 被当成
+  // 「她 8:00 还醒着」，于是「你刚醒」被她自己的账吃掉。
+  const now = at(2026, 11, 14, 9)
+  const events = [
+    wake(2026, 11, 13, 23),
+    { type: 'absence', days: 1, ts: iso(2026, 11, 14, 8) },
+  ]
+  assert.equal(firstWakeOfDay(events, now), true)
+})
+
 test('他一个半小时前来过、只留下 seen:，这次不算睡醒；四小时以前来的照旧算', () => {
   // 走 /say 的桥、桥房里，他说话之后事件流常常只有 `meta seen:`，没有她的 utterance。
   const now = at(2026, 11, 14, 9)

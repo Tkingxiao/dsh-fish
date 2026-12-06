@@ -282,6 +282,34 @@ test('群房里她写东西不记 seen:；家里那间照记（issue #34）', as
   })
 })
 
+// ---- issue #213（2026-12-06）：外客的私聊房同样不是「他来过」 ----
+// 群友单独找她聊天时，桥把 guest 会话另开一间房，channels.json 里记的是
+// `scene: 'private'`。旧判据只认 `scene === 'group'`，于是外客说一句就写一条
+// `seen:`——冷落钟永远清零。判据改成「这条会话在不在 channels.json 里」。
+test('外客私聊房写东西不记 seen:；书房照记（issue #213）', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    await saveChannel(root, { channel: 'qq-guest:9', scene: 'private', sessionId: 's-guest', title: '跟群友的私聊' })
+
+    const inGuest = await tool.execute(
+      { type: 'utterance', text: '他说等雨停了再走。' },
+      { agent: { session: { id: 's-guest' } } },
+    )
+    assert.equal(inGuest.ok, true, '私聊房里也要能写')
+    assert.equal(await seenCount(root), 0, '外客私聊不算他来过（修之前这里会 +1）')
+
+    const atHome = await tool.execute(
+      { type: 'utterance', text: '窗外的雨小了。' },
+      { agent: { session: { id: 's-home' } } },
+    )
+    assert.equal(atHome.ok, true)
+    assert.equal(await seenCount(root), 1, '书房那条照记 seen:')
+  })
+})
+
 // ---- 2026-11-27（外部报告）：群里写下的那条，场次要跟着落下 ----
 // 现场：她在群房那轮对群友起了心思、调 growth_commit 记下来，落的是一条没有任何
 // 场次标记的 utterance。三处于是各说各话——体检的「她在群里说过的话」数不到它、

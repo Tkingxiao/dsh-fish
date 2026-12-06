@@ -15,6 +15,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +32,7 @@ import {
 import { searchEvents, renderRecall, USE_PREFIX } from '../lib/recall.js'
 import { readEvents } from '../lib/store.js'
 import { defineTool } from '../lib/tool.js'
+import { rememberHerSession, forgetHerSession } from '../lib/restrict.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-use-'))
@@ -383,6 +385,21 @@ test('withUse：她家的会话照记，没有 cwd 的会话也照记', async ()
   })
 })
 
+test('withUse：她换过工作目录的会话照记（issue #213）', async () => {
+  // 同一条会话，cwd 在别人的工作区里。`checkCaller` 早就会按会话 id 放行，
+  // 但记账这一层以前只认目录，于是「写对了、账没记」。
+  await withRoot(async (root) => {
+    const sid = 'her-away-1'
+    rememberHerSession(sid, join(root, 'home'))
+    const def = { name: 'her_note', execute: async (args) => ({ ok: true, echo: args.echo }) }
+    const wrapped = withUse(def, { root, tool: 'her_note' })
+    await wrapped.execute({ echo: '记下了：外面那件事' }, { sessionId: sid, session: { id: sid, cwd: join(tmpdir(), 'fish-elsewhere') } })
+    const { events } = await readEvents(root)
+    assert.equal(events.length, 1, '她的会话在哪儿写都算她的账')
+    forgetHerSession(sid, join(root, 'home'))
+  })
+})
+
 test('withUse：别的家的会话即使工具抛错也不写账，错误照旧往上抛', async () => {
   await withRoot(async (root) => {
     const def = { name: 'x', execute: async () => { throw new Error('炸了') } }
@@ -397,3 +414,22 @@ test('withUse：别的家的会话即使工具抛错也不写账，错误照旧�
 })
 
 const DAY = 86_400_000
+
+
+test('同一个会话里同一句话：一小时之内不重记，过了就另记一笔（2026-12-06，用户 m01762）', async () => {
+  await withRoot(async (root) => {
+    const now = Date.now()
+    const line = (id, ts) => JSON.stringify({
+      id, v: 1, ts, day: 0, stage: 1, type: 'meta', source: 'system',
+      text: 'use:her_note ok 记下了：买灯泡', sessionId: 's1',
+    })
+    // 两小时前在同一个会话里记过一次
+    writeFileSync(join(root, 'events.jsonl'), `${line('ev_old', new Date(now - 2 * 60 * 60 * 1000).toISOString())}\n`, 'utf8')
+    await recordUse(root, { tool: 'her_note', out: { ok: true, echo: '记下了：买灯泡' }, sessionId: 's1' })
+    assert.equal((await readEvents(root)).events.length, 2, '隔了两小时，该允许再记一笔')
+
+    // 刚记下的那一笔还在窗里：再点一次不重记
+    await recordUse(root, { tool: 'her_note', out: { ok: true, echo: '记下了：买灯泡' }, sessionId: 's1' })
+    assert.equal((await readEvents(root)).events.length, 2, '一小时内重复的不许再记')
+  })
+})

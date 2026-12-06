@@ -150,9 +150,9 @@ async function withRoutes(rejection, fn) {
         : undefined),
     logger: { info: () => {}, warn: () => {}, error: () => {} },
   }
-  // 先在随机端口上起好：registerObserve 里那次 startMapServer 只换 getHtml，不去占 17322
-  await up({ port: 0, getHtml: () => 'x' })
+  // 这个家的小站是 registerObserve 里起来的，等它真的在听（地址里有端口）再往下用。
   const handle = registerObserve(ctx, { root })
+  for (let i = 0; i < 200 && !mapUrl(root); i++) await sleep(10)
   const call = async (url) => {
     const route = routes
       .filter((r) => url === r.path || url.startsWith(`${r.path}/`) || url.startsWith(`${r.path}?`))
@@ -169,21 +169,21 @@ async function withRoutes(rejection, fn) {
     return out
   }
   try {
-    return await fn({ call })
+    return await fn({ call, root })
   } finally {
     handle.dispose()
-    closeMapServer()
+    closeMapServer(root)
     await rm(box, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }
 
 test('/dsh-fish/memory-map 交回的地址带口令、不许缓存，拿着它能打开那一页', async () => {
-  await withRoutes(null, async ({ call }) => {
+  await withRoutes(null, async ({ call, root }) => {
     const r = await call('/dsh-fish/memory-map')
     assert.equal(r.status, 200)
     assert.equal(r.headers['cache-control'], 'no-store', '带口令的回包不许被缓存')
     const { url } = JSON.parse(r.body)
-    assert.equal(url, mapUrl())
+    assert.equal(url, mapUrl(root))
     const { origin } = parts(url)
     assert.equal((await get(url)).status, 200, '设置页拿到的地址点开就能看')
     assert.equal((await get(`${origin}/`)).status, 403, '同一个端口，不带口令照样 403')
@@ -196,4 +196,26 @@ test('信任栅栏不放行时，/dsh-fish/memory-map 连地址都不给', async
     assert.equal(r.status, 403)
     assert.doesNotMatch(r.body, /key=/, '口令不能从被拒的回包里漏出去')
   })
+})
+
+test('两个家各有一份，关掉一家不带走另一家的地址（issue #213）', async () => {
+  const boxA = await mkdtemp(join(tmpdir(), 'fish-mapA-'))
+  const boxB = await mkdtemp(join(tmpdir(), 'fish-mapB-'))
+  try {
+    const a = await up({ port: 0, root: boxA, getHtml: () => '<p>A 家的星图</p>' })
+    const b = await up({ port: 0, root: boxB, getHtml: () => '<p>B 家的星图</p>' })
+    assert.notEqual(a.url, b.url, '两家不是一个地址')
+    assert.equal(mapUrl(boxA), a.url)
+    assert.equal(mapUrl(boxB), b.url)
+    assert.match((await get(a.url)).body, /A 家的星图/, 'A 家吐的是 A 家的图')
+    assert.match((await get(b.url)).body, /B 家的星图/, '不能被后起的那家顶掉')
+    closeMapServer(boxA)
+    assert.equal((await get(b.url)).status, 200, '关掉 A 家，B 家照开')
+    assert.equal(mapUrl(boxA), '', 'A 家的地址作废')
+  } finally {
+    closeMapServer(boxA)
+    closeMapServer(boxB)
+    await rm(boxA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    await rm(boxB, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })

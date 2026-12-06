@@ -18,6 +18,8 @@ import * as restrictMod from '../lib/restrict.js'
 import { wishesOf } from '../lib/wish.js'
 import { netSwitchesOf } from '../lib/observe-config.js'
 import { mkdtemp, writeFile } from 'node:fs/promises'
+import { appendEvent, readEvents } from '../lib/store.js'
+import { gapwallsOf } from '../lib/gapwall.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -723,6 +725,29 @@ test('restrict 因「名字还没登记」抛错时：先不收窄，等登记�
     toolsByConfig(HER_TOOLS, null).filter((n) => n !== 'her_dream'),
     '收窄用的是完整清单（减去 .dev 专属的 her_dream 与此刻不该在她手上的几件），不是交集',
   )
+})
+
+test('撞墙时念的清单只列这条会话真看得见的工具（issue #213）', () => {
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { herDir: 'C:\\h', log: () => {} })
+  const guards = []
+  const agent = {
+    session: { header: { cwd: 'C:\\h' } },
+    ctx: {
+      effect: () => {},
+      tools: {
+        // 白名单里有 her_recall，可这条会话上只登记了 read_image：
+        // 念全量就等于让她照着一份够不着的名单一个个试。
+        view: () => ({ visible: new Set(['read_image']) }),
+        restrict: () => () => {},
+        guard: (fn) => { guards.push(fn); return () => {} },
+      },
+    },
+  }
+  ctx.emit('agent/created', { agent })
+  const denied = guards[0]({ name: 'subagent' })
+  assert.match(denied, /read_image/, '看得见的名字照念')
+  assert.equal(denied.includes('her_recall'), false, '这条会话上没登记的名字不许念给她')
 })
 
 test('工具名一直登记不齐：不收窄，但兜底守卫仍然在（挡住 subagent）', async () => {
@@ -1540,6 +1565,38 @@ test('插件源码目录自动豁免：看 package.json 的包名', async () => 
   assert.equal(calls.length, 0, '在这个仓库里开的会话就是用来修它的，别遮')
   ctx.emit('agent/created', { agent: mk('session-other', other) })
   assert.equal(calls.length, 1, '包名对不上的目录不算源码目录')
+})
+
+// issue #213：撞墙要留痕，桌面那面墙才有东西可撞。
+//
+// 以前 gapwall 只读 `use:... fail 这件事我做不到…` 的行，而 guard 恰好在 withUse
+// 之前就拦下调用——从来没人写过这一行，那面墙从上线起就是空的。
+test('被守卫挡住的那一次，要在账上留下「这件事我做不到」', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-gap-'))
+  const home = join(root, 'home')
+  const sid = 'session-gap'
+  await appendEvent(
+    { type: 'utterance', text: '我想要一个能把整季都看完的工具', sessionId: sid },
+    { day: 1, stage: 1, source: 'her' },
+    root,
+  )
+  const ctx = fakeCtx()
+  registerToolRestrict(ctx, { root, herDir: home, log: () => {} })
+  const a = fakeAgent(home)
+  a.agent.session.header.id = sid
+  // 和她真建会话同一个窗口：有 id 又没登记过的会话，只有「正建着」那一下才算她。
+  asHerSession(home, () => ctx.emit('agent/created', { agent: a.agent }))
+  const guard = a.guards[0]
+  const denied = guard({ name: 'subagent', agent: a.agent })
+  assert.ok(String(denied).startsWith('这件事我做不到'), '拒绝话术还是原来那句')
+  // 记账是 fire-and-forget：等它落盘
+  await new Promise((r) => setTimeout(r, 60))
+  const { events } = await readEvents(root)
+  const line = events.map((e) => String(e?.text ?? '')).find((t) => t.startsWith('use:subagent fail 这件事我做不到'))
+  assert.ok(line, '账上要有一行 use:subagent fail，且是这句话开头')
+  const walls = gapwallsOf(events, { now: Date.now() + 1000 })
+  assert.equal(walls.length, 1, '那面墙要能读到它')
+  assert.equal(walls[0].text, '我想要一个能把整季都看完的工具', '主题取她当时那句话')
 })
 
 test('只切「允许她读字幕」也要算一次换刀条件', () => {

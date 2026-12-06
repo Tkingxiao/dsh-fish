@@ -282,3 +282,31 @@ test('browsePlan 冷却时把剩余分钟带进提示，不只说「冷却中」
   const t2 = browsePlan(cfg, { cooling: true, strikes: 0 })
   assert.equal(t2.note, '风控冷却中')
 })
+
+test('风控记的次数会随时间淡掉（issue #213：一次撞墙不该跟她一辈子）', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-risk-decay-'))
+  const { STRIKE_DECAY_DAYS } = await import('../lib/risk.js')
+  try {
+    const t0 = new Date('2026-10-23T12:00:00Z')
+    noteRisk(root, -352, t0)
+    noteRisk(root, -352, t0)
+    noteRisk(root, -352, t0)
+    assert.equal(riskState(root, t0).strikes, 3)
+
+    // 未满一周：还是三次，解冻后仍然减半试探。
+    const sixDays = new Date(t0.getTime() + 6 * 86_400_000)
+    assert.equal(riskState(root, sixDays).strikes, 3)
+    assert.equal(browsePlan({ browse: { perDay: 2, topN: 6, deepRead: 8 } }, riskState(root, sixDays)).topN, 3)
+
+    // 满一周减一次；满两周减光，刷站额度回到配置值。
+    const oneWeek = new Date(t0.getTime() + STRIKE_DECAY_DAYS * 86_400_000)
+    assert.equal(riskState(root, oneWeek).strikes, 2)
+    const twoWeeks = new Date(t0.getTime() + 2 * STRIKE_DECAY_DAYS * 86_400_000)
+    assert.equal(riskState(root, twoWeeks).strikes, 1)
+    const threeWeeks = new Date(t0.getTime() + 3 * STRIKE_DECAY_DAYS * 86_400_000)
+    assert.equal(riskState(root, threeWeeks).strikes, 0)
+    assert.equal(browsePlan({ browse: { perDay: 2, topN: 6, deepRead: 8 } }, riskState(root, threeWeeks)).topN, 6)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})

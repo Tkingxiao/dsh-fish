@@ -235,6 +235,18 @@ test('同一件事反复问只摆最近那一张，最多摆两条', () => {
   assert.equal(s.length, 1)
   assert.equal(s[0].id, 'a2', '同一件事留最近的')
 
+  // issue #213：旧卡还没答、新卡他答应了——不许旧卡把新卡压下去，
+  // 否则他明明答应了，桌上还挂着「你问过，还没有答复」。
+  const answered = [
+    ask({ id: 'o1', text: '想要一个能看全片的工具', subject: '看全片', at: NOW - 5 * DAY }),
+    ask({ id: 'o2', text: '想要一个能看全片的工具', subject: '看全片', at: NOW - 2 * DAY }),
+    answer({ id: 'x1', askId: 'o2', verdict: 'approve', at: NOW - DAY }),
+  ]
+  const a = wishesOf(answered, { now: NOW })
+  assert.equal(a.length, 1, '同一件事只摆一条')
+  assert.equal(a[0].id, 'o2')
+  assert.equal(a[0].verdict, 'approve', '有答案的那张说了算')
+
   // 四件不同的事：最多摆两条，且摆最近那两条。
   const many = [
     ask({ id: 'b1', text: '想要一个能看全片的工具', subject: '看全片', at: NOW - 10 * DAY }),

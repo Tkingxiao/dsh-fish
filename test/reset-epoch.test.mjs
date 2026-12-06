@@ -114,3 +114,15 @@ test('retireHomeSessions 把调用方额外给的 id 一起归档（群房 / 桥
   assert.deepEqual(out.archived.sort(), ['s-bridge-1', 's-group-1'])
   assert.equal(calls.length, 2, '重复的 id 只归档一次')
 }))
+test('重开一局把云备份口令也带回来（issue #213）', () => withRoot(async (root) => {
+  await mkdir(root, { recursive: true })
+  // 三把钥匙都在：B 站登录、设置、云备份口令。
+  await writeFile(join(root, 'owner.json'), '{"mid":1}', 'utf8')
+  await writeFile(join(root, 'config.json'), '{"wake":{}}', 'utf8')
+  await writeFile(join(root, 'cloud-key.txt'), 'fake-passphrase-0000\n', 'utf8')
+  const r = await resetAll(root)
+  assert.equal(r.ok, true)
+  // 漏了 cloud-key.txt 的那个版本，重开后自动备份会在解口令那一步静默失败。
+  assert.equal(await readFile(join(root, 'cloud-key.txt'), 'utf8'), 'fake-passphrase-0000\n')
+  assert.equal(await readFile(join(root, 'owner.json'), 'utf8'), '{"mid":1}')
+}))

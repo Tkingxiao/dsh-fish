@@ -20,7 +20,7 @@ import { validateEvent } from '../lib/schema.js'
 import { deriveSelf } from '../lib/derive.js'
 import { searchEvents, renderRecall } from '../lib/recall.js'
 import { normalizeMood, moodLine, MOOD_PRIMARY } from '../lib/mood.js'
-import { writeScene } from '../lib/scene.js'
+import { registerScene, syncScene, writeScene } from '../lib/scene.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-mood-'))
@@ -210,6 +210,23 @@ test('scene 开关关着不写；mood 开关关着不收', async () => {
     assert.equal(mood.ok, false)
     assert.match(mood.note, /没开/)
   })
+})
+
+test('her_scene 注册时声明 output，DSH 不会以缺 output 拒绝', () => {
+  const ctx = fakeCtx()
+  try {
+    registerScene(ctx, { root: 'C:/tmp/fish', enabled: true })
+    const tool = ctx.regs.get('her_scene')
+    assert.ok(tool, '开关开着时 her_scene 要挂上')
+    assert.equal(typeof tool.output?.render, 'function', '必须声明 output.render')
+    assert.equal(tool.output.schema?.type, 'object', 'output 要有对象 schema')
+    assert.deepEqual(
+      tool.output.render({}, { ok: true, id: 'ev_1', note: '记下了。' }),
+      [{ type: 'text', text: '记下了。' }],
+    )
+  } finally {
+    syncScene('', false)
+  }
 })
 
 test('scene 至少 30 字、最多 80 字，超长不写', async () => {

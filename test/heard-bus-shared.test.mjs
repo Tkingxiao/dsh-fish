@@ -834,7 +834,7 @@ test('mapserve：星图不随共用会话档关闭——它只在本机、口令
     const srv = startMapServer({ root, port: 0, getHtml: async () => '<!doctype html><title>ok</title>' })
     await new Promise((r) => setTimeout(r, 30))
     assert.ok(srv.port > 0, '共用档下也要开图')
-    const live = mapUrl()
+    const live = mapUrl(root)
     assert.ok(live.length > 0)
     const u = new URL(srv.url)
     const resp = await httpGet(srv.port, u.pathname + u.search)

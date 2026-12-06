@@ -634,11 +634,26 @@ test('越界的数还在框里时，别的开关存上了，失败框接着说�
 // 住所页、数据页
 // ---------------------------------------------------------------------------
 
-test('她的请求：放一天没人答会自动记成以后再说，之后补答不了', async () => {
+test('她的请求：放一天没人答会自动记成以后再说，之后还能再答一次（2026-12-06，用户 m01762）', async () => {
   const { render } = await mount({ state: stateWith(), tab: 'home' })
   const note = card(render(), '她的请求').note
   assert.match(note, /24 小时没人答的会自动记成「以后再说」/, `说明：${note}`)
-  assert.match(note, /补答不了/)
+  assert.match(note, /之后还能再答一次/)
+  assert.match(note, /不能改了/, '已经答过「可以/这次不行」的要说清不能改')
+})
+
+test('她的请求：「以后再说」结的那张卡还能再答，答过的不给入口（2026-12-06，用户 m01762）', async () => {
+  const later = { id: 'ask_1', question: '想要一个能读 PDF 的工具', verdict: 'later', done: false }
+  const doneOne = { id: 'ask_2', question: '想换一个作息', verdict: 'reject', done: false }
+  const { render } = await mount({
+    state: stateWith(),
+    tab: 'home',
+    asks: { pending: [], items: [later, doneOne] },
+  })
+  const html = render()
+  const cardText = card(html, '她的请求').all
+  assert.ok(cardText.includes('改一下：'), '「以后再说」那张要给重新答的入口')
+  assert.equal((cardText.match(/改一下：/g) || []).length, 1, '答过「这次不行」的不给入口')
 })
 
 test('这事已经过去了：第一下只把话说明白，按了确定才记账', async () => {

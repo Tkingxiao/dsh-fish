@@ -433,3 +433,14 @@ test('字幕失败原因不明：也不把话说死', async () => {
     assert.doesNotMatch(r.note, /没有就是没有/)
   })
 })
+
+test('超长的一句被切掉时要留省略号（issue #213）', () => {
+  const long = '这句话没有标点'.repeat(60) // 480 字，远超上限
+  const out = mergeLines([{ t: 1, text: long }], { max: 20 })
+  assert.equal(out.length, 1)
+  assert.ok(out[0].text.length <= 20, '切完不超过上限')
+  assert.ok(out[0].text.endsWith('…'), '被截断必须有省略号，别让半句看起来像整句')
+  // 短句不受影响：不该平白多出一个省略号。
+  const short = mergeLines([{ t: 1, text: '短句。' }], { max: 20 })
+  assert.equal(short[0].text, '短句。')
+})

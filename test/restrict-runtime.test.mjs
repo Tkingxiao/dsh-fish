@@ -26,6 +26,8 @@ import { writeSelfDoc, selfDocPath } from '../lib/selfdoc.js'
 import { writeConfig } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { DREAM_BRIEF, scheduleBrief } from '../lib/persona.js'
+import { registerSoul, syncSoul } from '../lib/soul.js'
+import { registerScene, syncScene } from '../lib/scene.js'
 import { registerObserve } from '../lib/observe.js'
 import { runChecks } from '../lib/selfcheck.js'
 
@@ -176,6 +178,57 @@ test('存了新的白名单，当场就换刀：守卫立刻放行，身份文�
       assert.ok(doc.includes(SCHEDULE_LINE), '定时那一段也该跟着挂上')
     } finally {
       obs?.dispose?.()
+    }
+  })
+})
+
+test('打开连续记忆：her_soul 当场挂上并重下收窄，她立刻能伸手（2026-12-06，用户 m06418）', async () => {
+  await withRoot(async (root, herDir) => {
+    await writeConfig(normalizeConfig({ tools: { restrict: true, allow: [] } }), root)
+    // 启动时 her_soul 关着：注册记录里不该有它，收窄名单也不该有它。
+    for (const n of HER_TOOLS.filter((x) => x !== 'her_soul')) noteRegisteredTool(n)
+    const bus = busCtx()
+    registerToolRestrict(bus, { herDir, extra: [], dream: true, log: () => {} })
+    const host = hostAgent(herDir, () => [...HER_TOOLS, 'her_soul'])
+    bus.emit('agent/created', { agent: host.agent })
+    assert.notEqual(host.guards[0]({ name: 'her_soul' }), undefined, '前提：关着时守卫拦着')
+
+    // 设置页打开开关：syncSoul 挂工具，observe-config 必须顺手重下收窄。
+    registerSoul({ tools: { register: () => () => {} } }, { root, enabled: false })
+    const ctx = observeCtx(root)
+    const obs = registerObserve(ctx, { root })
+    try {
+      const r = await hit(ctx.routes, '/config', 'POST', { soul: { enabled: true } })
+      assert.equal(r.status, 200, JSON.stringify(r.payload))
+      assert.equal(host.guards[0]({ name: 'her_soul' }), undefined, '打开之后守卫当场放行')
+      assert.ok(host.sent.at(-1)?.includes('her_soul'), `收窄名单要重下给她：${JSON.stringify(host.sent.at(-1))}`)
+    } finally {
+      obs?.dispose?.()
+      syncSoul(root, false)
+    }
+  })
+})
+
+test('打开画面：her_scene 注册并重下收窄，设置页不再报缺 output（2026-12-06，用户 m06418）', async () => {
+  await withRoot(async (root, herDir) => {
+    await writeConfig(normalizeConfig({ tools: { restrict: true, allow: [] } }), root)
+    for (const n of HER_TOOLS.filter((x) => x !== 'her_scene')) noteRegisteredTool(n)
+    const bus = busCtx()
+    registerToolRestrict(bus, { herDir, extra: [], dream: true, log: () => {} })
+    const host = hostAgent(herDir, () => [...HER_TOOLS, 'her_scene'])
+    bus.emit('agent/created', { agent: host.agent })
+
+    registerScene({ tools: { register: () => () => {} } }, { root, enabled: false })
+    const ctx = observeCtx(root)
+    const obs = registerObserve(ctx, { root })
+    try {
+      const r = await hit(ctx.routes, '/config', 'POST', { scene: { enabled: true } })
+      assert.equal(r.status, 200, JSON.stringify(r.payload))
+      assert.equal(host.guards[0]({ name: 'her_scene' }), undefined, '打开之后守卫当场放行')
+      assert.ok(host.sent.at(-1)?.includes('her_scene'), `收窄名单要重下给她：${JSON.stringify(host.sent.at(-1))}`)
+    } finally {
+      obs?.dispose?.()
+      syncScene(root, false)
     }
   })
 })

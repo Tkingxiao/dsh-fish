@@ -189,3 +189,13 @@ test('身份段：称呼再长，这一段也不会超过自己的上限', () =>
   const body = peopleSection(model, { others: true, maxChars: 120 })
   assert.ok(body.length <= 120, `实际 ${body.length} 字，超过 120`)
 })
+
+test('对不上：两个人碰巧同一个话题，也不许配成一对（issue #213）', () => {
+  // 真实形状：两个不同的人各说一句，topic 都是「工作调动」，方向相反。
+  // 旧判断先比 topic，同 topic 就算「同一个对象」，于是这两句被断言成她前后矛盾。
+  const two = [
+    { ...belief('d1', '老王不想调动。', 0, { id: 'bili:1', name: '老王' }), topic: '工作调动' },
+    { ...belief('d2', '小周想调动。', 3, { id: 'bili:2', name: '小周' }), topic: '工作调动' },
+  ]
+  assert.equal(detectTensions(two, { limit: 10 }).length, 0)
+})

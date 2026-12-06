@@ -21,6 +21,7 @@ import {
   pendingAsks,
   quotaOf,
   restedToday,
+  markAskDone,
   settleAsk,
   settleStaleAsks,
 } from '../lib/ask.js'
@@ -247,7 +248,10 @@ test('卡片回来的是对象还是字符串都要认出来，认不出也别�
   assert.equal(askChoiceIndex(opts, ` ${opts[0]} `), 0, '首尾空白要吃')
   assert.equal(askChoiceIndex(opts, { label: opts[0] }), 0, '对象要拆 label')
   assert.equal(askChoiceIndex(opts, { value: opts[1] }), 1, '对象要拆 value')
-  assert.equal(askChoiceIndex(opts, '1'), 1, '纯数字当下标')
+  assert.equal(askChoiceIndex(opts, '1'), 0, '人手打的「1」是第 1 个（issue #213）')
+  assert.equal(askChoiceIndex(opts, '2'), 1, '人手打的「2」是第 2 个')
+  assert.equal(askChoiceIndex(opts, 1), 1, '宿主回传的数字下标仍是 0 基')
+  assert.equal(askChoiceIndex(opts, { value: 0 }), 0, '对象里的数字下标也是 0 基')
   assert.equal(askChoiceIndex(opts, '好呀'), -1, '认不出就说认不出，不要猜')
   assert.equal(askChoiceIndex(opts, ''), -1)
 
@@ -330,3 +334,43 @@ test('答复把这一问指向的旧判断一起带上：answer 继承 ask 的 r
   assert.deepEqual(ans.refs, [beliefId])
 })
 )
+
+
+test('超时 /「以后再说」结的案，后来真答了算数（2026-12-06，用户 m01762）', async () => withRoot(async (root) => {
+  seedAsk(root, { id: 'ev_askA', kind: 'other', text: '能不能换个作息。' })
+  // 先按「以后再说」结案（超时结算也走这一档）
+  assert.equal((await settleAsk(root, { askId: 'ev_askA', verdict: 'later', via: 'ui' })).ok, true)
+  // 后来他真答了
+  const real = await settleAsk(root, { askId: 'ev_askA', verdict: 'approve', via: 'ui' })
+  assert.equal(real.ok, true, '以后再说过的，应该允许补答')
+
+  const { events } = await readEvents(root)
+  const answers = events.filter((e) => e.type === 'answer' && e.ask?.askId === 'ev_askA')
+  assert.equal(answers.length, 2, '旧答复留在账上，新的另记一条')
+  assert.equal(answers[1].ask.supersedes, answers[0].id, '新的要指认它盖掉了哪一条')
+  assert.equal(answers[1].ask.verdict, 'approve')
+  assert.equal(askView(events).find((a) => a.id === 'ev_askA').verdict, 'approve', '读的时候按最新那条算')
+}))
+
+test('标过「这事已经过去了」的卡，之后再来答复不再算数（2026-12-06，用户 m01985）', async () => withRoot(async (root) => {
+  seedAsk(root, { id: 'ev_askC', kind: 'other', text: '能不能换个作息。' })
+  assert.equal((await settleAsk(root, { askId: 'ev_askC', verdict: 'later', via: 'ui' })).ok, true)
+  const done = await markAskDone(root, { askId: 'ev_askC' })
+  assert.equal(done.ok, true)
+  const late = await settleAsk(root, { askId: 'ev_askC', verdict: 'approve', via: 'ui' })
+  assert.equal(late.ok, false, '结束掉的卡不该再被翻回来')
+  assert.match(late.why, /过去了/)
+
+  const { events } = await readEvents(root)
+  const answers = events.filter((e) => e.type === 'answer' && e.ask?.askId === 'ev_askC')
+  assert.equal(answers.length, 1, '账上不该多出第二条答复')
+  assert.equal(askView(events).find((a) => a.id === 'ev_askC').verdict, 'later', '还是当时那条')
+}))
+
+test('已经答过「可以 / 这次不行」的仍然不许改（2026-12-06，用户 m01762）', async () => withRoot(async (root) => {
+  seedAsk(root, { id: 'ev_askB', kind: 'other', text: '能不能换个作息。' })
+  assert.equal((await settleAsk(root, { askId: 'ev_askB', verdict: 'reject', via: 'ui' })).ok, true)
+  const again = await settleAsk(root, { askId: 'ev_askB', verdict: 'approve', via: 'ui' })
+  assert.equal(again.ok, false, '真答过的不能翻案')
+  assert.equal(again.why, '这条已经答过了')
+}))

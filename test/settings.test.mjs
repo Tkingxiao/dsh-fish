@@ -181,6 +181,22 @@ test('updateConfig：保存完成前不发布新缓存，写盘失败时保持�
   }
 })
 
+test('两个家的配置各记各的，同步入口不串家（issue #213）', async () => {
+  const rootA = await mkdtemp(join(tmpdir(), 'fish-cfg-a-'))
+  const rootB = await mkdtemp(join(tmpdir(), 'fish-cfg-b-'))
+  try {
+    await updateConfig({ works: { keepVersions: false } }, rootA)
+    await updateConfig({ works: { keepVersions: true } }, rootB)
+    assert.equal(configCache(rootA).works.keepVersions, false, 'A 家的设置')
+    assert.equal(configCache(rootB).works.keepVersions, true, 'B 家的设置不能被 A 盖掉')
+    // 后读 B 不影响 A：这正是以前单槽时「谁最后读谁说了算」的那个 bug
+    assert.equal(configCache(rootA).works.keepVersions, false)
+  } finally {
+    await rm(rootA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    await rm(rootB, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
 test('白名单解析：半角/全角逗号、空格、换行都算分隔，去重保序', async () => {
   const { parseToolNames } = await import('../lib/settings.js')
   assert.deepEqual(parseToolNames('skill, web_search，read_image\nskill'), ['skill', 'web_search', 'read_image'])

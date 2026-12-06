@@ -12,12 +12,15 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { writeFileSync } from 'node:fs'
+
 import {
-  agentFor, equipClaimed, rememberAgent, resetClaimWaiters, whenClaimed, whenHers,
+  agentFor, bridgeAllowsKind, equipClaimed, isBridgeSessionId, rememberAgent, resetClaimWaiters,
+  seedBridgeSessions, whenClaimed, whenHers,
 } from '../lib/claim.js'
 import { registerToolRestrict, isHerSessionId, resetHerSessions } from '../lib/restrict.js'
 import { registerIdentity } from '../lib/identity.js'
-import { claimBridgeSession, releaseBridgeSession, CLAIM_MAX_AGE_MS, readBridgeRecord } from '../lib/bridgeclaim.js'
+import { claimBridgeSession, releaseBridgeSession, CLAIM_MAX_AGE_MS, bridgeRecordFile, bridgeSessions, readBridgeRecord, recordBridgeClaim } from '../lib/bridgeclaim.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { paths } from '../lib/store.js'
 
@@ -162,6 +165,40 @@ test('不满足闸门的点名叫不动：不在这一趟 / 太旧 / 本来就�
   assert.equal(isHerSessionId('qq-new-2', her), false, '台账里摘掉了')
   resetHerSessions()
   resetClaimWaiters()
+})
+
+test('重启认回：/release 过的不灌回来，/claim 的 via 不被当成来信 kind（issue #213）', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-bridge-restore-'))
+  const file = bridgeRecordFile(root)
+
+  // ① 自动认领那条路：via 就是真 kind，重启后照灌。
+  assert.equal(recordBridgeClaim({ root, sessionId: 'session-auto-bridge-1', via: 'user' }), true)
+  // ② /claim 那条路：说不出 kind，via 写 'claim'（老记录没有 kind 字段）。
+  writeFileSync(file, JSON.stringify({
+    version: 1,
+    sessions: {
+      ...readBridgeRecord(root).sessions,
+      'explicit-bridge-2': { claimedAt: 1, via: 'claim', cwd: 'C:/x' },
+      'released-bridge-3': { claimedAt: 1, via: 'user', releasedAt: 2 },
+    },
+  }, null, 2), 'utf8')
+
+  const back = bridgeSessions(root)
+  const byId = new Map(back.map((r) => [r.sessionId, r.kind]))
+  assert.equal(byId.get('auto-bridge-1'), 'user', '自动认领的 kind 要原样带回来')
+  assert.equal(byId.get('explicit-bridge-2'), '', '/claim 的 via 是路径不是 kind，按不限处理')
+  assert.equal(byId.has('released-bridge-3'), false, '释放过的不许在重启时又变成她的')
+
+  seedBridgeSessions(back)
+  assert.equal(bridgeAllowsKind('auto-bridge-1', 'user'), true)
+  assert.equal(bridgeAllowsKind('auto-bridge-1', 'plugin:other'), false, '自动认领仍然只放行当初那种 kind')
+  assert.equal(bridgeAllowsKind('explicit-bridge-2', 'user'), true, '点名认领的会话不限 kind')
+  assert.equal(isBridgeSessionId('released-bridge-3'), false)
+
+  // ③ 重新认领会把旧的那笔释放作废：以后重启它又是她的。
+  assert.equal(recordBridgeClaim({ root, sessionId: 'session-released-bridge-3', via: 'plugin:qq' }), true)
+  assert.equal(Number(readBridgeRecord(root).sessions['released-bridge-3'].releasedAt), 0)
+  assert.equal(bridgeSessions(root).some((r) => r.sessionId === 'released-bridge-3'), true)
 })
 
 

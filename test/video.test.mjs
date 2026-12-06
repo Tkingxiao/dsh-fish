@@ -208,6 +208,14 @@ test('源码守门：不给 ffmpeg 任何文件路径输出（issue #13 的核�
   }
 })
 
+test('源码守门：回报的时刻是重试时真取到的那一秒（issue #213）', async () => {
+  // 抽帧失败会往后/往前挪 1.5 秒重试一次。以前回报的是计划表上的 `times`，
+  // 她拿「1:30 那一帧」去核对画面，看到的却是 1:28.5，还以为自己记错了。
+  const src = await readFile(new URL('../lib/video.js', import.meta.url), 'utf8')
+  assert.match(src, /times: took\.map\(/, '交出去的 times 必须是实际取到的那几秒')
+  assert.doesNotMatch(src, /times: times\.map\(/, '不能再把计划表上的时刻当成实际时刻')
+})
+
 test('源码守门 / headersFor：不把登录 cookie 交给 ffmpeg（2026-11-16 外部安全报告）', async () => {
   // ffmpeg 的 -headers 原样发给播放地址那个主机，跟随后续重定向也照带；
   // 播放地址可能指向第三方 CDN，证书不校验时谁都能冒充。整串 cookie

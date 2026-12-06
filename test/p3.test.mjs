@@ -155,6 +155,20 @@ test('inbox.md 落盘：有内容时是纯文本引用块，没内容时给一�
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
+test('inbox.md 落盘：传进来整份、limit 只说 2，就只写 2 封（issue #213）', async () => {
+  // `/inbox?limit=N` 会先把整份读到 N 条，再带着这份去写文件；以前写文件时照单全收，
+  // 于是 `?limit=60` 反而写出 200 封——「限制」变成了「放大」。
+  const root = await tmpRoot()
+  try {
+    for (let i = 1; i <= 4; i++) await leaveLetter(root, `第 ${i} 次留下的话。`)
+    const box = await readInbox(root, { limit: 10 })
+    const f = await writeInboxFile(root, { limit: 2, box })
+    const t = await readFile(f, 'utf8')
+    const heads = (t.match(/^## /gm) ?? []).length
+    assert.equal(heads, 2, `limit 说了 2 就写 2 封，实际 ${heads}`)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
 test('newHerEventsSince 只认她写的那几类', async () => {
   const root = await tmpRoot()
   try {
@@ -354,4 +368,40 @@ test('发图时提示的那一行是成品 markdown，并且写着别加斜杠�
   const src = await readFile(new URL('../lib/say.js', import.meta.url), 'utf8')
   assert.match(src, /前面别加斜杠/, '提示里要写明别在前面加斜杠')
   assert.match(src, /!\[图\]\(\$\{imagePath\}\)/, '提示直接给成品，别让她自己拼')
+})
+
+test('issue #213：上一轮的 turn/end 先到，不代表她这次说完了', async () => {
+  // 案发：她正开在别的一轮里时，宿主的 prompt() 只是排队；当前那一轮先 turn/end，
+  // say 一见就收工（实测 15ms），报「她这次没说话」，上一轮有正文时还会被当成
+  // 这一句的回复重复写一条 utterance。判据改成「先见到本轮 turn/start」。
+  const root = await tmpRoot()
+  try {
+    await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
+    const ctx = fakeCtx()
+    const handlers = new Map()
+    ctx.on = (name, fn) => {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    }
+    const emit = (event) => handlers.get('session/event')?.({ header: { id: 's-house' } }, event)
+    ctx.sessionController.prompt = async () => {
+      setTimeout(() => {
+        emit({ type: 'turn/end' }) // 上一轮收尾
+        setTimeout(() => {
+          emit({ type: 'turn/start' }) // 我们排进去的这一轮
+          emit({
+            type: 'assistant/message',
+            data: { message: { id: 'm-213', content: [{ type: 'text', text: '这一句才是回你的。' }] } },
+          })
+          emit({ type: 'turn/end' })
+        }, 30)
+      }, 0)
+    }
+
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    assert.equal(r.herReply, '这一句才是回你的。')
+    assert.equal(r.said.length, 1)
+    assert.doesNotMatch(String(r.herReply ?? ''), /上一轮/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })

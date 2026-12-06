@@ -319,3 +319,18 @@ test('报告：她认下来的话带来源，听说的不会被印成知道的',
   assert.ok(!lines[at2 + 1].includes('来源：'), '没填来源的不许替她编一个')
   assert.ok(lines[at2 + 1].includes('来源：') === false)
 })
+
+test('报告里「她说了什么」不含别人回答她的话（issue #213）', () => {
+  // answer 存的是主人对她的回信（ask_owner 的回复），印进日报就成了「她把主人的话说了」。
+  const DK = '2026-12-06'
+  const ts = '2026-12-06T10:00:00+08:00'
+  const md = buildReport({
+    dateKey: DK,
+    events: [
+      { type: 'utterance', text: '今天风大', ts },
+      { type: 'answer', text: '主人回的这句话不是她说的', ts, ask: { id: 'a1' } },
+    ],
+  })
+  assert.ok(md.includes('今天风大'))
+  assert.ok(!md.includes('主人回的这句话不是她说的'), 'answer 不能进她的原话')
+})

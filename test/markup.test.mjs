@@ -14,7 +14,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { hasToolMarkup, isOnlyShell, stripToolMarkup, stripToolShell } from '../lib/markup.js'
+import { fenceStateAfter, hasToolMarkup, isOnlyShell, stripToolMarkup, stripToolShell } from '../lib/markup.js'
 import { assistantText } from '../lib/turns.js'
 
 /** issue #25 里真实的默认收尾标记（全角竖线 U+FF5C，不是半角 `|`） */
@@ -420,4 +420,33 @@ test('工具名标记漏在正文里：落账前也清掉（2026-12-03，issue #
     assistantText({ message: { content: [{ type: 'text', text: '她写的是 a < b 这种。' }] } }),
     '她写的是 a < b 这种。',
   )
+})
+
+/* ---------------------------------------------------------------------------
+ * issue #213（2026-12-06）：围栏的开合要认字符与长度，块里的东西一个字都不动
+ *
+ * 条目不闭合的那一版把「``` 块里写 ~~~ 示例」当成合上围栏，块后面的话于是被
+ * 当成正文去删；参数段也不看自己在不在块里，把她教人写的例子剥成了半截。
+ * ------------------------------------------------------------------------- */
+
+test('fenceStateAfter：``` 块里的 ~~~ 不算合上围栏（issue #213）', () => {
+  const bt = '`'.repeat(3)
+  const tl = '~'.repeat(3)
+  assert.equal(fenceStateAfter(`${bt}\n${tl}`).ch, '`', '~~~ 把 ``` 合上了')
+  assert.equal(fenceStateAfter(`${bt}\n${tl}\n${bt}`), null)
+  // 同一个字符、长度不够也合不上
+  assert.equal(fenceStateAfter(`${bt}\n` + '`'.repeat(2)).len, 3)
+})
+
+test('stripToolShell：代码块里的参数段连壳带字一起留着（issue #213）', () => {
+  const bt = '`'.repeat(3)
+  const raw = `${bt}html\n<invoke name="her_note"><parameter name="text">示例</parameter></invoke>\n${bt}`
+  assert.equal(stripToolShell(raw), raw)
+  assert.equal(stripToolMarkup(raw), raw)
+})
+
+test('stripToolShell：围栏里没写完的残标也不切（issue #213）', () => {
+  const bt = '`'.repeat(3)
+  const raw = `${bt}\n<her_note action="li\n${bt}`
+  assert.equal(stripToolShell(raw), raw)
 })

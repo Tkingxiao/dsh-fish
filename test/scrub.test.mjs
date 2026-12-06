@@ -634,3 +634,45 @@ test('她在写正则、不是调工具：半个标记后面跟的不是属性�
   assert.equal(stripLeakedToolSyntax('我先看看。<her_note action="li'), '我先看看。')
   assert.equal(stripLeakedToolSyntax('我先看看。<her_note/'), '我先看看。')
 })
+
+/* ---------------------------------------------------------------------------
+ * issue #213（2026-12-06）：围栏状态要跨 delta 活着
+ *
+ * 案发：一块 delta 可能整块都落在代码块里，`cutOutsideFence` 原来每次调用都从
+ * `fenced=false` 重来——块里的调用样例被当成漏出来的工具语法删掉，流式显示与
+ * 最终正文对不上；流断在半路时，账本里连那行样例都没了。
+ * ------------------------------------------------------------------------- */
+
+test('llm/stream：代码块跨 delta 时块里的调用样例不被删（issue #213）', async () => {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent, { log: () => {} })
+
+  const full = '这么写：\n```html\n<her_note action="list"/>\n```\n'
+  const chunks = [
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text: '这么写：\n```html\n' },
+    { type: 'text-delta', index: 0, text: '<her_note action="list"/>\n' },
+    { type: 'text-delta', index: 0, text: '```\n' },
+    { type: 'block-end', index: 0, block: { type: 'text', text: full } },
+    { type: 'finish', reason: 'stop' },
+  ]
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  const text = out.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
+  assert.match(text, /<her_note action="list"\/>/, '块里的示例被当成脏字删了')
+  assert.match(out.find((c) => c.type === 'block-end').block.text, /<her_note action="list"\/>/)
+})
+
+test('stripLeakedToolSyntax：从代码块中间开始的一块也认得围栏（issue #213）', () => {
+  const raw = '<her_note action="list"/>\n```\n真话'
+  const out = stripLeakedToolSyntax(raw, { fencedStart: { ch: '`', len: 3 } })
+  assert.match(out, /<her_note action="list"\/>/, '上一块开着的围栏没被接住')
+  assert.match(out, /真话/)
+})
+
+test('hasLeakedToolSyntax：没闭合的残标也判脏，别让账本原样收下（issue #213）', () => {
+  assert.equal(hasLeakedToolSyntax('我先看看。<her_note action="li'), true)
+  assert.equal(hasLeakedToolSyntax('第一段\n<her_note action="li'), true)
+  // 她在讲这个标签、后面没有属性名，不算脏
+  assert.equal(hasLeakedToolSyntax('那个标签是 <her_note 这样的。'), false)
+})

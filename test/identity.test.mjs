@@ -44,6 +44,7 @@ import {
   attachAssembleFix,
   attachIdentity,
   clearWakeSection,
+  catalogText,
   clearWakeSectionFor,
   forgetTurnIdentity,
   getWakeSection,
@@ -67,6 +68,7 @@ import {
 import { legacySelfDocPath, selfDocPath } from '../lib/selfdoc.js'
 import { armHandoff, disarmHandoff, handoffShown, resetHandoff } from '../lib/handoff.js'
 import { notesPath } from '../lib/note.js'
+import { appointPath } from '../lib/appoint.js'
 import { paths } from '../lib/store.js'
 import { rememberHerSession, resetHerSessions } from '../lib/restrict.js'
 import { DEFAULTS } from '../lib/settings.js'
@@ -415,6 +417,22 @@ test('attachIdentity：手边有什么这一段不能漏字面量 {T}（issue #1
   fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '他' } }), 'utf8')
   const back = new Date(Date.now() + 10000)
   fs.utimesSync(cfg, back, back)
+})
+
+test('catalogText：改了称呼，目录段当场按新称呼念（issue #213）', () => {
+  // 缓存键以前只有 root：改称呼只写 config.json，便条和约定都没动，
+  // mtime+size 一模一样，于是目录段一直念旧称呼。
+  const root = tmp()
+  fs.mkdirSync(join(root, 'home'), { recursive: true })
+  const cfg = paths(root).config
+  fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '他' } }), 'utf8')
+  fs.writeFileSync(appointPath(root), JSON.stringify([{ text: '一起看场电影', at: '2026-12-20T20:00:00+08:00', done: false }]), 'utf8')
+
+  assert.match(catalogText(root), /和他/, '默认按他念')
+  fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '她' } }), 'utf8')
+  const later = new Date(Date.now() + 5000)
+  fs.utimesSync(cfg, later, later)
+  assert.match(catalogText(root), /和她/, '换称呼后目录段要跟着换')
 })
 
 test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', () => {

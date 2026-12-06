@@ -223,29 +223,30 @@ test('dsh-fish/answer：只结算一次，第二次说明原因', async () => {
   })
 })
 
-test('dsh-fish/answer：放了一天才答，说的是放了一天，不是答过了', async () => {
+test('dsh-fish/answer：放了一天才答，按补答落地，盖掉那条「以后再说」（2026-12-06，用户 m01762）', async () => {
   await withRoot(async (root) => {
     const { out } = await askRelayed(root)
     assert.equal(await settleStaleAsks(root, { now: Date.now() + 25 * 3600 * 1000 }), 1)
     const late = await answerCard(root, { id: `ask:${out.askId}`, selected: ['可以'] })
-    assert.equal(late.ok, false)
-    assert.match(late.why, /放了一天没人答/)
-    assert.doesNotMatch(late.why, /答过/)
+    assert.equal(late.ok, true, '超时结的案后来真答了，要算数')
+    const { events } = await readEvents(root)
+    const answers = events.filter((e) => e.type === 'answer')
+    assert.equal(answers.length, 2, '旧的「以后再说」留在账上')
+    assert.equal(answers[1].ask.supersedes, answers[0].id)
+    assert.equal(answers[1].ask.verdict, 'approve')
   })
 })
 
-test('dsh-fish/answer：定时器没跑到也算过期，不会隔两天才生效', async () => {
+test('dsh-fish/answer：定时器没跑到，人隔一天才答，也按补答落地（2026-12-06，用户 m01762）', async () => {
   await withRoot(async (root) => {
     const old = new Date(Date.now() - 30 * 3600 * 1000)
     writeFileSync(join(root, 'events.jsonl'), JSON.stringify({
       id: 'ev_old1', v: 1, ts: old.toISOString(), day: 3, stage: 1, type: 'ask', source: 'system', text: '换作息', refs: [], verdict: null, confidence: 0.5, flags: [],
       ask: { kind: 'time', subject: '', options: ['可以', '这次不行'], reason: '', value: { wakesPerDay: 3 } },
     }) + '\n', 'utf8')
-    const before = (await loadConfig(root)).config.wakesPerDay
     const r = await answerCard(root, { id: 'ask:ev_old1', selected: ['可以'] })
-    assert.equal(r.ok, false)
-    assert.match(r.why, /放了一天没人答/)
-    assert.equal((await loadConfig(root)).config.wakesPerDay, before)
+    assert.equal(r.ok, true, '没跑到定时器，晚到的答复照样能落地')
+    assert.equal((await loadConfig(root)).config.wakesPerDay, 3, '补答的效果要真的生效')
   })
 })
 
@@ -305,7 +306,7 @@ test('settleAsk：几条路同时答，只有第一条算', async () => {
     const rs = await Promise.all([
       answerCard(root, { id: `ask:${out.askId}`, selected: ['可以'] }),
       answerCard(root, { id: `ask:${out.askId}`, selected: ['这次不行'] }),
-      settleAsk(root, { askId: out.askId, verdict: 'later', via: 'ui' }),
+      settleAsk(root, { askId: out.askId, verdict: 'reject', via: 'ui' }),
       settleStaleAsks(root, { now: Date.now() + 25 * 3600 * 1000 }),
     ])
     assert.equal(rs.slice(0, 3).filter((r) => r.ok).length, 1)

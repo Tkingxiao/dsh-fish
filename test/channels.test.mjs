@@ -41,8 +41,9 @@ async function seed(root) {
 
 /**
  * 假宿主：能建会话、能改名、能投递。
- * `prompt` 里用 setTimeout 补一个 turn/end——say.js 是先投递再等 turn/end，
- * 同步 emit 会被漏掉（那时监听还没挂上）。
+ * `prompt` 里用 setTimeout 补 turn/start → turn/end——say.js 是先投递再等这一轮，
+ * 同步 emit 会被漏掉（那时监听还没挂上）；turn/start 也不能省，say.js 只认本轮
+ * 开始之后的 turn/end（2026-12-06，issue #213）。
  */
 function fakeCtx() {
   const calls = []
@@ -61,6 +62,7 @@ function fakeCtx() {
       calls.push({ op: 'prompt', req, signal })
       const sid = String(req?.sessionId ?? '')
       setTimeout(() => {
+        for (const fn of handlers.get('session/event') ?? []) fn({ header: { id: sid } }, { type: 'turn/start' })
         for (const fn of handlers.get('session/event') ?? []) fn({ header: { id: sid } }, { type: 'turn/end' })
       }, 0)
     },

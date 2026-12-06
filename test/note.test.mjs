@@ -944,3 +944,16 @@ test('唤醒那边只按 wakeNotesOf 回的 nudgeId 记 nshow:，不再拿 pickN
   assert.match(src, /const nudgeNoteId = wakeNotes\.nudgeId/)
   assert.match(src, /nshow:\$\{nudgeNoteId\}/)
 })
+
+test('按原话开头的一段也能划掉那张，正中间的一截不行（issue #213）', async () => {
+  await withRoot(async (root) => {
+    const a = await addNote(root, { text: '下周三之前把那张表发给老陈' })
+    assert.equal(a.ok, true)
+    // 回执许诺的是「原话，或它开头的一段」；中间一截不算——包含匹配会认错人。
+    const miss = await closeNote(root, { text: '发给老陈' })
+    assert.equal(miss.ok, false, '正中间的一截不算指认')
+    const hit = await closeNote(root, { text: '下周三之前' })
+    assert.equal(hit.ok, true, JSON.stringify(hit))
+    assert.equal(hit.id, a.id)
+  })
+})

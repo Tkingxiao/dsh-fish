@@ -13,7 +13,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { timeIntentOf, cnNumber, DAY_MS } from '../lib/timeintent.js'
-import { searchEvents } from '../lib/recall.js'
+import { renderRecall, searchEvents } from '../lib/recall.js'
 
 const NOW = Date.parse('2026-12-01T15:00:00+08:00')
 
@@ -154,4 +154,27 @@ test('今天下午能单独覆盖下午', () => {
     ev('afternoon', at(0, 16), '今天下午胸口疼。'),
   ], '今天下午胸口疼', { now: NOW }).rows
   assert.deepEqual(rows.map((r) => r.id), ['afternoon'])
+})
+
+
+test('「前天 吵架」先看那一天，那天没有就退回全账本并说清是哪天的（2026-12-06，用户 m01762）', () => {
+  const it = timeIntentOf('前天 吵架', { now: NOW })
+  assert.equal(it.mode, 'window', '日子 + 内容词要当窗口，不再退成普通的倒序查询')
+  assert.equal(it.soft, true, '那天没有时要允许退回全账本')
+  assert.equal(it.text, '吵架', '查询词只剩内容词')
+  assert.equal(new Date(it.from).getDate(), 29, '前天是 11-29')
+
+  // 账上「吵架」只有三天前（11-28）说过，前天没有
+  const events = [
+    ev('a', at(-3, 10), '昨天吵架了，后来和好了'),
+    ev('b', at(-1, 9), '今天天气不错'),
+  ]
+  const r = searchEvents(events, '前天 吵架', { now: NOW })
+  assert.ok(r.rows.length > 0, '那天没有，要退回全账本再找一次')
+  assert.ok(r.windowMissed, '要记下「那天没命中」这件事')
+  assert.equal(r.windowMissed.label, '前天')
+
+  const text = renderRecall(r.rows, { windowMissed: r.windowMissed })
+  assert.match(text, /「前天」那天没有/)
+  assert.match(text, /11-28/, '回执要写清这些是哪天的')
 })

@@ -185,3 +185,20 @@ test('登记过的人就算还没写过判断，也要在名单里（2026-11-29�
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
+
+test('名字短的那个不许把长名的人顶掉（issue #213）', async () => {
+  const events = [
+    { id: 'ev_01SHORT000000000000000A', type: 'person_add', ts: T1, pid: 'p_friend02', name: '朋友2', nature: 'author', text: '楼下那家店的老板' },
+    { id: 'ev_01LONG0000000000000000B', type: 'person_add', ts: T2, pid: 'p_friend26', name: '朋友26', nature: 'friend', text: '一起打球的人' },
+  ]
+  const root = await tmpRoot(events, { people: { others: { enabled: true } } })
+  try {
+    const t = toolFor(root)
+    const out = await t.execute({ name: '朋友26' })
+    assert.equal(out.found, true)
+    assert.match(out.text, /朋友26/, '要回的是朋友26 那一份')
+    assert.doesNotMatch(out.text, /朋友2(?!6)/, '不许把朋友2 的那份混进来')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})

@@ -76,6 +76,12 @@ test('必填齐了就 ready，problem 是空串', () => {
   assert.equal(targetProblem(t), '')
 })
 
+test('邮箱目标不填收件人也能用：字段说明就是「留空发给自己」（issue #213）', () => {
+  const t = normTarget({ kind: 'smtp', host: 'smtp.qq.com', user: 'me@qq.com', pass: 'code' }, 0)
+  assert.equal(t.ready, true, '留空发给自己是正常配法，不该被判缺项')
+  assert.deepEqual(t.missing, [])
+})
+
 test('认不出的 kind：整条丢掉，不留空壳', () => {
   assert.equal(normTarget({ kind: 's3' }, 0), null)
   assert.equal(normTarget(null, 0), null)
