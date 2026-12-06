@@ -2,6 +2,11 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 1.2.1 — 2026-12-06
+
+- **判断可以立成「锚」：她认下、有出处、最多 20 条。** `growth_commit` 新增 `pin` / `reviewAt`：`pin: true` 只能写在 `stand: "hold"` 且有真实 `refs` 的判断上；第 21 条会被拒绝，不会自动挤掉旧锚；`pin: false` 走 revise 摘锚。`reviewAt` 只是提醒她哪天该回头看一下，不会自动改判断。
+- **`her_soul` 多一个 `mode: "anchor"`。** 只摆立过锚的立场/判断，每条带「依据」和「重看」日期，不混普通摘要；身份段仍不放锚，不开独立工具，不做用户编辑或专用导出。开关关着时整个工具照旧不注册。
+
 ## 1.2.0 — 2026-12-06
 
 - **B 站登录态只发往 `https://api.bilibili.com`。** 以前「看一条视频」递进来的链接不管是哪个主机，请求都带着整串登录 cookie；现在只有 B 站自己的链接（b23.tv、bili2233.cn、bilibili.com）才会被打开，别的链接直接说「这不是 B 站的链接」，一个请求都不发。（issue #211）

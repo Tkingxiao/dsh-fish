@@ -107,6 +107,12 @@ export interface FishEventBase {
   ask?: EventAskPayload
   refuse?: EventRefusePayload
   days?: number
+  /** 承诺档位（1.2.0）：只出现在 utterance/revise 上。 */
+  stand?: 'view' | 'hold' | 'guess'
+  why?: string
+  /** 锚（1.2.1）：只出现在 utterance/revise 上；false 表示摘锚。 */
+  pin?: boolean
+  reviewAt?: string
 }
 
 export interface UtteranceEvent extends FishEventBase {
@@ -242,6 +248,13 @@ export interface BeliefItem {
   salience: number
   solid: boolean
   faded?: boolean
+  /** 承诺档位（1.2.0）：view=看法，hold=认下，guess=猜的。 */
+  stand?: 'view' | 'hold' | 'guess'
+  why?: string
+  /** 锚（1.2.1）：pin=true 是「我认下并要回来看」；pin=false 是摘锚。 */
+  pin?: boolean
+  reviewAt?: string
+  basis?: string[]
 }
 
 export interface RefusalItem {
