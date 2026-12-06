@@ -1,6 +1,6 @@
 # 0.8.7 更新说明
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-03。这一版装了五件事：**接桥之后你说的话她能记住**、**小纸条时间不再差 8 小时**、**一条鱼多间房**（桥只发 HTTP，不再另起一条 DSH 会话）、**换房间之后她还是她**、**醒一醒跟着最新的那条对话走**。
 

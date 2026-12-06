@@ -1,6 +1,6 @@
 # 1.2.0 · 心情与画面、记忆更好翻，工具面也终于对得上
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-12-06
 

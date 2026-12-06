@@ -1,6 +1,6 @@
 # 1.1.2 · 她有一张记忆星图；经桥说话的人，账也对上了
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 这一版两件事。
 

@@ -1,6 +1,6 @@
 # 1.1.9 · 记账补漏、判断有档、记忆能连续
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-12-05
 

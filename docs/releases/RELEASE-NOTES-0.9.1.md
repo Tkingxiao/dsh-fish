@@ -1,6 +1,6 @@
 # 0.9.1 更新说明
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-06。这一版是**修 bug 版**，没有新功能，不改配置键、不改事件字段、不升事件格式版本——装上去旧数据照读。
 

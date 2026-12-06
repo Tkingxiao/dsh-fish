@@ -1,6 +1,6 @@
 # dsh-fish 1.0.2
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-15
 

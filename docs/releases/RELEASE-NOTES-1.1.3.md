@@ -1,6 +1,6 @@
 # 1.1.3 · 点了没反应、账记错了、日志看不见
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-28
 

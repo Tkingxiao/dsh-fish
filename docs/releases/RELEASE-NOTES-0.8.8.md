@@ -1,6 +1,6 @@
 # 0.8.8 更新说明
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-04。这一版是**三个开发版并成一个**：原本分开走的 0.8.8 / 0.8.9 / 0.8.10，加上这两天从 issue #21–#25 里收进来的五处修复，一起作为 0.8.8 发出去。
 

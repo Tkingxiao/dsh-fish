@@ -1,6 +1,6 @@
 # 大肥鱼 0.8.0 更新说明
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 > 这一版你可以做三件以前做不到的事：**让她去别的地方干活**、**让她有事来问你**、**让她记住你说过的话**。
 > 下面按「你会看到什么」来写，不需要懂代码。

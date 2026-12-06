@@ -1,6 +1,6 @@
 # 1.1.1 · 写入口也认会话 id，尺子也认得装了鱼
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 1.1.0 发布后收到 issue #179：会话出生在 A、后来用宿主的 `working_directory` 切到 B，之后所有写入口都回「这条调用来自另一个家」。
 

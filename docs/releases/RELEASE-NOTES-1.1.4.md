@@ -1,6 +1,6 @@
 # 1.1.4 · 账本对得上了，页面也不越养越慢
 
-[← 全部版本](README.md)
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
 
 2026-11-29
 
