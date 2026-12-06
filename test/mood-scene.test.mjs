@@ -178,7 +178,7 @@ test('scene：30–80 字、至少一条 refs；默认不混进普通回忆', as
   })
 })
 
-test('scene 开关关着不写；mood 开关关着不收', async () => {
+test('scene 开关关着不写；mood 开关关着只写日记、不收心情', async () => {
   await withRoot(async (root) => {
     const cfg = normalizeConfig({})
     cfg.diary.enabled = true
@@ -207,8 +207,14 @@ test('scene 开关关着不写；mood 开关关着不收', async () => {
       text: '今天没写什么。',
       mood: { primary: 'fear' },
     })
-    assert.equal(mood.ok, false)
-    assert.match(mood.note, /没开/)
+    assert.equal(mood.ok, true)
+    assert.match(mood.note, /心情记录没开/)
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'mood').length, 0)
+    assert.equal(events.filter((e) => e.type === 'meta' && /^diary:/.test(e.text)).length, 1)
+    // 关着时坏值也不看，照写
+    const bad = await tool.execute({ type: 'diary', text: '再写一句。', mood: { primary: '不认识' } })
+    assert.equal(bad.ok, true)
   })
 })
 

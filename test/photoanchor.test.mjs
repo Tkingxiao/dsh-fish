@@ -65,10 +65,15 @@ test('收进来的图：复制到 home/seen/<日期>/，路径跨平台一致', 
   })
 })
 
-test('收不进来的四种：没路径 / 不是图 / 读不到 / 太旧', async () => {
+test('收不进来的几种：没路径 / 网络共享和设备路径 / 不是图 / 读不到 / 太旧', async () => {
   await withRoot(async (root) => {
     const now = Date.now()
     assert.equal((await keepPhoto(root, { path: '', now })).ok, false)
+    for (const p of ['\\\\host\\share\\a.png', '//host/share/a.png', '\\\\?\\C:\\a.png', '\\\\.\\C:\\a.png', '\\??\\UNC\\host\\a.png']) {
+      const r = await keepPhoto(root, { path: p, now })
+      assert.equal(r.ok, false, p)
+      assert.match(r.why, /网络共享和设备路径/, p)
+    }
 
     const txt = join(root, 'a.txt')
     writeFileSync(txt, 'hi')
