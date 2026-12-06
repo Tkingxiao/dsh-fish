@@ -6,6 +6,7 @@
  *   2. 快的请求一个字都不留（不然日志刷屏，等于没日志）
  *   3. 信任校验没过的请求不算「这一页慢」，不该去量 handler
  *   4. handler 抛错时慢日志照样能记，不是抛了就不管耗时
+ *   5. 0.2.3+ 没有 requestRejection 时不在这层拦（由 WebServer 准入）；服务缺失或形态不对仍 503
  */
 
 import { test } from 'node:test'
@@ -92,9 +93,23 @@ test('信任校验没过：不量、不记 route slow', async () => {
   })
 })
 
-test('connection 存在但没有可调用的信任校验器时，一律 503', async () => {
+test('connection 在但没有 requestRejection：0.2.3+ 宿主交给 WebServer 准入，不在这层 503', async () => {
   await withRoot(async (root) => {
-    for (const conn of [null, {}, { requestRejection: true }]) {
+    let called = false
+    const res = fakeRes()
+    await makeGuarded(ctxWith({}), root)(async (_req, r) => {
+      called = true
+      r.writeHead(200)
+      r.end('ok')
+    })({ method: 'GET', url: '/dsh-fish/state' }, res)
+    assert.equal(called, true, '新宿主把栅栏挪到 WebServer，插件不该再拦一道')
+    assert.equal(res.code, 200)
+  })
+})
+
+test('conn 服务拿不到、或字段在但不是函数：仍然 503，不放行', async () => {
+  await withRoot(async (root) => {
+    for (const conn of [null, { requestRejection: true }]) {
       let called = false
       const res = fakeRes()
       await makeGuarded(ctxWith(conn), root)(() => { called = true })({ method: 'GET' }, res)
