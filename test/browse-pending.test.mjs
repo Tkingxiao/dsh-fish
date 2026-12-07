@@ -89,3 +89,23 @@ test('expiredGlances 不重复给已经清过的那条', () => {
   const events = [browse(OLD, 30), meta(`${EXPIRED_PREFIX} ${OLD}`, 0)]
   assert.deepEqual(expiredGlances(events, { now: NOW, days: 7 }), [])
 })
+
+test('记 browse-expired: 那一步必须写成系统事件，否则 schema 会拒', async () => {
+  // 2026-12-07（审查报告 P0-8）：scheduler 的 markExpiredGlances 原来没传 source，
+  // validateEvent 按「她自己用工具写」校验，meta 不在 HER_TYPES 里 → 抛 NOT_HER_TYPE，
+  // 手点「现在去刷一次视频」最后一步 500、这笔账永远记不上。
+  const { appendEvent, paths } = await import('../lib/store.js')
+  const { mkdtemp, mkdir, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'fish-expired-'))
+  try {
+    await mkdir(paths(root).root, { recursive: true })
+    const ev = { type: 'meta', text: `${EXPIRED_PREFIX} ${OLD}` }
+    const isNotHerType = (err) => err?.code === 'NOT_HER_TYPE' || /NOT_HER_TYPE/.test(String(err?.message))
+    await assert.rejects(() => appendEvent(ev, undefined, root), isNotHerType)
+    await assert.doesNotReject(() => appendEvent(ev, { source: 'system' }, root))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

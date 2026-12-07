@@ -37,6 +37,10 @@ test('越界值被夹到合法区间', () => {
   assert.equal(c.growthDays, 180)
   assert.equal(c.wakesPerDay, 0)
   assert.equal(c.daily.events, 12) // 2026-11-15：与 wakesPerDay 同步放宽到 12
+  // 2026-12-07（审查报告 P0-4）：这一行原来被并进上一行的注释里，LIMITS 里根本没有它，
+  // 于是填多少都原样写下去（0.5 天在 store 里会被 floor 成 0 天，历史日记全删）。
+  assert.equal(normalizeConfig({ diary: { keepDays: 9999 } }).diary.keepDays, 3650)
+  assert.equal(normalizeConfig({ diary: { keepDays: -5 } }).diary.keepDays, 0)
 })
 
 // 2026-11-11（外部用户反馈）：换会话带几轮原话要能调，上限跟 talkmem 的落盘上限是同一个数。

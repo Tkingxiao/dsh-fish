@@ -52,6 +52,17 @@ test('一级：她的话里提到同一个 UP 主 → 引原话，带日期', ()
   assert.match(h.text, /先把结论摆出来/, '一级可以引原话')
 })
 
+test('疤也能挂上钩子：它存的字段叫 what，不是 text', () => {
+  // deriveSelf 落疤时写的是 `what`（lib/derive.js 的 scars.push）；钩子原来读 s.text，
+  // 永远是空串，于是这一段从来没摆出来过（2026-12-07，审查报告 P1-12）。
+  const m = modelWith([], [{ what: '「某个UP」那种只看标题就下结论的片子，我看不下去', since: at(20) }])
+  const hooks = buildHooks(m, [pack({ up: '某个UP' })], NOW)
+  const h = hooks.get('BV1xx411c7mD')
+  assert.ok(h, '疤应该能挂上钩子')
+  assert.equal(h.level, 1)
+  assert.match(h.text, /看不下去/)
+})
+
 test('时间跨度：七天以内说过的话不挂（昨天刚说今天又摆回来是复读）', () => {
   const m = modelWith([{ text: '「某个UP」那种讲法我不喜欢', since: at(3) }])
   const hooks = buildHooks(m, [pack({ up: '某个UP' })], NOW)

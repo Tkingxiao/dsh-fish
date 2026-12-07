@@ -374,3 +374,34 @@ test('已经答过「可以 / 这次不行」的仍然不许改（2026-12-06，�
   assert.equal(again.ok, false, '真答过的不能翻案')
   assert.equal(again.why, '这条已经答过了')
 }))
+
+test('别的会话调这张卡不写她的账（2026-12-07，用户 m02723）', async () => withRoot(async (root) => {
+  const { registerAsk } = await import('../lib/ask.js')
+  const ctx = askCtx(() => ({ answers: [] }))
+  const asked = []
+  registerAsk(ctx, { root, isHers: (sid) => { asked.push(sid); return false } })
+  const tool = ctx.regs.get('ask_owner')
+  const out = await tool.execute(
+    { question: '能不能歇一天。', kind: 'rest' },
+    { agent: { session: { id: 'session-other' } } },
+  )
+  assert.equal(out.ok, false, '别的会话不该问得成')
+  assert.match(out.note, /她自己的那条会话/)
+  assert.deepEqual(asked, ['session-other'], '认人这一步要真的走一遍')
+  const { events } = await readEvents(root)
+  assert.equal(events.filter((e) => e.type === 'ask').length, 0, '账上一条都不许多')
+}))
+
+test('她自己的会话照旧能问（认人不能把她挡回去）', async () => withRoot(async (root) => {
+  const { registerAsk } = await import('../lib/ask.js')
+  const ctx = askCtx(() => ({ answers: [] }))
+  registerAsk(ctx, { root, isHers: () => true })
+  const tool = ctx.regs.get('ask_owner')
+  const out = await tool.execute(
+    { question: '能不能歇一天。', kind: 'rest' },
+    { agent: { session: { id: 'session-abc' } } },
+  )
+  assert.equal(out.ok, true)
+  const { events } = await readEvents(root)
+  assert.equal(events.filter((e) => e.type === 'ask').length, 1)
+}))
