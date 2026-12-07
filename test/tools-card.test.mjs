@@ -565,3 +565,61 @@ test('开着梦启动、或收窄这一局没在管：「允许她记梦」不�
   const h2 = await dreamHint(off)
   assert.ok(!h2.includes('重启'), `收窄关着时没有守卫，开关当场生效：${h2}`)
 })
+
+// ---------------------------------------------------------------------------
+// 插件页的重排（2026-12-06，用户 m02430）
+// ---------------------------------------------------------------------------
+
+test('桥接三块并成一张「桥接兼容」，另起一张「第三方推荐插件」', async () => {
+  const H = mount(routesFor({ restrict: true }))
+  await H.settle()
+  await H.click('插件')
+
+  // 标题点明这只管"第三方插件接进来"的那一层，别再被读成"DSH 自带工具也归这里管"。
+  assert.ok(H.texts().some((t) => t.includes('她能用的工具（第三方插件兼容）')), '工具卡标题要带（第三方插件兼容）')
+
+  const cards = H.find((n) => n.props?.className === 'card')
+  const byTitle = (title) => cards.filter((n) => H.textOf(n).startsWith(title))
+
+  // 三块并成一张：一张卡里能同时看到投递口、桥建会话目录、群聊隐私；
+  // 原来那两张卡的名字不再作为独立卡片出现。
+  const compat = byTitle('桥接兼容')
+  assert.equal(compat.length, 1, '「桥接兼容」应当只有一张卡')
+  const text = H.textOf(compat[0])
+  for (const part of ['本机投递口', '端口', '桥建会话的目录', '群聊场景隐私保护', '打开保护', '只在群里有人时藏']) {
+    assert.ok(text.includes(part), `桥接兼容里要有「${part}」：${text.slice(0, 120)}`)
+  }
+  assert.equal(byTitle('桥接投递口').length, 0, '「桥接投递口」不该再是一张独立的卡')
+  assert.equal(byTitle('群聊场景隐私保护').length, 0, '「群聊场景隐私保护」不该再是一张独立的卡')
+
+  // 推荐卡：三件同组织的插件，每件一个外链。
+  const rec = byTitle('第三方推荐插件')
+  assert.equal(rec.length, 1, '要有且只有一张「第三方推荐插件」')
+  const recText = H.textOf(rec[0])
+  for (const name of ['trillion-context', 'fish-bridge', 'vrc-body']) {
+    assert.ok(recText.includes(name), `推荐里要有 ${name}`)
+  }
+  const hrefs = H.find((n) => n.type === 'a' && String(n.props?.href || '').startsWith('https://github.com/mochi-fish/'))
+    .map((n) => n.props.href)
+  for (const url of ['https://github.com/mochi-fish/trillion-context', 'https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge', 'https://github.com/mochi-fish/vrc-body']) {
+    assert.ok(hrefs.includes(url), `要有指向 ${url} 的链接`)
+  }
+  noRenderErrors(H)
+})
+
+// 为什么默认只放这几个：它注解的是上面那张工具表（2026-12-07 用户 m02625）。
+// 摆在桥接卡后面时，人读到那三条时已经看不见表了，解释就等于没有。
+test('「为什么默认只放这几个」紧贴在「她能用的工具」下面', async () => {
+  const H = mount(routesFor({ restrict: true }))
+  await H.settle()
+  await H.click('插件')
+
+  const cards = H.find((n) => n.props?.className === 'card')
+  const titles = cards.map((n) => H.textOf(n))
+  const toolsAt = titles.findIndex((t) => t.startsWith('她能用的工具'))
+  const whyAt = titles.findIndex((t) => t.startsWith('为什么默认只放这几个'))
+  assert.ok(toolsAt >= 0, '要有工具卡')
+  assert.ok(whyAt >= 0, '要有「为什么默认只放这几个」')
+  assert.equal(whyAt, toolsAt + 1, `它要紧跟在工具卡后面，现在工具卡在 ${toolsAt}、解释在 ${whyAt}`)
+  noRenderErrors(H)
+})

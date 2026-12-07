@@ -102,7 +102,9 @@ test('插件页顺序：「关于」在「为什么默认只放这几个」之�
   const src = await readFile(CLIENT, 'utf8')
   const body = src.match(/const envPage = h\('div', \{ className: 'page' \},([\s\S]*?)\n {6}\)\n/)
   assert.ok(body, '要能定位到 envPage')
-  const order = ['toolsCard', '为什么默认只放这几个', 'aboutCard']
+  // 2026-12-07（用户 m02625）：「为什么默认只放这几个」挪到工具卡正下方后，它是一个变量 whyToolsCard，
+  // 名字只出现在 envPage 的一行引用里；渲染顺序由 test/tools-card.test.mjs 那条紧跟断言盯着。
+  const order = ['toolsCard', 'whyToolsCard', 'aboutCard']
   let at = -1
   for (const item of order) {
     const next = body[1].indexOf(item)
