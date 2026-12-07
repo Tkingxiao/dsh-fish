@@ -135,4 +135,4 @@ node tools/claim-report.mjs
 node tools/claim-report.mjs --root "C:\Users\你\.dsh-fish" --since 2026-12-02
 ```
 
-**这条账不进她的检索。** `claim:` 是 `meta` 行，`lib/recall.js` 的 `SKIP_TYPES` 只对 `use:` / `seen:` / `mat:` / `did:` 四类开口，她翻不到——这不是漏掉的入口，是设计：一条她随时能打开、用来核自己说过的话的账，会把她变成被审的人。加入口之前先读 issue #190 里的讨论。
+**这条账默认不进她的检索，要她明确「查查我说过什么」才翻得到。** `claim:` 是 `meta` 行，`lib/recall.js` 的 `SKIP_TYPES` 只对 `use:` / `seen:` / `mat:` / `did:` 四类开口；`claim:` 另开了一条**显式**入口——她传 `kind: "claim"` 时只放行还没核实过（`unchecked`）的那几句（2026-12-05，阿留 m01089）。默认翻旧事不会摆出来，免得她随时能打开一份「你哪句话没做到」的清单、把自己变成被审的人。

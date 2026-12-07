@@ -7,8 +7,9 @@
  * baseline 必须是官方检出（按 tools/recall-cases-100.freeze.json 里钉死的 commit 逐字节校验），
  * 防止「拿着改过的自己当基线」。candidate 默认就是本仓库。
  *
- * 本仓库没有 lib/recall-query.js（那是上游 #195 新增的独立模块），所以候选侧的可选源文件
- * 缺失时按「没有」处理，不当成错误——对照的是 lib/recall.js 的行为本身。
+ * 候选侧的可选源文件（例如 lib/recall-query.js）缺失时按「没有」处理，不当成错误——
+ * 对照的是 lib/recall.js 的行为本身。这一条在 1.1.x 时写过「本仓库没有 recall-query.js」，
+ * 1.2.0 起它已经在仓库里了（2026-12-07 改掉旧注释，审查报告 P3）。
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { dirname, resolve, join } from 'node:path'
