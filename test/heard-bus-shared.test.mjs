@@ -29,6 +29,7 @@ import {
   isSharedSession,
   isSharedSessionSync,
   noteScene,
+  sceneOf,
   withoutRejectedHeard,
 } from '../lib/shared.js'
 import {
@@ -1143,5 +1144,22 @@ test('完整插件入口 apply() 集成：dsh-fish/heard 经顶层 apply 挂载�
     plugin.dispose()
     await new Promise((r) => setTimeout(r, 30))
     await cleanupRoot(root)
+  }
+})
+// 2026-12-07（审查报告 P0-1）：channels.js 落盘的是 `{ version, list }`，不是裸数组。
+// sceneOf 原来按数组读，读到的永远是「不知道是哪」，而 audienceVerdict 把「不知道」当全放行。
+test('sceneOf：channels.json 是 {version,list} 时也要读出场次', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-scene-'))
+  try {
+    await writeFile(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [{ sessionId: 'session-9a7b6c5d', scene: 'group', name: '一个群' }],
+    }), 'utf8')
+    assert.equal(sceneOf(root, 'session-9a7b6c5d'), 'group', '带 session- 的 id 认得出')
+    assert.equal(sceneOf(root, '9a7b6c5d'), 'group', '不带前缀也认得出')
+    // 登记表里没有这间房：正常退回书房（'desk'），不装成群聊
+    assert.equal(sceneOf(root, 'session-nobody-here'), 'desk')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

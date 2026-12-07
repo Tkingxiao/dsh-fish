@@ -637,10 +637,18 @@ test('探活失败才退回建会话，且 cwd 是她自己的空房间（不是
     await writeConfig(normalizeConfig({}), root)
     const { ctx, creates } = fakeCtx()
     // 模拟「宿主说这条会话已经没了」——只有这种情况才该退回 create
-    ctx.sessionController.resolveAgent = async () => ({ error: new Error('session not found') })
+    const probe = ctx.sessionController.resolveAgent
+    let probes = 0
+    ctx.sessionController.resolveAgent = async (sessionId) => {
+      if (probes++ === 0) return { error: new Error('session not found') }
+      return probe.call(ctx.sessionController, sessionId)
+    }
     const r = await wakeNow(ctx, { root })
-    assert.equal(r.ok, true, JSON.stringify(r))
+    // 这条测的是「探活失败要退回建会话」。只有第一次探活说「没这条会话」，
+    // 建完之后宿主就认得新会话了——所以这一轮叫得醒，ok 必须是 true。
+    // （1.2.1 起 wake() 会说结果：真叫不醒时要报 false，这条与它不冲突。）
     assert.equal(creates.length, 1, '探活失败时必须退回建一条，否则叫不醒')
+    assert.equal(r.ok, true, JSON.stringify(r))
     const { cwd } = creates[0]
     assert.equal(cwd, paths(root).herDir, 'cwd 必须指向 herDir')
     assert.notEqual(cwd, root, 'cwd 不能就是状态库根——否则她 cat 一下就读到全部历史')
