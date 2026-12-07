@@ -505,7 +505,7 @@ test('前面的请求失败时，工具卡不停在「读取中」：/tools 自�
   assert.ok(H.calls.some((c) => c.method === 'GET' && c.path === '/tools'), '/beliefs 失败了 /tools 也要发')
   const card = H.textOf(toolsCard(H))
   assert.ok(!card.includes('读取中'), `不能一直挂着「读取中」：${card}`)
-  assert.match(card, /她自己本来就有的/, '名单读到了就照常摆出来')
+  assert.match(card, /她现在实际有的原生工具/, '名单读到了就照常摆出来')
 })
 
 test('服务端不给 allowNow（老版本）时，她自己的照旧全摆在「不用放行」', async () => {

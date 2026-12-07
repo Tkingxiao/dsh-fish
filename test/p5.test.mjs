@@ -19,9 +19,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 
 import { normalizeConfig, inWindow, DEFAULTS } from '../lib/settings.js'
+import { writeConfig } from '../lib/store.js'
 import { lookBeforeWake } from '../lib/scheduler.js'
 import { registerObserve } from '../lib/observe.js'
-import { HER_TOOLS, rememberFromView, registerToolRestrict, forgetBlockedTools } from '../lib/restrict.js'
+import { HER_TOOLS, herToolsVisibleNow, rememberFromView, registerToolRestrict, forgetBlockedTools } from '../lib/restrict.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const CLIENT = join(HERE, '..', 'lib', 'client.js')
@@ -723,8 +724,12 @@ test('/tools 多给三样：herTools 只读清单、blocked 被挡记录、ownLa
       setHeader: () => {},
     })
 
-    assert.deepEqual(payload.herTools, [...HER_TOOLS], '她自己那几件要能原样交代给界面')
+    // 2026-12-07（用户 m05519）：这一组改成「此刻真在她手上」——按开关现算。
+    // 默认配置里评论关着，所以 bili_speak 不在名单上；其它 bili_* 照常在。
+    const visible = herToolsVisibleNow(null)
+    assert.deepEqual(payload.herTools, visible, '她自己那几件要按这一局的开关现算')
     assert.ok(payload.herTools.includes('growth_commit'))
+    assert.ok(!payload.herTools.includes('bili_speak'), '评论关着时她手上没有 bili_speak')
     assert.deepEqual(payload.ownLayer, ['ops_bash'], 'ownLayer 的语义不能变（老界面靠它解释白名单）')
     assert.equal(payload.blocked.length, 1)
     assert.equal(payload.blocked[0].name, 'vision_describe')
@@ -733,6 +738,32 @@ test('/tools 多给三样：herTools 只读清单、blocked 被挡记录、ownLa
     assert.ok(payload.known.includes('vision_describe'))
   } finally {
     forgetBlockedTools()
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+// 2026-12-07（用户 m05519）：关掉「允许上网」之后，她的工具面里已经没有 bili_*，
+// 设置页那一组也不能再列它们——那一组叫「此刻真有的」，看见的名字就得是此刻真有的。
+test('/tools 的 herTools 跟着开关走：关掉上网就不列 bili_*', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-p5g-'))
+  try {
+    await writeConfig(normalizeConfig({ bili: { enabled: false }, comment: { enabled: true } }), root)
+    const ctx = fakeCtx(root)
+    ctx.cfg.connection = { requestRejection: () => null }
+    registerObserve(ctx, { root })
+
+    const tools = ctx.routes.find((r) => String(r.path || '').endsWith('/tools'))
+    let payload = null
+    await tools.handler({ method: 'GET', url: '/dsh-fish/tools', headers: {} }, {
+      writeHead: () => {},
+      end: (s) => { payload = JSON.parse(s || '{}') },
+      setHeader: () => {},
+    })
+
+    const bili = payload.herTools.filter((n) => String(n).startsWith('bili_'))
+    assert.deepEqual(bili, [], '上网关着时，这一组里一个 bili_* 都不该有')
+    assert.ok(payload.herTools.includes('growth_commit'), '别的工具照常列出来')
+  } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
