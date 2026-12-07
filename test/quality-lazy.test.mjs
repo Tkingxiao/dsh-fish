@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
+import { computeStabilityPlan, stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
 import { enterLoad, leaveLoad } from '../lib/loadgate.js'
 
 const DAY = 86_400_000
@@ -101,7 +101,37 @@ test('组合数超过 trials 时仍然抽样（没有把大池子也枚举了）
   assert.equal(s.sample, 3, 'C(5,1)=5 > 3，应该只跑 trials 次')
 })
 
+test('大账本的准备步骤也不占主线程：plan 能交给 worker（审查报告 P1-14）', async () => {
+  clearStabilityCache()
+  // 阈值 1200 条：准备本身就是一次全量派生，几千条时一两秒起步。
+  const events = []
+  for (let i = 0; i < 1250; i++) events.push(ev(`ev_${i}`, 'voice', i % 300, `第 ${i} 条旁听：我不喜欢被催。`))
+  for (let i = 0; i < 5; i++) events.push(ev(`ev_u${i}`, 'utterance', i + 1, `第 ${i} 条我自己的话。`))
+
+  const plan = computeStabilityPlan(events, { now: T0 + 10 * DAY }, { k: 1, trials: 2 })
+  assert.ok(plan, '该有一份 plan')
+  assert.ok(plan.baseText.length > 0)
+  // 结构化克隆要认 plan 里的 Set——worker 走的就是这条
+  const cloned = structuredClone(plan)
+  assert.equal(cloned.sets.length, plan.sets.length)
+  assert.ok(cloned.sets[0] instanceof Set)
+
+  const first = stabilityLazy(events, { now: T0 + 10 * DAY }, { k: 1, trials: 2 })
+  assert.equal(first.pending, true)
+  let got = null
+  for (let i = 0; i < 1500 && !got; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const v = stabilityLazy(events, { now: T0 + 10 * DAY }, { k: 1, trials: 2 })
+    if (!v.pending) got = v
+  }
+  assert.ok(got, '后台应该把这份也算完')
+  const direct = stability(events, { now: T0 + 10 * DAY }, { k: 1, trials: 2 })
+  assert.equal(got.sample, direct.sample, 'worker 那条路与主线程那条路要算出同一份结果')
+  assert.equal(got.score, direct.score)
+})
+
 test('页面这波请求还没走完，抽样也照算（它已经不在主线程上，issue #184 第四条）', async () => {
+
   clearStabilityCache()
   const events = []
   for (let i = 0; i < 420; i++) {

@@ -112,3 +112,34 @@ test('不装挂钩时回到纯内存：不产生文件，也不报错', async ()
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('盘上那份的桶按本地自然日换，不跟 UTC 走（2026-12-07 复审）', (t) => {
+  // 背景：磁盘键原来用 `Date.now() / DAY_MS`，那是 UTC 日；在 UTC+8 要到早八点才翻页，
+  // 午夜到八点之间会一直读回前一天那份 day，身份段里「你存在了 N 天」就停一天。
+  // 这里钉住两件事：同一个本地自然日里键不变；跨过本地零点键必须换。
+  const keys = []
+  t.after(() => {
+    setDeriveDiskCache(null)
+    resetDeriveCache()
+    t.mock.timers.reset()
+  })
+  setDeriveDiskCache({
+    load: (k) => { keys.push(k); return null },
+    save: (k) => { keys.push(k) },
+  })
+  resetDeriveCache()
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 7, 0, 30) })
+  deriveSelf([], { growthDays: 30 })
+  const first = keys.at(-1)
+  assert.ok(first, '应当先问过盘上有不有一份')
+
+  // 同一天 23:30：还是同一把键（那天里算过就不用重算）
+  t.mock.timers.setTime(new Date(2026, 11, 7, 23, 30).getTime())
+  deriveSelf([], { growthDays: 30 })
+  assert.equal(keys.at(-1), first, '同一个本地自然日里不该换键')
+
+  // 本地零点过了：必须换键，不能继续拿昨天那份
+  t.mock.timers.setTime(new Date(2026, 11, 8, 0, 10).getTime())
+  deriveSelf([], { growthDays: 30 })
+  assert.notEqual(keys.at(-1), first, '跨过本地零点就该换键（UTC 日这时还没翻页）')
+})
