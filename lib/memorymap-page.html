@@ -2887,8 +2887,11 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
       const ss = (V.scenes || []).filter((s) => days.has(keyOf(s.at)));
       if (ms.length || ss.length) {
         const bits = [];
-        for (const m of ms) for (const t of (m.texts || [])) bits.push(`${m.day.slice(5)} ${t}`);
-        for (const s of ss) bits.push(`画面 ${String(s.text || '')}`);
+        // 2026-12-07（审查报告 P0-2）：心情和画面的正文可能是从别人嘴里听来的文字，
+        // 直接拼进 innerHTML 会让星图页执行里面的标签；这里按属性/文本双重转义的
+        // escAttr 处理（它同时转 & " < >，放进文本节点也够用）。
+        for (const m of ms) for (const t of (m.texts || [])) bits.push(`${escAttr(String(m.day ?? '').slice(5))} ${escAttr(String(t ?? ''))}`);
+        for (const s of ss) bits.push(`画面 ${escAttr(String(s.text || ''))}`);
         rows.push(`<div class="kv daynote"><i>那天还记了</i><span>${bits.join('；')}</span></div>`);
       }
     }

@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { personaLine, assemble, foldOlderBeliefs, HARD_BANS, sleepPrompt } from '../lib/persona.js'
 import { renderSelfDoc } from '../lib/selfdoc.js'
 import { addExchange, recentExchanges, renderCarry, TALK_KEEP, TALK_MAX } from '../lib/talkmem.js'
-import { bumpTurns, rotateTalkSession, activeCarry, homeStatus, CARRY_TURNS, ROTATE_RETRY_MS, rotationHold, quietGapOf, talkHot, hotTalk } from '../lib/home.js'
+import { bumpTurns, bumpRoomTurns, rotateTalkSession, activeCarry, homeStatus, CARRY_TURNS, ROTATE_RETRY_MS, rotationHold, quietGapOf, talkHot, hotTalk } from '../lib/home.js'
 import { searchEvents, tokensOf, renderRecall, RECALL_LIMIT, RECALL_BRIEF_SNIPPET, literalsOf, freshnessOf, FRESH_FLOOR } from '../lib/recall.js'
 import { normalizeConfig, DEFAULTS, updateConfig, CARRY_MAX } from '../lib/settings.js'
 
@@ -1276,3 +1276,32 @@ test('本子目录：只说有哪些东西可翻，一个数字都不报', async
   assert.equal(catalogOf({}), '')
   assert.equal(catalogOf(), '')
 })
+
+test('桥那边说再多话，也不占书房的换房预算（2026-12-07，用户 m03116）', () => withRoot(async (root) => {
+  const { writeAtomic, paths } = await import('../lib/store.js')
+  const homeFile = join(paths(root).root, 'home.json')
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 's-home', turns: 0, roomTurns: 0 }))
+  // 桥自建的会话每结一轮都只涨 turns（它们不增长书房的上下文）
+  for (let i = 0; i < 40; i++) await bumpTurns(root, 1)
+  let h = await homeStatus(root)
+  assert.equal(h.turns, 40, '说话总数照涨，面板上看得见')
+  assert.equal(h.roomTurns, 0, '书房的预算一分没动')
+  // 他真回书房说一句，两本账各涨一
+  const r = await bumpRoomTurns(root, 1)
+  assert.equal(r.turns, 41)
+  assert.equal(r.roomTurns, 1)
+  h = await homeStatus(root)
+  assert.equal(h.roomTurns, 1)
+}))
+
+test('老的 home.json 只有 turns 时，换房预算按它起算（升级不改变时机）', () => withRoot(async (root) => {
+  const { writeAtomic, paths } = await import('../lib/store.js')
+  const homeFile = join(paths(root).root, 'home.json')
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 's-home', turns: 12 }))
+  assert.equal((await homeStatus(root)).roomTurns, 12)
+  const r = await bumpRoomTurns(root, 1)
+  assert.equal(r.roomTurns, 13)
+  // 再被桥涨一次，预算不动
+  await bumpTurns(root, 1)
+  assert.equal((await homeStatus(root)).roomTurns, 13)
+}))

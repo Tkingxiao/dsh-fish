@@ -1091,8 +1091,48 @@ test('splitVolatileIdentity：会变的那几段剪出来，其余原样、顺�
   // 稳定部分里，被剪掉的位置不会留下空行或碎块
   assert.equal(stable.split('\n\n\n').length, 1)
   assert.ok(stable.indexOf('## 你是谁') < stable.indexOf('## 我手上有什么'))
-  // 剪出来的次序跟着原文走：更早以前 在 你读到的一句话 之前
-  assert.ok(volatile.indexOf('## 更早以前') < volatile.indexOf('## 你读到的一句话'))
+  // 2026-12-07（用户 m04673）：剪出来之后按「少变在前、常变在后」排——
+  // 被打脸过 / 自己的说法 在前，读到的一句话、我做过的事 在后，更早以前（每判一条就 +1）压最后。
+  assert.ok(volatile.indexOf('## 你被打脸过') < volatile.indexOf('## 你对自己的说法'))
+  assert.ok(volatile.indexOf('## 你读到的一句话') < volatile.indexOf('## 更早以前'))
+})
+
+test('2026-12-07（用户 m04173）：现在 / 这些天 / 你认识的也挪到工具段之后', () => {
+  const doc = [
+    '## 你是谁',
+    '你是她。',
+    '## 现在',
+    '他在，隔了 3 天。',
+    '## 这些天',
+    '你写了 12 篇日记。',
+    '## 不能做的',
+    '- 不碰钱。',
+    '## 你认识的时梦尘',
+    '- 他喜欢安静。',
+    '## 我手上有什么',
+    '- bili_look',
+  ].join('\n')
+  const assembly = {
+    sections: [
+      { name: 'harness:identity', order: 0, text: '你是助手。' },
+      { name: 'fish:identity', order: 8500, text: doc },
+      { name: 'fish:tools', order: 8600, text: '工具清单' },
+      { name: 'fish:catalog', order: 9500, text: '目录' },
+    ],
+  }
+  reorderForHer(assembly)
+  const byName = Object.fromEntries(assembly.sections.map((s) => [s.name, s]))
+  assert.ok(!byName['fish:identity'].text.includes('## 现在'), '会变的那段不该留在最前面')
+  assert.ok(!byName['fish:identity'].text.includes('## 这些天'))
+  assert.ok(!byName['fish:identity'].text.includes('## 你认识的时梦尘'), '标题后面跟着名字，要按前缀认')
+  assert.ok(byName['fish:identity'].text.includes('## 你是谁'))
+  assert.ok(byName['fish:identity'].text.includes('## 不能做的'))
+  const beliefs = byName['fish:beliefs']
+  assert.ok(beliefs, '剪出来的段要单列一段')
+  assert.equal(beliefs.order, 9000)
+  assert.ok(beliefs.order > byName['fish:tools'].order, '要排在工具段之后')
+  assert.ok(beliefs.text.indexOf('## 你认识的时梦尘') < beliefs.text.indexOf('## 现在'), '认识的人先于现在')
+  assert.ok(beliefs.text.indexOf('## 现在') < beliefs.text.indexOf('## 这些天'), '现在先于这些天')
 })
 
 test('splitVolatileIdentity：履历（我做过的事）也剪到尾巴——她每用一次工具它就变（2026-11-14）', () => {

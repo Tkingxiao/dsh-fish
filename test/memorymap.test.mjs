@@ -224,3 +224,10 @@ test('星图：评论区里的话也连到说这话的人（2026-12-03）', asyn
   const other = e.a === 'v1' ? e.b : e.a
   assert.equal(other, 'person:bili:9')
 })
+// 2026-12-07（审查报告 P0-2）：心情与画面的正文可能是从别人嘴里听来的，直拼 innerHTML
+// 会让星图页执行里面的标签；这两行必须是转义后才拼。
+test('记忆图模板：「那天还记了」里的心情与画面要转义后再进 innerHTML', () => {
+  const h = template()
+  assert.match(h, /bits\.push\(`\$\{escAttr\(String\(m\.day/, '心情正文没转义')
+  assert.match(h, /画面 \$\{escAttr\(String\(s\.text/, '画面正文没转义')
+})
