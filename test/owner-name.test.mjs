@@ -43,6 +43,7 @@ test('他本人的第一人称说法认得出来：叫我 X / 我叫 X', () => {
     ['以后叫我「阿辰」', '阿辰'],
     ['我叫俊儇', '俊儇'],
     ['我的名字是俊儇', '俊儇'],
+    ['我名字是俊儇', '俊儇'],
   ]
   for (const [text, want] of yes) {
     assert.equal(pickOwnerRename(text)?.name ?? null, want, text)
@@ -55,6 +56,12 @@ test('他本人的第一人称说法认得出来：叫我 X / 我叫 X', () => {
     '他没说以后叫我什么',
     '把变量改叫 total',
     '我说「以后叫我阿辰」的是别人',
+    // 2026-12-07（用户 m03082 转来的外部报告）：「我是 X」是自我介绍，不是起名。
+    // 原来「我是咖啡因敏感体质」会被写成 owner-name:咖啡因敏感体质，而且改不回来。
+    '我是咖啡因敏感体质',
+    '我也是咖啡因敏感体质',
+    '我是程序员',
+    '我是老张',
   ]
   for (const text of no) {
     assert.equal(pickOwnerRename(text), null, text)
