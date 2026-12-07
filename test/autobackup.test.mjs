@@ -575,13 +575,26 @@ test('核心备份带上顶层状态文件（#142 审查补齐）', async () => 
       ['possessions.json', '{"items":[]}'],
       ['outings.json', '{"items":[]}'],
       ['keepsakes.json', '{"items":[]}'],
+      // 2026-12-07（审查报告 P1-6，用户 m02239 拍板）：这七样也要进核心，
+      // 否则勾了「仅核心」换机器恢复，作品、预约、房间映射会静默丢光。
+      ['appointments.json', '{"items":[]}'],
+      ['works.json', '{"items":[]}'],
+      ['channels.json', '{"version":1,"list":[]}'],
+      ['bridge.json', '{"sessions":[]}'],
+      ['schedules.json', '{"items":[]}'],
+      ['reset.json', '{"retired":[]}'],
     ]) await writeFile(join(root, name), body)
     await mkdir(join(root, 'keepsakes'), { recursive: true })
     await writeFile(join(root, 'keepsakes', 'a.md'), '留着的。')
+    await mkdir(join(root, 'works', 'w1'), { recursive: true })
+    await writeFile(join(root, 'works', 'w1', 'v1.md'), '写下来的正文。')
     const result = await runAutoBackup(root, { config: cfgOf({ coreOnly: true }) })
     assert.equal(result.ok, true)
     const paths = (await readAutoBackup(result.name, root)).bundle.files.map((file) => file.path)
-    for (const rel of ['notes.json', 'session-notes.json', 'possessions.json', 'outings.json', 'keepsakes.json', 'keepsakes/a.md']) {
+    for (const rel of [
+      'notes.json', 'session-notes.json', 'possessions.json', 'outings.json', 'keepsakes.json', 'keepsakes/a.md',
+      'appointments.json', 'works.json', 'works/w1/v1.md', 'channels.json', 'bridge.json', 'schedules.json', 'reset.json',
+    ]) {
       assert.ok(paths.includes(rel), `${rel} 要在核心备份里`)
     }
   } finally {

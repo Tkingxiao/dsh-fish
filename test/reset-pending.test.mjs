@@ -219,6 +219,23 @@ test('另一个活着的实例正拿着锁：这一回跳过，不搬', async ()
     assert.equal(r.code, 'locked')
     assert.equal(called, 0)
     assert.equal(readPending()?.phase, 'armed')
+    // 2026-12-07（审查报告 P1-10）：活人的锁一个字都不能动。
+    assert.match(await readFile(`${w.marker}.lock`, 'utf8'), new RegExp(`"pid":${process.ppid}`))
+  } finally { await w.done() }
+})
+
+test('陈旧锁（pid 已经不在了）：独占接管，照常搬（2026-12-07，审查报告 P1-10）', async () => {
+  const w = await world()
+  try {
+    const { armPending, attemptPending, readPending } = await import(MOD)
+    armPending({ root: w.root })
+    // 999999 这个 pid 不会在；at 也老到超过 LOCK_STALE_MS，两条判据都指向「上一任死在临界区」。
+    await writeFile(`${w.marker}.lock`, JSON.stringify({ pid: 999999, at: Date.now() - 10 * 60_000 }), 'utf8')
+    let called = 0
+    const r = await attemptPending({ root: w.root, reset: async () => { called += 1; return { ok: true } } })
+    assert.equal(r.ok, true, r.why)
+    assert.equal(called, 1, '旧锁搬走以后这一轮要真的去搬')
+    assert.equal(readPending()?.phase, 'done')
   } finally { await w.done() }
 })
 

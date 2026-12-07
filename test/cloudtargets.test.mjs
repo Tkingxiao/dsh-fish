@@ -178,3 +178,18 @@ test('folder 的 dir 前后空格会被剪掉（用户从资源管理器复制�
   assert.equal(t.dir, 'D:\\我的网盘\\大肥鱼备份')
   assert.equal(t.ready, true)
 })
+
+test('http 请求头不回显：那是令牌，不是说明文字（issue #213 审查报告）', () => {
+  const t = normTarget({ kind: 'http', url: 'https://example.com/x', headers: 'Authorization: Bearer abc123' }, 0)
+  const pub = publicTarget(t)
+  assert.equal(pub.headers, '')
+  assert.equal(pub.filled.headers, true, '界面要知道「已经填过」')
+  assert.doesNotMatch(JSON.stringify(pub), /Bearer abc123/)
+})
+
+test('保存时请求头留空 = 不换，不能把旧令牌洗掉', () => {
+  const old = normTarget({ kind: 'http', url: 'https://example.com/x', headers: 'Authorization: Bearer abc123' }, 0)
+  const merged = mergeTargetSecrets({ kind: 'http', url: 'https://example.com/y', headers: '' }, old)
+  assert.equal(merged.headers, 'Authorization: Bearer abc123')
+  assert.equal(merged.url, 'https://example.com/y', '地址照改')
+})

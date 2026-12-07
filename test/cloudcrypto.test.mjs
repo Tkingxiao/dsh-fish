@@ -154,6 +154,14 @@ test('口令比对与指纹：指纹只露前 8 字节，同一口令稳定、�
   assert.notEqual(passFingerprint('abd-passphrase'), fp)
 })
 
+test('指纹要带盐：同一个口令在两个家里算出来不一样，少了盐就等于把答案摆出去', () => {
+  const a = passFingerprint('abc-passphrase', '/home/a')
+  const b = passFingerprint('abc-passphrase', '/home/b')
+  assert.match(a, /^[0-9a-f]{16}$/)
+  assert.notEqual(a, b, '两个家不该算出同一个指纹')
+  assert.equal(passFingerprint('abc-passphrase', '/home/a'), a, '同一个家、同一个口令要稳定')
+})
+
 test('大一点的文件也能原样往返（1MB 随机字节）', () => {
   const buf = Buffer.alloc(1024 * 1024)
   for (let i = 0; i < buf.length; i++) buf[i] = i % 251
