@@ -444,3 +444,56 @@ test('超长的一句被切掉时要留省略号（issue #213）', () => {
   const short = mergeLines([{ t: 1, text: '短句。' }], { max: 20 })
   assert.equal(short[0].text, '短句。')
 })
+
+test('完整链接里带着 BV 号：不用问 B 站，直接读（用户 m03620）', async () => {
+  await withRoot(async (root) => {
+    let resolved = 0
+    const client = fakeClient({ resolveUrl: async () => { resolved += 1; return { ok: false } } })
+    const r = await subOnce({
+      bvid: `https://www.bilibili.com/video/${BVID}?share_source=copy`,
+      client,
+      root,
+      cfg: {},
+    })
+    assert.equal(r.ok, true)
+    assert.equal(resolved, 0, '号就在链接里，不该多要一次网络请求')
+    assert.match(r.text, new RegExp(BVID))
+  })
+})
+
+test('短链也能查：换出号再读（用户 m03620）', async () => {
+  await withRoot(async (root) => {
+    const asked = []
+    const client = fakeClient({
+      resolveUrl: async (url) => { asked.push(url); return { ok: true, data: { bvid: BVID } } },
+    })
+    const r = await subOnce({ bvid: 'b23.tv/AbCdE9', client, root, cfg: {} })
+    assert.equal(r.ok, true)
+    assert.deepEqual(asked, ['https://b23.tv/AbCdE9'], '没有协议头要补上 https://')
+    assert.match(r.text, new RegExp(BVID))
+  })
+})
+
+test('短链打不开 / B 站让我等：说人话，不瞎猜（用户 m03620）', async () => {
+  await withRoot(async (root) => {
+    const dead = await subOnce({
+      bvid: 'https://b23.tv/dead',
+      client: fakeClient({ resolveUrl: async () => ({ ok: false, code: 'DEAD' }) }),
+      root,
+      cfg: {},
+    })
+    assert.equal(dead.ok, false)
+    assert.match(dead.note, /这个链接打不开/)
+    assert.match(dead.note, /BV 号/)
+
+    const cool = await subOnce({
+      bvid: 'https://b23.tv/cool',
+      client: fakeClient({ resolveUrl: async () => ({ ok: false, code: 'COOLDOWN' }) }),
+      root,
+      cfg: {},
+    })
+    assert.equal(cool.ok, false)
+    assert.match(cool.note, /过一会儿再说/)
+  })
+})
+

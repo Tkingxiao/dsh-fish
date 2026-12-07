@@ -89,6 +89,16 @@ test('scanMentions：未登录 / 网络失败都把 code 带回来', async () =>
   })
 })
 
+test('scanMentions：不传 events 时自己读账本，读回来的不是裸数组', async () => {
+  // readEvents 回的是 `{ events, skipped }`；原来直接 `o.events ?? await readEvents(root)`，
+  // 少传 events 就会拿对象去 for...of（2026-12-07，审查报告 P0-5）。
+  await withRoot(async (root) => {
+    const client = { mentions: async () => ({ ok: false, code: 'NETWORK', message: '没连上', data: null }) }
+    const r = await scanMentions({ root, client })
+    assert.deepEqual([r.ok, r.code], [false, 'NETWORK'])
+  })
+})
+
 test('renderMentions：主人与陌生人分开，且写明「不是此刻对你说的」', () => {
   const txt = renderMentions([
     { fromOwner: true, uname: '他', title: '某视频', text: '来看这个', url: 'https://x' },

@@ -22,6 +22,7 @@ import {
   seenOn,
   parseDigestLine,
   digestMentioned,
+  staleGlances,
   DIGEST_PREFIX,
 } from '../lib/whatseen.js'
 import { buildReport } from '../lib/report.js'
@@ -333,4 +334,17 @@ test('报告里「她说了什么」不含别人回答她的话（issue #213）'
   })
   assert.ok(md.includes('今天风大'))
   assert.ok(!md.includes('主人回的这句话不是她说的'), 'answer 不能进她的原话')
+})
+
+test('未来的账不算「还没摆过的旧账」（用户 m03620）', () => {
+  const now = Date.parse('2026-10-30T12:00:00+08:00')
+  const events = [
+    // 窗口外：真积压，要算
+    { type: 'meta', ts: '2026-10-24T10:00:00+08:00', text: `browse:2026-10-24 [{"bvid":"${B3}"}]` },
+    // 时间在未来（时钟回拨/导入旧档）：不算，也不能永远吊在「还有 N 条」里
+    { type: 'meta', ts: '2026-11-05T10:00:00+08:00', text: `browse:2026-11-05 [{"bvid":"${B2}"}]` },
+  ]
+  assert.equal(staleGlances(events, { now, days: 1 }), 1)
+  // 同理，没有任何积压、只有一条未来账时，计数必须是 0
+  assert.equal(staleGlances([events[1]], { now, days: 1 }), 0)
 })

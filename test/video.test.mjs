@@ -12,11 +12,11 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { grabFrames, sampleTimes, normalizeAt, watchBlocked, headersFor } from '../lib/video.js'
+import { grabFrames, sampleTimes, normalizeAt, watchBlocked, headersFor, appendFfmpegLog, FFMPEG_LOG_MAX } from '../lib/video.js'
 import { detectFfmpeg, mediaDir } from '../lib/media.js'
 
 const BVID = 'BV1ph4y1g75E'
@@ -369,4 +369,25 @@ test('watchBlocked：太短的先拦，且黑名单优先（issue #62）', () =>
   assert.equal(watchBlocked({ title: '一条很长的', duration: 600 }, cfg, 60), '')
   assert.equal(watchBlocked({ title: '一条很短的', duration: 20 }, cfg, 0), '', '没设最短时长就不拦')
   assert.equal(watchBlocked({ title: '鬼畜短片', duration: 20 }, cfg, 60), '这条我不想看。', '两样都占时先说黑名单')
+})
+
+test('ffmpeg 日志不会无限长大：满 1 MB 翻成 .1，只留两份（用户 m03620）', async () => {
+  const root = await tmpRoot()
+  try {
+    const dir = await mediaDir(root)
+    const old = 'x'.repeat(FFMPEG_LOG_MAX + 10)
+    await writeFile(join(dir, 'ffmpeg.log'), old, 'utf8')
+    await appendFfmpegLog(root, 'grab BV1xx failed: 一段失败说明')
+    const cur = await readFile(join(dir, 'ffmpeg.log'), 'utf8')
+    const kept = await readFile(join(dir, 'ffmpeg.log.1'), 'utf8')
+    assert.equal(kept.length, old.length, '满的那一份整份翻成 .1，不是截断')
+    assert.match(cur, /grab BV1xx failed/)
+    assert.ok(cur.length < FFMPEG_LOG_MAX, '翻完从零开始写新的一份')
+    // 再写一次不会再翻（新的一份还没满），.1 保持不变。
+    await appendFfmpegLog(root, 'grab BV1xx failed: 第二条')
+    assert.equal((await readFile(join(dir, 'ffmpeg.log.1'), 'utf8')).length, old.length)
+    assert.match(await readFile(join(dir, 'ffmpeg.log'), 'utf8'), /第二条/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })

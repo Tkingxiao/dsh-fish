@@ -137,6 +137,13 @@ test('裸长串也抹：40 位以上且字母数字混杂的当凭据处理', ()
   assert.match(scrub('a'.repeat(45)), /^a+$/)
 })
 
+test('恢复口令也不能进日志：?pass= 与 &pass= 都要抹掉', () => {
+  // 慢路由（>slowMs）与报错会把整条 url 写进日志，而 observe-data.js 为了兼容旧链接
+  // 还留着 ?pass= 这条路（2026-12-07，审查报告 P0-7）。
+  assert.equal(scrub('/api/backup/restore/enc?pass=hunter2'), '/api/backup/restore/enc?pass=***')
+  assert.equal(scrub('/x?a=1&pass=hunter2&b=2'), '/x?a=1&pass=***&b=2')
+})
+
 test('自家的会话 id 与事件 id 不能被当成凭据抹掉（2026-10-29 用户 m02241）', () => {
   // 病根：规则②「40 位以上字母数字混杂」把 `session-<uuid>` 整条抹成 ***，
   // 于是日志里到处是「会话 ***」「woke ***」，要查「是哪条会话出的问题」时
@@ -163,6 +170,28 @@ test('export 里不留配置与 owner 的凭据', () => {
   assert.equal(out.owner.cookie, '***')
   assert.equal(out.owner.mid, '1', 'mid 不是凭据，要留着')
   assert.equal(cfg.cookie, 'SESSDATA=xxx', '不能改原对象')
+})
+
+test('export 里连桥接令牌与云端目标的口令、请求头也不许外带（含嵌套）', () => {
+  const cfg = {
+    bridge: { enabled: true, token: 'br-token-123', port: 17890 },
+    cloud: {
+      enabled: true,
+      passHint: '我常用的那个',
+      targets: [
+        { id: 't1', kind: 'webdav', url: 'https://x', pass: 'cloud-pass' },
+        { id: 't2', kind: 'http', url: 'https://y', headers: 'Authorization: Bearer abc' },
+      ],
+    },
+  }
+  const out = redactConfig(cfg)
+  assert.equal(out.bridge.token, '***')
+  assert.equal(out.bridge.port, 17890, '非凭据字段要留着')
+  assert.equal(out.cloud.passHint, '***')
+  assert.equal(out.cloud.targets[0].pass, '***')
+  assert.equal(out.cloud.targets[0].url, 'https://x')
+  assert.equal(out.cloud.targets[1].headers, '***')
+  assert.doesNotMatch(JSON.stringify(out), /br-token-123|cloud-pass|Bearer abc/)
 })
 
 test('buildBundle 的段落顺序按"排查时最先想看什么"排', async () => {
