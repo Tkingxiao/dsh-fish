@@ -31,6 +31,11 @@ const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-avatar-'))
 
 // 1×1 透明 PNG
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/gGkY8H1AAAAAElFTkSuQmCC'
+// 一张最小的 JPEG（只要文件头对得上：FF D8 FF E0，后面接一小段 APP0）
+const JPEG = Buffer.from([
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+  0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+]).toString('base64')
 
 test('没有头像时：present=false，avatarFile 返回 null', () => {
   const root = tmp()
@@ -85,9 +90,23 @@ test('换格式时旧文件被清掉（/avatar 不会读到两张里的旧那张
   const root = tmp()
   saveAvatar(root, { data: PNG, mime: 'image/png' })
   assert.ok(fs.existsSync(join(root, 'avatar.png')))
-  saveAvatar(root, { data: PNG, mime: 'image/jpeg' })
+  saveAvatar(root, { data: JPEG, mime: 'image/jpeg' })
   assert.equal(avatarFile(root), join(root, 'avatar.jpg'))
   assert.ok(!fs.existsSync(join(root, 'avatar.png')), '旧 png 必须清掉')
+})
+
+test('格式与文件头对不上就拒：改个 mime 混不进来（审查报告 P1-12）', () => {
+  const root = tmp()
+  // PNG 的字节、说自己是 jpeg
+  const r = saveAvatar(root, { data: PNG, mime: 'image/jpeg' })
+  assert.equal(r.ok, false)
+  assert.match(String(r.why), /对不上/)
+  // 根本不是图片
+  const fake = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString('base64')
+  const r2 = saveAvatar(root, { data: fake, mime: 'image/png' })
+  assert.equal(r2.ok, false)
+  assert.match(String(r2.why), /不是一张真图片/)
+  assert.equal(avatarFile(root), null)
 })
 
 test('移除：第一次真删，第二次就算没有也不报错', () => {

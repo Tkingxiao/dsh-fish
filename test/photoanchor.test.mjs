@@ -35,12 +35,23 @@ function fakeCtx() {
   }
 }
 
+/** 按扩展名补上真文件头：现在收图要认文件头（2026-12-07，审查报告 P0-6） */
+function imageBytes(name, payload) {
+  const ext = String(name).split('.').pop().toLowerCase()
+  const head = ext === 'png' ? Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+    : ext === 'jpg' || ext === 'jpeg' || ext === 'jpe' ? Buffer.from('ffd8ffe000104a464946', 'hex')
+      : ext === 'webp' ? Buffer.from('524946460000000057454250', 'hex')
+        : ext === 'gif' ? Buffer.from('474946383961', 'hex')
+          : Buffer.alloc(0)
+  return Buffer.concat([head, Buffer.from(payload ?? '')])
+}
+
 /** 在 media/ 下放一张「他刚发来的图」 */
 async function putImage(root, name = 'him-1.png', buf = Buffer.from('89504e470d0a1a0a', 'hex'), mtime = null) {
   const dir = join(root, 'media')
   await mkdir(dir, { recursive: true })
   const p = join(dir, name)
-  await writeFile(p, buf)
+  await writeFile(p, imageBytes(name, buf))
   if (mtime) utimesSync(p, new Date(mtime), new Date(mtime))
   return p
 }

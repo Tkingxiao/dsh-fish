@@ -12,7 +12,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -128,4 +128,37 @@ test('作品路由：清单写一行目录；/works-open 只交给服务端算�
   const fail = await plain('POST', '/works-open', {})
   assert.equal(fail.json.ok, false)
   assert.match(fail.json.error, /打不开文件夹/, '打不开时要直说，别让人以为点坏了')
+})
+
+test('作品路由：链接指到外面要 404；svg 同源直出时不许跑脚本（issue #213）', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-fish-works-escape-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'works', 'w-escape')
+  mkdirSync(dir, { recursive: true })
+
+  // 正常的 svg：要给出去，但得带上门禁头
+  writeFileSync(join(dir, 'v1-tag.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><text>你好</text></svg>', 'utf8')
+  // 一个指到 works/ 外面的目录链接：词法前缀看着还在里面，真实路径已经出去了
+  const outside = join(root, 'outside')
+  mkdirSync(outside, { recursive: true })
+  writeFileSync(join(outside, 'secret.txt'), 'not yours', 'utf8')
+  let linked = false
+  try {
+    symlinkSync(outside, join(dir, 'link-out'), process.platform === 'win32' ? 'junction' : 'dir')
+    linked = true
+  } catch {
+    linked = false
+  }
+
+  const { call } = harness(root)
+
+  const svg = await call('GET', '/work-file?p=' + encodeURIComponent('works/w-escape/v1-tag.svg'))
+  assert.equal(svg.status, 200)
+  assert.match(String(svg.headers['content-security-policy'] ?? ''), /sandbox/, 'svg 要关掉脚本')
+  assert.equal(svg.headers['x-content-type-options'], 'nosniff')
+
+  if (linked) {
+    const escaped = await call('GET', '/work-file?p=' + encodeURIComponent('works/w-escape/link-out/secret.txt'))
+    assert.equal(escaped.status, 404, '顺着链接指出去的文件不许给')
+  }
 })

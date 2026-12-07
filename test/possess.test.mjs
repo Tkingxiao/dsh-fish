@@ -174,7 +174,9 @@ test('交接句是一条合法的 user/message（带 surfaceOp:append，宿主�
   assert.equal(ev.type, 'user/message')
   assert.equal(ev.data.role, 'user')
   assert.equal(ev.data.source.kind, 'user')
-  assert.ok(ev.data.id && ev.data.id.startsWith('fish-release-'))
+  // 2026-12-07（审查报告 P1-9）：交接句改走 sessionnote.appendNote，id 与来源标记都跟它对齐。
+  assert.equal(ev.data.source.fish, 'note', 'turns.js 靠 fish:note 认出「不是他来过」')
+  assert.ok(ev.data.id && ev.data.id.startsWith('fish-note-'))
   assert.equal(ev.data.content[0].type, 'text')
   assert.ok(ev.data.content[0].text.includes('这条对话还给你'))
   assert.equal(ev.opts.surfaceOp, 'append')
@@ -183,7 +185,7 @@ test('交接句是一条合法的 user/message（带 surfaceOp:append，宿主�
 test('写不进去不抛：那条对话收起来了，请神照样算结束', () => {
   const r = appendReleaseNote({})
   assert.equal(r.ok, false)
-  assert.ok(r.why.includes('写不进去'))
+  assert.ok(r.why.includes('没开着'))
   const broken = appendReleaseNote({ session: { append: () => { throw new Error('session closed') } } })
   assert.equal(broken.ok, false)
   assert.ok(broken.why.includes('session closed'))

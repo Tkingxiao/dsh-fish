@@ -252,6 +252,25 @@ test('只留最后一版：改版换掉上一版，旧文件删掉、账上只�
   })
 })
 
+test('留了每一版时，要旧版号只说没有那一版，不谎称旧版被删', async () => {
+  // revDays 从 0.9 起每次写版都会记（works.js:495 的注释），旧判据「有 revDays」
+  // 于是永远成立 → 明明留着每一版也答「只留现在这一版」（2026-12-07，审查报告 P1-12）。
+  await withRoot(async (root) => {
+    assert.equal((await makeWork(root, { title: '都留着', text: '一。', now: NOW, versionsPerDay: 9 })).ok, true)
+    assert.equal((await makeWork(root, { title: '都留着', text: '二。', now: NOW + 1000, versionsPerDay: 9 })).ok, true)
+    const row = (await readWorks(root)).items[0]
+    assert.equal(row.versions.length, 2, '默认留着每一版')
+    // 第一版还在，读得回来
+    const first = await readWorkText(root, { title: '都留着', version: 1 })
+    assert.equal(first.ok, true)
+    // 第 9 版没有：说「一共 2 版」，不说「只留现在这一版」
+    const missing = await readWorkText(root, { title: '都留着', version: 9 })
+    assert.equal(missing.ok, false)
+    assert.match(missing.note, /没有第 9 版，一共 2 版/)
+    assert.doesNotMatch(missing.note, /只留现在这一版/)
+  })
+})
+
 test('只留最后一版：一天上限按 revDays 数，不会被「账上只剩一行」骗过去', async () => {
   await withRoot(async (root) => {
     assert.equal((await makeWork(root, { title: '还会数', text: '一。', now: NOW, versionsPerDay: 2, keepVersions: false })).ok, true)

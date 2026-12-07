@@ -327,3 +327,102 @@ test('/possession 结束：那条对话没开着时，交接句排进队列', as
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+// ---------------------------------------------------------------------------
+// 2026-12-07（审查报告 P1-9）：start 也进 settleSerial，校验提到落台账之前。
+// 原来 start 不排队：两个「出去」同时进来时都能通过「现在在家吗」这一问，
+// 第二趟把台账再写一遍；「没选工作区」那条校验又排在 startOuting 之后，
+// 判不过就留下一条 active 空壳——台账说她在外面，其实什么都没开。
+// ---------------------------------------------------------------------------
+test('/outing start：没选工作区先拒，台账里不留空壳（P1-9）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fish-outing-no-ws-'))
+  try {
+    mkdirSync(join(root, 'home'), { recursive: true })
+    writeFileSync(join(root, 'events.jsonl'), line('ev_before', '2026-10-29T00:00:00.000Z'))
+    const h = harness(root, {})
+    const r = await h.call('POST', { action: 'start' })
+    assert.equal(r.status, 400, JSON.stringify(r.json))
+    const { outings } = await readOutings(root)
+    assert.equal(outings.length, 0, '被拒的这一趟不能留下 active 记录')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('/outing start：两个请求同时进来，只成一个，台账只有一条 active（P1-9）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fish-outing-race-'))
+  try {
+    mkdirSync(join(root, 'home'), { recursive: true })
+    const wsPath = join(root, 'ws1')
+    mkdirSync(wsPath, { recursive: true })
+    writeFileSync(join(root, 'events.jsonl'), line('ev_before', '2026-10-29T00:00:00.000Z'))
+    // 建会话慢一点，把两个请求真正叠在一起——不排队的话，第二个会在第一趟落台账之前
+    // 读到「她还在家」，于是两趟都往下走。
+    const h = harness(root, {
+      registry: [{ id: 'w1', path: wsPath, title: '素材' }],
+      create: async () => {
+        await new Promise((r) => setTimeout(r, 40))
+        return fakeAgent('session-new', wsPath)
+      },
+    })
+    const [a, b] = await Promise.all([
+      h.call('POST', { action: 'start', workspaceId: 'w1' }),
+      h.call('POST', { action: 'start', workspaceId: 'w1' }),
+    ])
+    assert.deepEqual([a.status, b.status].sort(), [200, 409], JSON.stringify([a.json, b.json]))
+    const { outings } = await readOutings(root)
+    assert.equal(outings.length, 1, '同一时刻只许有一趟出门')
+    assert.equal(outings.filter((o) => o.status === 'active').length, 1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('/possession 结束：交接句认得出是插件写的；头没写完时不硬写（P1-9）', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fish-possess-note-'))
+  try {
+    mkdirSync(join(root, 'home'), { recursive: true })
+    mkdirSync(join(root, 'other'), { recursive: true })
+    writeFileSync(join(root, 'events.jsonl'), line('ev_before', '2026-10-29T00:00:00.000Z'))
+
+    // a) 正常那条：交接句要带 fish:'note'，turns.js 靠它认出「不是他来过」
+    const talk = fakeAgent('session-talk', join(root, 'other'))
+    const h = harness(root, { agents: [talk] })
+    await startPossession(root, {
+      sessionId: 'session-talk',
+      title: '一个对话',
+      cwd: join(root, 'other'),
+      identity: '',
+      now: Date.parse('2026-10-29T00:20:00.000Z'),
+    })
+    const a = await h.call('POST', { action: 'end', sessionId: 'session-talk' }, '/dsh-fish/possession')
+    assert.equal(a.status, 200, JSON.stringify(a.json))
+    assert.equal(talk.appended.length, 1)
+    assert.equal(talk.appended[0].payload.source.kind, 'user')
+    assert.equal(talk.appended[0].payload.source.fish, 'note', '交接句得让 classifyMessage 认出是插件写的')
+
+    // b) 头还没写完的那条：拒写交接句，但请神结束照常
+    const fresh = fakeAgent('session-fresh', join(root, 'other'))
+    fresh.session.log = []
+    const h2 = harness(root, { agents: [fresh] })
+    await startPossession(root, {
+      sessionId: 'session-fresh',
+      title: '新对话',
+      cwd: join(root, 'other'),
+      identity: '',
+      now: Date.parse('2026-10-29T00:30:00.000Z'),
+    })
+    const b = await h2.call('POST', { action: 'end', sessionId: 'session-fresh' }, '/dsh-fish/possession')
+    assert.equal(b.status, 200, JSON.stringify(b.json))
+    // 头没写完 → 不硬写（会把整条历史弄坏），改排队，等这条对话真跑过一轮再补。
+    assert.equal(fresh.appended.length, 0, '没写系统头的对话不能硬写，会把整条历史弄坏')
+    assert.equal(b.json.note?.queued, true, '写不进去就排队，别丢这句话')
+    const queued = JSON.parse(readFileSync(join(root, 'session-notes.json'), 'utf8'))
+    assert.equal(queued.notes.length, 1)
+    assert.match(String(queued.notes[0].text), /还给你/)
+    const { possessions } = await readPossessions(root)
+    assert.equal(possessions.every((p) => p.status !== 'active'), true, '请神本身必须结束')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

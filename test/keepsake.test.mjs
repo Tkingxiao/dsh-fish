@@ -89,6 +89,24 @@ test('纪念品：只能是这次工作区里的文件——越界、目录、�
   assert.equal(ok.item.why, '这句想留着')
 }))
 
+test('纪念品：工作区里有个目录链接指到外面，也不能顺着它把外面的文件带走（issue #213）', () => withRoot((root) => {
+  const { cwd, outing } = setup(root)
+  const outside = join(root, 'secret-dir')
+  mkdirSync(outside, { recursive: true })
+  writeFileSync(join(outside, 'secret.txt'), 'not yours\n', 'utf8')
+  const link = join(cwd, 'link-out')
+  try {
+    symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch {
+    return // 这台机器不让建链接：跳过着条，别让环境问题装成通过
+  }
+
+  const escaped = askKeepsake(root, { outing, sessionId: 'session-abc', rel: join('link-out', 'secret.txt') })
+  assert.equal(escaped.ok, false, '顺着链接指出去的文件不该收')
+  assert.match(escaped.note, /链接|工作区/)
+  assert.equal(readKeepsakes(root).items.length, 0)
+}))
+
 test('纪念品：太大带不动（20MB 上限，用稀疏文件验）', () => withRoot((root) => {
   const { cwd, outing } = setup(root)
   const big = join(cwd, 'big.bin')
