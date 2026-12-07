@@ -10,7 +10,7 @@
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { promises as fs } from 'node:fs'
+import { promises as fs, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawn } from 'node:child_process'
@@ -242,8 +242,10 @@ test('withFileLock：两次并发进来是串行的，后来的等前一个出�
     order.push('a-out')
     return 'A'
   })
-  // 给第一个足够时间抢到锁（文件锁不是排队公平的，但这两个调用间隔很短）
-  await new Promise((r) => setTimeout(r, 30))
+  // 等第一个真的拿到锁再放第二个进来。
+  // 2026-12-07：原来固定 sleep 30ms，机器一忙就先抢到「第二个」，这个断言随机红；
+  // 轮询锁文件是否存在既快又不依赖机器快慢。
+  for (let i = 0; i < 200 && !existsSync(lock); i++) await new Promise((r) => setTimeout(r, 5))
   const second = withFileLock(lock, async () => {
     order.push('b-in')
     order.push('b-out')
@@ -264,6 +266,26 @@ test('withFileLock：上一任死在临界区（陈旧锁）能被接管', async
   await fs.utimes(lock, old, old)
   const got = await withFileLock(lock, async () => 'took-over', { ttl: 30_000, timeout: 1_000 })
   assert.equal(got, 'took-over')
+})
+
+test('withFileLock：陈旧锁只有一个实例搬得动，不会两边同时进临界区（2026-12-07，审查报告 P1-10）', async () => {
+  const root = await tmpRoot()
+  const lock = join(root, '.lock')
+  await fs.writeFile(lock, JSON.stringify({ pid: 999999, at: 0 }))
+  const old = new Date(Date.now() - 60_000)
+  await fs.utimes(lock, old, old)
+  let inside = 0
+  let peak = 0
+  const run = (tag) => withFileLock(lock, async () => {
+    inside += 1
+    peak = Math.max(peak, inside)
+    await new Promise((r) => setTimeout(r, 30))
+    inside -= 1
+    return tag
+  }, { ttl: 30_000, timeout: 5_000, wait: 5 })
+  const out = await Promise.all([run('a'), run('b'), run('c')])
+  assert.deepEqual(out.sort(), ['a', 'b', 'c'])
+  assert.equal(peak, 1, '同一时刻只能有一个人在里面')
 })
 
 test('withFileLock：等不到就返回 locked:false，不硬闯、也不删别人的锁', async () => {
@@ -311,16 +333,23 @@ test('withFileLock：陈旧锁无法删除或无法检查时，仍受超时约�
     const unlink = t.mock.method(fs, 'unlink', async () => {
       throw Object.assign(new Error('busy'), { code: 'EBUSY' })
     })
+    // 接管陈旧锁现在走 rename（stat→unlink 之间会把别人新鲜的锁删掉，2026-12-07）。
+    // 「搬不走」就模拟 rename 失败，锁必须原样留在原地。
+    const rename = t.mock.method(fs, 'rename', async () => {
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    })
     try {
       const result = await withFileLock(lock, () => assert.fail('must not acquire the lock'), { timeout: 60, wait: 1 })
       assert.equal(result.locked, false)
       assert.ok(attempts <= 4, '超时后必须停止文件操作')
       assert.equal(await fs.readFile(lock, 'utf8'), 'existing owner')
-      if (unreadable) assert.equal(unlink.mock.callCount(), 0, '检查失败不能作为锁已陈旧的证据')
+      if (unreadable) assert.equal(rename.mock.callCount(), 0, '检查失败不能作为锁已陈旧的证据')
+      if (!unreadable) assert.ok(rename.mock.callCount() >= 1, '陈旧锁要试着搬走')
     } finally {
       open.mock.restore()
       stat.mock.restore()
       unlink.mock.restore()
+      rename.mock.restore()
     }
   }
 })

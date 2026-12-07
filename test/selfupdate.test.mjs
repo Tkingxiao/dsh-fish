@@ -334,7 +334,7 @@ test('超时：卡住不回的源会按单源预算放弃，并说"等了 N 秒"
 // ---------------------------------------------------------------- 安装脚本
 
 test('安装脚本：先等宿主退出、备份、装、校验版本、失败回滚、最后重开', () => {
-  const script = scriptFor({
+  const base = {
     version: '0.6.14',
     profileDir: 'C:\\Users\\someone\\.dsh\\profiles\\desktop',
     exe: 'D:\\DeepSeek Harness\\DeepSeek Harness.exe',
@@ -344,10 +344,16 @@ test('安装脚本：先等宿主退出、备份、装、校验版本、失败�
     backupDir: 'C:\\Users\\someone\\.dsh-fish\\updates\\backup-v0.6.14',
     hostName: 'DeepSeek Harness.exe',
     tarball: 'C:/Users/someone/.dsh-fish/updates/dsh-fish-v0.6.14.tgz',
-  })
+  }
+  const script = scriptFor(base)
   // 第一件事就是等 + 杀宿主，不能先动文件
   assert.ok(script.indexOf('timeout /t 2') < script.indexOf('taskkill'), '先等两秒再杀')
-  assert.ok(script.includes('taskkill /F /IM "DeepSeek Harness.exe"'))
+  assert.ok(script.includes('taskkill /F /IM "DeepSeek Harness.exe"'), '拿不到 pid 时退回按名字')
+  // 2026-12-07（审查报告 P1-11）：有 pid 只杀这一个进程；按名字杀会误伤同机其他实例。
+  const withPid = scriptFor({ ...base, pid: 4321 })
+  assert.ok(withPid.includes('taskkill /F /PID 4321'), '有 pid 时只杀那个进程')
+  assert.ok(!withPid.includes('taskkill /F /IM'), '有 pid 时不要再按名字杀')
+  assert.ok(withPid.includes('tasklist /FI "PID eq 4321"'), '等它退出也要按 pid 等')
   assert.ok(script.indexOf('tasklist') < script.indexOf('pnpm'), '宿主真退出了才动手')
   assert.ok(script.includes('add "@ssamurias/dsh-fish@0.6.14"'), '从 npm 装指定的那个版本')
   assert.ok(!script.includes('github:ssamurias'), '不走 git 协议（国内实测 connection reset）')
@@ -360,6 +366,20 @@ test('安装脚本：先等宿主退出、备份、装、校验版本、失败�
   assert.ok(script.includes('start "" "D:\\DeepSeek Harness\\DeepSeek Harness.exe"'), '装完要自己重开')
   // 脚本里的日志一律英文：cmd 默认代码页是 GBK，中文写进去会变乱码
   assert.doesNotMatch(script, /[\u4e00-\u9fa5]/, '安装脚本不该含中文')
+})
+
+test('安装脚本：路径里的百分号与换行不能把批处理念错（2026-12-07，审查报告 P1-11）', () => {
+  const script = scriptFor({
+    version: '0.6.14',
+    profileDir: 'C:\\100%\\profile',
+    exe: 'C:\\100%\\App.exe',
+    logFile: 'C:\\l.log',
+    backupDir: 'C:\\b',
+    hostName: 'App.exe',
+  })
+  assert.ok(script.includes('C:\\100%%\\profile'), '% 要写成 %%（批处理里才是一个百分号）')
+  assert.ok(script.includes('start "" "C:\\100%%\\App.exe"'), '重开时同理')
+  assert.doesNotMatch(script, /\r\n\r\n[A-Za-z]/, '不能出现被换行拆出来的半条命令')
 })
 
 test('没有自带 pnpm 时退回 PATH 上的 pnpm，而不是拼一个不存在的路径', () => {
