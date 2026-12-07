@@ -4,6 +4,7 @@
 
 ## 1.2.x
 
+- [1.2.1](RELEASE-NOTES-1.2.1.md)
 - [1.2.0](RELEASE-NOTES-1.2.0.md)
 
 ## 1.1.x
