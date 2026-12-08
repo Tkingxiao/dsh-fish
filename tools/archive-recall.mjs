@@ -108,7 +108,7 @@ async function main() {
     for (const m of report.misses) console.log(`漏 ${m.id} ${m.query} top=${m.top}`)
     console.log(report.ok ? 'PASS' : `FAIL：${report.failures.join('；')}`)
   }
-  process.exitCode = report.ok ? 0 : 1
+  /** @type {any} */ (process).exitCode = report.ok ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
