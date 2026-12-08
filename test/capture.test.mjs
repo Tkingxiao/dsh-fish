@@ -206,9 +206,9 @@ test('改口规则写在 growth_commit 的说明里（2026-10-24 用户选方案
     const ctx = fakeCtx()
     registerCapture(ctx, { root })
     const desc = String(ctx.regs.get('growth_commit')?.description ?? '')
-    assert.ok(desc.includes('用 revise 带上那句的 id'), `工具说明里要有这句，实际：${desc}`)
-    assert.ok(desc.includes('如果你在修正之前说过的话'), '要说明这是"修正旧话"的场景')
-    assert.ok(desc.includes('type=revise'), '也要保留原来那句 type=revise 的说法')
+    assert.ok(desc.includes('想改以前的说法'), `工具说明里要有这句，实际：${desc}`)
+    assert.ok(desc.includes('type=revise'), '要保留原来那句 type=revise 的说法')
+    assert.ok(desc.includes('refs 指向原来那条的 id'), '要写清 revise 要带原来那条的 id')
   })
 })
 

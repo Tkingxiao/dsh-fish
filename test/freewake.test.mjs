@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { FREE_NOTE, QUIET_DAYS, THINK_EVERY_DAYS, freeWakeFor, keepWorldOnWake, quietDays } from '../lib/freewake.js'
+import { FREE_NOTE, QUIET_DAYS, THINK_EVERY_DAYS, dreamWindowOpen, freeWakeFor, keepWorldOnWake, quietDays } from '../lib/freewake.js'
 
 const meta = (text) => ({ type: 'meta', text })
 const DAY = 86_400_000
@@ -127,7 +127,9 @@ test('「兴趣」关掉之后不再摆旧句子：否则每 6 小时还会因�
   // 判据必须挂在 interest.enabled 上：旧句子属于「桌上那几样东西」里的一样。
   assert.match(src, /const staleOn = config\?\.interest\?\.enabled !== false/)
   // 另外还要让开「每 N 天的想一想」那一天（issue #101）：摆料不许把提示吃掉。
-  assert.match(src, /if \(staleOn && !sleepDue && !dreamOn\(evs, model\.day\)\.length\)/)
+  // 2026-12-07：记梦判据提成 dreamedToday，旧句子与首醒的梦窗口共用这一条。
+  assert.match(src, /dreamedToday = dreamOn\(evs, model\.day\)\.length > 0/)
+  assert.match(src, /if \(staleOn && !sleepDue && !dreamedToday\)/)
 
   // 纯函数这一层也钉住：tableText 为空就不再判成 table。
   assert.equal(freeWakeFor({ tableText: '', events: [old(QUIET_DAYS + 1)], dk: '2026-11-05', now: NOW }).kind, 'think')
@@ -165,4 +167,26 @@ test('空醒不要材料：桌上什么都没有也照旧空（用户 m01075 回
   assert.equal(freeWakeFor({ events, dk: '2026-11-05', now: NOW }).kind, 'think')
   // 摆料优先：有材料时仍是 table。
   assert.equal(freeWakeFor({ tableText: '一句旧的', events, dk: '2026-11-05', now: NOW }).kind, 'table')
+})
+
+test('梦窗口：首醒 + 梦开着 + 今天没记过，才把任务拿掉（2026-12-07，用户 m05463）', () => {
+  const base = { firstWake: true, dreamEnabled: true, dreamedToday: false }
+  assert.equal(dreamWindowOpen(base), true)
+  // 每一条都能单独关掉它。
+  assert.equal(dreamWindowOpen({ ...base, firstWake: false }), false)
+  assert.equal(dreamWindowOpen({ ...base, dreamEnabled: false }), false)
+  assert.equal(dreamWindowOpen({ ...base, dreamedToday: true }), false)
+  assert.equal(dreamWindowOpen({ ...base, sleepDue: true }), false, '想一想那天优先')
+  assert.equal(dreamWindowOpen({ ...base, apptDue: true }), false, '到点约定优先')
+  assert.equal(dreamWindowOpen({ ...base, selfWake: false }), false, '空醒关掉就不开')
+  assert.equal(dreamWindowOpen({ ...base, every: 0 }), false, 'thinkEveryDays 0 = 关掉空醒')
+})
+
+test('首醒的梦窗口接在调度器上：拿掉任务，但仍走空醒的收尾（2026-12-07，用户 m05463）', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')
+  assert.match(src, /if \(!free && dreamWindowOpen\(\{/)
+  assert.match(src, /free = \{ kind: 'dream', note: FREE_NOTE \}/)
+  // 梦窗口不写 table/think 记账：firstWake 一天只成立一次，wake: 里已经写了 dream。
+  assert.match(src, /if \(free && free\.kind !== 'dream'\)/)
 })

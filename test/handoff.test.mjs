@@ -9,6 +9,7 @@ import {
   CARRY_TURNS,
   HANDOFF_LIMIT,
   HANDOFF_LIMIT_MAX,
+  HANDOFF_V2_LIMIT,
   armHandoff,
   buildHandoff,
   disarmHandoff,
@@ -18,6 +19,7 @@ import {
   handoffTextSync,
   markHandoffShown,
   renderHandoff,
+  renderHandoffV2,
   resetHandoff,
 } from '../lib/handoff.js'
 import { writeNotes } from '../lib/note.js'
@@ -279,4 +281,98 @@ test('交接页：没写日子的约定写成「日子还没定」，不冒充�
   const text = renderHandoff({ exchanges: [], appointments: [{ id: 'a1', what: '补牙', due: '', status: 'open' }] })
   assert.match(text, /「补牙」——日子还没定/)
 })
+
+// ---- 1.3.0 交接页（2026-12-08，用户 m10443）----
+test('交接页 v2：8～9 槽、用户 2 + 群友 1、带出处', () => {
+  const now = Date.parse('2026-12-08T12:00:00+08:00')
+  const text = renderHandoffV2({
+    now,
+    exchanges: [
+      { at: '2026-12-08T09:00:00+08:00', me: '第一句', her: '回第一句', refs: ['ev_1'] },
+      { at: '2026-12-08T10:00:00+08:00', me: '第二句', her: '回第二句', refs: ['ev_2'] },
+      { at: '2026-12-08T11:00:00+08:00', me: '第三句', her: '回第三句', refs: ['ev_3'] },
+    ],
+    otherExchanges: [
+      { at: '2026-12-08T10:30:00+08:00', me: '小月在群里说：群里那句', scene: 'group', channel: 'qq-group:1' },
+      { at: '2026-12-08T11:30:00+08:00', me: '小月在群里说：最新那句', scene: 'group', channel: 'qq-group:1' },
+    ],
+    roomTitles: { 'qq-group:1': '摸鱼群' },
+    byRef: { ev_3: 'ar_3', ev_2: 'ar_2' },
+    notes: [{ id: 'n1', text: '买猫粮', status: 'open' }],
+    appointments: [{ id: 'a1', what: '带猫复查', due: '2026-12-09', status: 'open' }],
+    works: { wip: { id: 'w1', title: '一封没写完的信', stale: false } },
+    belief: { id: 'ev_b', text: '她不喜欢被安排', since: '2026-12-07T10:00:00+08:00' },
+    asks: [{ id: 'ev_a', text: '那本小说你还看吗' }],
+    carry: 4,
+  })
+  assert.ok(text.length <= HANDOFF_V2_LIMIT)
+  assert.match(text, /刚才/)
+  assert.match(text, /还接得上的几句/)
+  assert.match(text, /上次停下的时候/)
+  assert.match(text, /还挂着的事/)
+  assert.doesNotMatch(text, /再往前/, '不再摆长尾')
+  assert.match(text, /摸鱼群/, '群聊要有房间名')
+  assert.match(text, /出处：原文 ar_3（事件 ev_3）/, '有 frame 映射时显示原文编号')
+  assert.match(text, /出处：没有编号/, '群聊旧行没有 refs 就照实写')
+  assert.match(text, /买猫粮/)
+  assert.match(text, /带猫复查/)
+})
+
+test('交接页 v2：没有群聊来源时，第 3 条对话补用户/她', () => {
+  const now = Date.parse('2026-12-08T12:00:00+08:00')
+  const text = renderHandoffV2({
+    now,
+    exchanges: [
+      { at: '2026-12-08T09:00:00+08:00', me: '第一句', her: '回第一句' },
+      { at: '2026-12-08T10:00:00+08:00', me: '第二句', her: '回第二句' },
+      { at: '2026-12-08T11:00:00+08:00', me: '第三句', her: '回第三句' },
+    ],
+    otherExchanges: [],
+  })
+  assert.doesNotMatch(text, /群聊/, '没有群聊就不摆空段')
+  assert.match(text, /还接得上的几句/)
+  assert.match(text, /第一句|第二句/, '用更早的用户原话补满 3 条')
+})
+
+// 2026-12-08（用户 m10625）：carry 不是“摆几轮”的硬数字，是“最多带几轮”的上限。
+// 固定 8～9 槽之后还有余量才继续往前找；0 就不带原话。
+test('交接页 v2：carry=6 会在固定槽之后继续往前补原话', () => {
+  const now = Date.parse('2026-12-08T12:00:00+08:00')
+  const exchanges = Array.from({ length: 8 }, (_, i) => ({
+    at: `2026-12-08T0${9 + Math.floor(i / 2)}:${String((i % 2) * 30).padStart(2, '0')}:00+08:00`,
+    me: `第${i + 1}句`,
+    her: `回第${i + 1}句`,
+    refs: [`ev_${i + 1}`],
+  }))
+  const text = renderHandoffV2({ now, exchanges, carry: 6 })
+  assert.ok(text.length <= HANDOFF_V2_LIMIT)
+  assert.match(text, /再往前/, '6 轮有额外余量时，应继续往前找')
+})
+
+test('交接页 v2：carry 大时短句多带、长句被 2000 字顶住', () => {
+  const now = Date.parse('2026-12-08T12:00:00+08:00')
+  const make = (text) => Array.from({ length: 30 }, (_, i) => ({
+    at: `2026-12-08T${String(9 + Math.floor(i / 2)).padStart(2, '0')}:${String((i % 2) * 30).padStart(2, '0')}:00+08:00`,
+    me: `${text}${i + 1}`,
+    her: `回${i + 1}`,
+    refs: [`ev_${i + 1}`],
+  }))
+  const short = renderHandoffV2({ now, exchanges: make('短句'), carry: 20 })
+  const long = renderHandoffV2({ now, exchanges: make('长句'.repeat(400)), carry: 20 })
+  const sources = (t) => (t.match(/出处：/g) || []).length
+  assert.ok(short.length <= HANDOFF_V2_LIMIT)
+  assert.ok(long.length <= HANDOFF_V2_LIMIT)
+  assert.ok(sources(short) > sources(long), '短句应该比长句多带几条')
+})
+
+test('交接页 v2：carry=0 不带原话，也不出现“再往前”', () => {
+  const text = renderHandoffV2({
+    exchanges: [{ at: '2026-12-08T11:00:00+08:00', me: '最后一句', her: '回最后一句' }],
+    carry: 0,
+    notes: [{ id: 'n1', text: '买猫粮', status: 'open' }],
+  })
+  assert.doesNotMatch(text, /刚才|还接得上的几句|再往前/)
+  assert.match(text, /买猫粮/)
+})
+
 

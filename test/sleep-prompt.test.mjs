@@ -56,7 +56,8 @@ test('同一天递过一次就不再问（meta sleep:<dk> 兜住）', () => {
 
 test('摆料不许顶掉这一天：table 分支与 freeWakeFor 都让开', () => {
   // 空醒几乎每天都成立；这一天要是不让开，提示就永远轮不到（issue #101 的根因）。
-  assert.match(src, /if \(staleOn && !sleepDue && !dreamOn\(evs, model\.day\)\.length\)/)
+  assert.match(src, /dreamedToday = dreamOn\(evs, model\.day\)\.length > 0/)
+  assert.match(src, /if \(staleOn && !sleepDue && !dreamedToday\)/)
   assert.match(src, /free = sleepDue \? null : freeWakeFor\(/)
   // 旧的写法（空醒里才不叠、其余时候被 `!free` 挡着）不能再回来。
   assert.doesNotMatch(src, /!\s*free && every > 0/)

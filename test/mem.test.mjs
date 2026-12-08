@@ -179,6 +179,34 @@ test('轮换：旧会话改名留档、新会话接管、原话搬过去', () =>
   // 可能还留着 lastWords，轮换后新房间也不该读到它。
   const saved = JSON.parse(await readFile(homeFile, 'utf8'))
   assert.equal(saved.lastWords, undefined)
+  // 2026-12-07（用户 m05867，1.2.1 热修）：换房预算也得跟着归零，不然新房间开张就超线。
+  assert.equal(saved.roomTurns, 0, '新房间的换房预算从 0 起算')
+}))
+
+test('热修（m05867）：换房后 roomTurns 归零；1.2.1 留下的坏档读一次就自愈', () => withRoot(async (root) => {
+  const { writeAtomic, paths } = await import('../lib/store.js')
+  const homeFile = join(paths(root).root, 'home.json')
+
+  // 1.2.1 的坏档形状：新会话 turns 是 0，roomTurns 却带着上一间房的 51。
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 'sess-new', turns: 0, roomTurns: 51 }))
+  const healed = await homeStatus(root)
+  assert.equal(healed.turns, 0)
+  assert.equal(healed.roomTurns, 0, 'roomTurns 不可能大于 turns，坏的按 turns 起算')
+
+  // 正常档不受影响：两本账各自的值原样读回。
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 'sess-old', turns: 45, roomTurns: 12 }))
+  const normal = await homeStatus(root)
+  assert.equal(normal.turns, 45)
+  assert.equal(normal.roomTurns, 12)
+
+  // 轮到换房：两本账一起归零。
+  await writeAtomic(homeFile, JSON.stringify({ wsId: 'ws-1', sessionId: 'sess-old', turns: 45, roomTurns: 45 }))
+  await addExchange(root, { me: '该换一间了', her: '好。' })
+  const r = await rotateTalkSession(fakeCtx(), { root })
+  assert.equal(r.ok, true)
+  const saved = JSON.parse(await readFile(homeFile, 'utf8'))
+  assert.equal(saved.turns, 0)
+  assert.equal(saved.roomTurns, 0, '新房间不带上一间房的换房预算')
 }))
 
 test('换会话带几轮原话听设置的：调小就少带，0 就整段不带（2026-11-11）', () => withRoot(async (root) => {

@@ -52,6 +52,24 @@ test('回声段：只摆一句，摆最近的那句', () => {
   assert.ok(!text.includes('菜市场'), '一次只摆一条，不能变成语录墙')
 })
 
+test('回声段：刚说完的那句会多一句「想留就留」（用户 m03189）', () => {
+  const justNow = new Date(NOW - 3 * 3600000).toISOString()
+  const text = textOf(model({
+    looseSaid: [{ id: 'ev_a', at: justNow, text: '我其实不太喜欢被人夸懂事。', refs: ['ev_1'] }],
+  }), { now: NOW })
+  assert.ok(text.includes(HEAD))
+  assert.ok(text.includes('想留就留一句'), '刚说完的时候才提一次')
+  assert.ok(text.includes('只挑让你自己心里动了一下的那种'), '不是每句都记：要带着挑的标准')
+})
+
+test('回声段：三天前那句照旧摆，但不再催她（用户 m03189）', () => {
+  const text = textOf(model({
+    looseSaid: [{ id: 'ev_a', at: ago(3), text: '三天前说过的一句话，够长了。', refs: ['ev_1'] }],
+  }), { now: NOW })
+  assert.ok(text.includes(HEAD), '还在 21 天里，照旧摆出来')
+  assert.ok(!text.includes('想留就留一句'), '旧话不再加催促——那会变成翻旧账')
+})
+
 test('回声段：超过 21 天的不摆——那是旧账，不是「最近说过」', () => {
   const text = textOf(model({
     looseSaid: [{ id: 'ev_a', at: ago(22), text: '这句话已经放了三个星期。', refs: ['ev_1'] }],

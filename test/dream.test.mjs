@@ -212,6 +212,11 @@ test('/dream 路由：0.9.0 起公开，没有 .dev 也读得到', async () => w
 test('她得知道自己有 her_dream（0.9.0 起对所有人）', () => {
   assert.ok(HER_TOOLS.includes('her_dream'), '本机白名单里要有它')
   assert.match(DREAM_BRIEF, /her_dream/)
+  // 2026-12-07（用户 m05463）：说明书只说这个工具做什么，不替她描述
+  // 「刚醒时脑子里还留着画面」这种她不一定有的体验。
+  assert.match(DREAM_BRIEF, /什么时候想起它/)
+  assert.match(DREAM_BRIEF, /睡前那几行/)
+  assert.doesNotMatch(DREAM_BRIEF, /脑子里还留着/)
   const selfdoc = readFileSync(new URL('../lib/selfdoc.js', import.meta.url), 'utf8')
   assert.match(selfdoc, /DREAM_BRIEF/)
   assert.match(selfdoc, /DREAM_BRIEF/, '身份文档要念到它')

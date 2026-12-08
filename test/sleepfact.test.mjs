@@ -86,6 +86,26 @@ test('隔了两天多：说「两天多」，不把小时数报得很大', () =>
   assert.doesNotMatch(f.text, /个小时/)
 })
 
+test('睡前最后三句都摆出来：从早到晚，最后一句仍是 lastWord', () => {
+  const now = at(2026, 11, 14, 9)
+  const events = [
+    say(iso(2026, 11, 13, 20), '第一句', 'ev_1'),
+    say(iso(2026, 11, 13, 21), '第二句', 'ev_2'),
+    say(iso(2026, 11, 13, 22), '第三句', 'ev_3'),
+    say(iso(2026, 11, 13, 23), '第四句', 'ev_4'),
+  ]
+  const f = sleepFacts(events, now)
+  assert.ok(f)
+  // 最多三句：留下的是最后三句。
+  assert.deepEqual(f.lastWords.map((w) => w.id), ['ev_2', 'ev_3', 'ev_4'])
+  assert.equal(f.lastWord.id, 'ev_4')
+  assert.match(f.text, /睡前你最后写下的几句/)
+  assert.match(f.text, /「第二句」 · ev_2/)
+  assert.doesNotMatch(f.text, /第一句/)
+  // 从早到晚排：ev_2 在 ev_4 前面。
+  assert.ok(f.text.indexOf('ev_2') < f.text.indexOf('ev_4'))
+})
+
 test('最后一句只从她自己的话里取：他的消息不算', () => {
   const now = at(2026, 11, 14, 9)
   const events = [
