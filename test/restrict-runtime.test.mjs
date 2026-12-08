@@ -607,8 +607,10 @@ test('老宿主上自己的工具晚到：照旧等它们登记齐，晚到的�
   await withRoot(async (root, herDir) => {
     const bus = busCtx()
     const seen = []
+    // 档案默认关，her_archive 这一局不注册；它不在“她自己的工具晚到”的集合里。
+    const own = HER_TOOLS.filter((n) => n !== 'read_image' && n !== 'her_archive')
+    for (const n of own) noteRegisteredTool(n)
     registerToolRestrict(bus, { herDir, dream: true, retryMs: 5, retryMax: 30, log: () => {}, onResult: (r) => seen.push(r) })
-    const own = HER_TOOLS.filter((n) => n !== 'read_image')
     let names = ['web_search']
     const host = hostAgent(herDir, () => names, { visible: false })
     setTimeout(() => { names = [...own, 'web_search'] }, 20)

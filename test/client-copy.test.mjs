@@ -511,11 +511,12 @@ test('换新会话带过去的是最近几轮原话，不是核心认知', async
 
 // 2026-11-11（外部用户反馈）：带几轮要能自己调，0 得说清楚是不带 —— 否则
 // 填 0 的人会以为「省一点」，实际是换完窗口一句旧话都接不上。
-test('换新会话带几轮原话：有自己的说明，写 0 等于不带', async () => {
+test('换新会话时最多带几轮原话：有自己的说明，写 0 等于不带', async () => {
   const { render } = await mount({ state: stateWith(), tab: 'memory' })
-  const hint = hintOf(render(), '换新会话时带几轮原话')
+  const hint = hintOf(render(), '换新会话时最多带几轮原话')
   assert.match(hint, /原话/)
   assert.match(hint, /0 = 不带/)
+  assert.match(hint, /2000 字/)
 })
 
 test('记得很牢不是永远：90 天没碰会掉档，身份段只列 3 条', async () => {

@@ -378,6 +378,7 @@ export interface HttpResponse {
   writableEnded?: boolean
   writeHead(statusCode: number, headers?: Record<string, string | number>): void
   setHeader?(name: string, value: string | number): void
+  write?(data: string | Uint8Array): boolean
   end(data?: string | Uint8Array): void
 }
 

@@ -513,7 +513,7 @@ test('手动「备份成一份文件」不受影响：那一份仍然是全量�
 })
 
 test('AUTO_SKIP 只写相对路径，不写盘上绝对路径；传空数组就等于什么都不跳', async () => {
-  assert.deepEqual(AUTO_SKIP, ['out/covers'])
+  assert.deepEqual(AUTO_SKIP, ['out/covers', 'archive'])
   const root = await makeRoot()
   try {
     await mkdir(join(root, 'out', 'covers'), { recursive: true })

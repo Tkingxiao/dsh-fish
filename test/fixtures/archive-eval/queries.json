@@ -1,0 +1,30 @@
+{
+  "note": "档案检索考卷：正题查询直接取帧内短语；两道换词；负题语料里根本没有；噪声用通用词，只要求不刷屏。",
+  "thresholds": {
+    "recall5": 0.8,
+    "mrr5": 0.7,
+    "negativeFalseHits": 0,
+    "noiseRows": 5
+  },
+  "queries": [
+    { "id": "P01", "kind": "literal", "query": "咖啡机又堵了", "expect": "ar_s1_000005" },
+    { "id": "P02", "kind": "literal", "query": "猫把毛线团滚到床下", "expect": "ar_s2_000005" },
+    { "id": "P03", "kind": "paraphrase", "query": "缝纫机踏板", "expect": "ar_s3_000005" },
+    { "id": "P04", "kind": "paraphrase", "query": "视频转场剪不顺", "expect": "ar_s4_000005" },
+    { "id": "P05", "kind": "literal", "query": "多肉被晒蔫了", "expect": "ar_s5_000005" },
+    { "id": "P06", "kind": "literal", "query": "便利店门口的风铃", "expect": "ar_s6_000005" },
+    { "id": "P07", "kind": "literal", "query": "转盘总是停在小兔子", "expect": "ar_s7_000005" },
+    { "id": "P08", "kind": "literal", "query": "煮了姜汤", "expect": "ar_s8_000005" },
+    { "id": "P09", "kind": "literal", "query": "周末爬山", "expect": "ar_s9_000005" },
+    { "id": "P10", "kind": "literal", "query": "老槐树被移走", "expect": "ar_s50_000002" },
+
+    { "id": "N01", "kind": "negative", "query": "驾照科目二", "expect": null },
+    { "id": "N02", "kind": "negative", "query": "芒果过敏", "expect": null },
+    { "id": "N03", "kind": "negative", "query": "钢琴考级", "expect": null },
+    { "id": "N04", "kind": "negative", "query": "股票分红", "expect": null },
+    { "id": "N05", "kind": "negative", "query": "签证材料", "expect": null },
+
+    { "id": "Z01", "kind": "noise", "query": "什么", "expect": null, "tolerance": 2 },
+    { "id": "Z02", "kind": "noise", "query": "时候", "expect": null, "tolerance": 2 }
+  ]
+}

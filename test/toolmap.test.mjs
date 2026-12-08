@@ -33,6 +33,7 @@ import {
   SLEEP_BRIEF,
   SOUL_BRIEF,
   SCENE_BRIEF,
+  ARCHIVE_BRIEF,
 } from '../lib/persona.js'
 import { LOOK_BRIEF } from '../lib/browse.js'
 import { PRONOUN_ASK_BRIEF } from '../lib/pronounask.js'
@@ -147,6 +148,8 @@ const MAP = [
   ['her_soul', SOUL_BRIEF, /接不上|没接上/],
   // 1.2.0（用户 m03806）：想留下一个具体画面时用；默认关，开着才念。
   ['her_scene', SCENE_BRIEF, /画面|看见|听见/],
+  // 2026-12-07（用户 m07142）：旧房原文按需翻；默认关，开着才念。
+  ['her_archive', ARCHIVE_BRIEF, /旧房|发生过什么/],
   ['her_leave', LETTER_BRIEF, /什么时候想起它/],
   ['her_note', NOTE_BRIEF, /老在同一个地方绕/],
   ['her_appoint', APPOINT_BRIEF, /什么时候想起它/],
@@ -199,6 +202,7 @@ test('身份文档：家里能用的一个不少，场景工具一个不提', ()
     restricted: false,
     soul: true,
     scene: true,
+    archive: true,
   })
   for (const [tool] of MAP) {
     assert.ok(doc.includes(tool), `身份文档里少了 ${tool}：她手里有、文档却不说，伸手就会以为工具坏了`)
