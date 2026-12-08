@@ -6,7 +6,11 @@ import assert from 'node:assert/strict'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import { join } from 'node:path'
-import { zstdCompressSync } from 'node:zlib'
+import * as zlibMod from 'node:zlib'
+
+// zstd 只有 Node 22+ 才有；CI 的 Node 20 跑不了这几条，按运行时跳过而不是让整份文件语法失败。
+const zstdCompressSync = typeof zlibMod.zstdCompressSync === 'function' ? zlibMod.zstdCompressSync : null
+const ZSTD_SKIP = zstdCompressSync ? false : '这个 Node 运行时没有 zstd（Node 22+ 才有）'
 import {
   PROVIDER_NATIVE,
   PROVIDER_TRILLION,
@@ -65,7 +69,7 @@ test('providerInfo 返回 id/label/available/reason 与选择状态', async () =
   }
 })
 
-test('导入保留旧会话里的 scene/speaker/identity', async () => {
+test('导入保留旧会话里的 scene/speaker/identity', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
     await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
@@ -105,7 +109,7 @@ test('导入保留旧会话里的 scene/speaker/identity', async () => {
   }
 })
 
-test('导入可按批指定来源，不把整批都当成主人', async () => {
+test('导入可按批指定来源，不把整批都当成主人', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
     await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
@@ -207,7 +211,7 @@ test('后台导入：先返回 job，可取消，已写的保留', async () => {
   }
 })
 
-test('读取旧会话：只列鱼家（含归档），不列别的项目', async () => {
+test('读取旧会话：只列鱼家（含归档），不列别的项目', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   const sessions = await tempRoot()
   const archived = await tempRoot()
@@ -264,7 +268,7 @@ test('后台导入：进度与完成结果', async () => {
   }
 })
 
-test('档案没开时单会话导入报失败，不谎报 0 帧成功', async () => {
+test('档案没开时单会话导入报失败，不谎报 0 帧成功', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
     await writeConfig(root, { archive: { enabled: false, provider: 'native' } })
@@ -288,7 +292,7 @@ test('档案没开时单会话导入报失败，不谎报 0 帧成功', async ()
   }
 })
 
-test('同一份会话导两次：第二次只报重复，不算失败', async () => {
+test('同一份会话导两次：第二次只报重复，不算失败', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
     await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
