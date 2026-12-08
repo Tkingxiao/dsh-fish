@@ -376,12 +376,19 @@ test('逐句记下谁说的、在哪儿，并能按说话人/场景过滤', asyn
   assert.match(renderArchive(group), /小月：周三去看海/)
 })
 
+// 时间是按本机时区显示的；CI 跑在 UTC，硬写 +08 的钟点只在东八区成立。
+function localStamp(ts) {
+  const d = new Date(ts)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 test('零命中时说清“档案最新到哪”还是“确实没有”', async () => {
   const root = await tmpRoot()
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-last', ts, text: '周三去看海。' })
   const future = await searchFrames(root, { query: '游泳', until: ts + 3 * 86400000, now: ts + 3 * 86400000 })
-  assert.match(renderArchive(future), /档案最新到 2026-12-07 10:00；你说的那段时间还没记到/)
+  assert.match(renderArchive(future), new RegExp('档案最新到 ' + localStamp(ts) + '；你说的那段时间还没记到'))
   const present = await searchFrames(root, { query: '游泳', now: ts })
   assert.match(renderArchive(present), /档案里确实没有/)
 })
@@ -490,7 +497,7 @@ test('零命中的“最新到哪”只看当前会话，不拿别的房间顶',
   await appendFrame(root, { sessionId: 's-old', ts: old, text: '旧房间的话。' })
   await appendFrame(root, { sessionId: 's-new', ts: fresh, text: '新房间的话。' })
   const found = await searchFrames(root, { sessionId: 's-old', query: '不存在', now: fresh })
-  assert.match(renderArchive(found), /档案最新到 2026-12-01 10:00/)
+  assert.match(renderArchive(found), new RegExp('档案最新到 ' + localStamp(old)))
 })
 
 test('doctor 能看见坏行/重复 id，repair 只重建派生索引不删原文', async () => {
