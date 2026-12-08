@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.2.0**（2026-12-06）。这一版收的是「她怎么记、怎么翻、工具怎么收」：可以顺手记一句心情、一个画面（两颗开关，默认关）；翻回忆时问的事账上没有就空着回来，带日子就先在那一天找；关掉的开关真的把工具从她手上收走，别的会话也看不到她这一套；重启后第一次打开设置页不用再从零算；WebDAV 上的加密备份能直接恢复了。完整说明见 **[1.2.0 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.2.0.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
+> **当前版本 1.2.2**（2026-12-07）。这是 1.2.1 的热修版：换房之后两本账都从 0 起，不再「说两句就换一次」；升级前留下的坏档读一次就自愈，不用手动改 `home.json`。完整说明见 **[1.2.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.2.2.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.1.9）与历史 CHANGELOG</b></summary>
@@ -369,7 +369,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       289 个测试文件，node --test 直接跑，全量 4071 条
+test/       289 个测试文件，node --test 直接跑，全量 4072 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
