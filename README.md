@@ -106,6 +106,8 @@
 
 ## 🚀 快速安装与升级
 
+适用 DSH 的 desktop/web profile。宿主升级、登录失效与接口维护见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
+
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 
 > **前置可选工具**：看视频画面（抽九帧拼图）需本机安装 `ffmpeg`（可通过 `DSH_FISH_FFMPEG` 指定路径；抽帧走 `stdout` 由插件自己落盘，默认开启 `-tls_verify 1`，不带任何 cookie）；未装 `ffmpeg` 时会自动提示并降级为只看文字与字幕。

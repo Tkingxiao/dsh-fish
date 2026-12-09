@@ -2,6 +2,12 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- 宿主接线集中到 `lib/host-compat/`：分开服务发现、HTTP 准入、会话恢复与注册句柄清理。新版鉴权识别 `connection.admit` 和 WebServer 已认证 Peer，保留旧版接口兼容；会话接公开 Typert lookup，保留仍存在的 `resolveAgent`。
+- 修复手动收尾漏掉作品工具数组、`her_say` 注销句柄，以及无 WebServer 时会话监听未清理的问题。设置页集中处理凭据，明确登录失效和来源被拒，不自动重放写请求。
+- 新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)及本地宿主契约烟测。对照 `0.2.3-alpha.4`，整版本兼容状态仍为 unknown；适用 profile 移除缺少必需服务的默认 headless。
+
 ## 1.3.1 — 2026-12-09
 
 - **按词翻原文时，词真的送到检索了。** `her_archive` 收参数时把执行环境当成了参数、把参数当成了执行环境，于是按词翻永远退回「最近几条」；同一条错误还让这条会话的范围校验一起失效。现在按词、按会话、排除群聊都按原规则生效。1.3.0 的用户请升级。同一批还补了四处：空档案直接说「还没记下任何对话原文」，不再摆 1970-01-01 占位；没给词时明说「按时间从近到远摆」，不假装是按词找过；结果带 `offset`，说「还有 N 条」时可以接着翻；`days` 和 `from` 一起给时取更晚的起点，两个条件都生效，不再让 `days` 悄悄盖掉 `from`。
