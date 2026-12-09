@@ -33,6 +33,7 @@ const REQUIRED = [
   'CHANGELOG.md',
   'cordis.patch.yml',
   'lib/',
+  'lib/host-compat/',
   'lib/memorymap-html.js',
   'lib/webui/server.js',
   'lib/webui/data.js',
@@ -45,6 +46,7 @@ const REQUIRED = [
   'lib/webui/ui/settings-schema.js',
   'media/',
   'scripts/',
+  'scripts/check-host.mjs',
   'tools/',
   // 1.0.2 起文档随包发出：README 里教人打开 docs/，装到本机的人就得真有这几篇。
   'docs/',
