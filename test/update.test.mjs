@@ -205,8 +205,34 @@ test('每个请求都带 user-agent（GitHub API 没有 UA 直接 403）', async
     return resp({ tag_name: 'v0.3.0' })
   }
   await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
-  assert.ok(calls.length >= 6, '六个源都要发出去')
+  assert.deepEqual(calls.map(call => call.url), [`https://api.github.com/repos/${REPO}/releases/latest`], 'release 只查询正式发布，不能读取主分支或任意 tag')
   for (const c of calls) {
     assert.equal(c.init.headers['user-agent'], 'dsh-fish-update-check')
   }
+})
+
+test('release refuses prerelease, draft and beta version tags even if their number is larger', async () => {
+  for (const payload of [{ tag_name: 'v9.0.0-beta.1' }, { tag_name: 'v9.0.0', prerelease: true }, { tag_name: 'v9.0.0', draft: true }]) {
+    const result = await checkUpdate({ current: '1.3.1', fetchImpl: async () => resp(payload) })
+    assert.equal(result.ok, false)
+    assert.equal(result.hasUpdate, undefined)
+  }
+})
+
+test('beta compares full commit identity and fetches the package at that exact commit', async () => {
+  const commit = 'a'.repeat(40), requests = []
+  const fetchImpl = async url => { requests.push(url); return resp(url.endsWith('/commits/main') ? { sha: commit } : { name: '@ssamurias/dsh-fish', version: '1.3.1' }) }
+  const newer = await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit: 'b'.repeat(40) }, fetchImpl })
+  assert.equal(newer.hasUpdate, true)
+  assert.equal(newer.latest, '1.3.1')
+  assert.equal(newer.commit, commit)
+  assert.equal(requests[1], `https://raw.githubusercontent.com/${REPO}/${commit}/package.json`)
+  assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit }, fetchImpl })).hasUpdate, false)
+  assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'release' }, fetchImpl })).hasUpdate, true)
+})
+
+test('switching from beta to release offers the stable release at the same or lower package version', async () => {
+  const result = await checkUpdate({ current: '1.4.0', channel: 'release', installed: { channel: 'beta', commit: 'c'.repeat(40) }, fetchImpl: async () => resp({ tag_name: 'v1.3.1' }) })
+  assert.equal(result.hasUpdate, true)
+  assert.equal(result.latest, '1.3.1')
 })

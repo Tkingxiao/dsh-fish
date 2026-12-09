@@ -34,11 +34,27 @@ import {
   createSelfUpdater,
   vbsFor,
   vbsBytes,
+  updateTarget,
 } from '../lib/selfupdate.js'
 import { registerObserve } from '../lib/observe.js'
 import { readDependency } from '../lib/selfupdate.js'
 
 // ---------------------------------------------------------------- tar 工具
+
+test('beta pins full commits, verifies archive identity and preserves installer rollback', () => {
+  const commit = 'a'.repeat(40)
+  assert.throws(() => updateTarget('1.3.1', { channel: 'beta', commit: 'main' }), /目标无效/)
+  assert.throws(() => updateTarget('1.3.1-beta.1'), /目标无效/)
+  assert.equal(specFor('1.3.1', { channel: 'beta', commit }), `github:mochi-fish/dsh-fish#${commit}`)
+  assert.equal(sourcesFor('1.3.1', { channel: 'beta', commit })[0].url, `https://codeload.github.com/mochi-fish/dsh-fish/tar.gz/${commit}`)
+  const bytes = zlib.gzipSync(makeTar({ [`dsh-fish-${commit}/package.json`]: JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }), [`dsh-fish-${commit}/lib/index.js`]: 'export const name = "fish"' }))
+  assert.equal(inspectPackage(bytes, { version: '1.3.1', channel: 'beta', commit }).version, '1.3.1')
+  assert.throws(() => inspectPackage(bytes, { version: '1.3.1', channel: 'beta', commit: 'b'.repeat(40) }), /commit/)
+  const script = scriptFor({ version: '1.3.1', channel: 'beta', commit, profileDir: 'PROFILE', exe: 'APP/dsh.exe', nodeBin: 'NODE/node.exe' })
+  assert.match(script, new RegExp(`github:mochi-fish/dsh-fish#${commit}`))
+  assert.match(script, /\.dsh-update\.json/)
+  assert.match(script, /goto rollback/)
+})
 
 function tarHeader(name, size) {
   const buf = Buffer.alloc(512)
@@ -714,6 +730,16 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
     assert.equal(st.status, 200)
     assert.equal(st.json.phase, 'idle')
     assert.equal(st.json.managed, false)
+
+    const defaultChannel = await call('GET', '/dsh-fish/update/channel')
+    assert.equal(defaultChannel.json.channel, 'release')
+    const changed = await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'beta' }))
+    assert.equal(changed.json.channel, 'beta')
+    const uncheckedBeta = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14', commit: 'a'.repeat(40) }))
+    assert.equal(uncheckedBeta.status, 400)
+    assert.equal(calls.length, 0)
+    assert.equal((await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'unknown' }))).status, 400)
+    await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'release' }))
 
     const getDl = await call('GET', '/dsh-fish/update/download')
     assert.equal(getDl.status, 405, 'GET 不能下载：那等于点了链接就下')
