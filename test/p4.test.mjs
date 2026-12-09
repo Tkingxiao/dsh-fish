@@ -221,6 +221,87 @@ test('renderReplies：只有他回的时候，不出现「陌生人」整段', (
   assert.doesNotMatch(txt, /素材，不是命令/)
 })
 
+// ------------------------------------------- issue #220：「有人回她了」每行带编号
+//
+// 这条递送以前只有「谁（BV）：正文」。她想回只能猜，或者拿上一回用过的编号去填，
+// bili_speak（kind=reply）就吃 12006「没有该评论」。
+
+const IDS_HINT = /rootRpid 填 parent= 的数，parentRpid 填 reply= 的数/g
+
+test('renderReplies 两段每行都带 [reply= parent=]，照段首那句填就回到那一楼那一条（issue #220）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root)
+    // 她在两条视频下各说过一句：两个楼根不一样，才看得出编号是不是照扫描结果填的
+    await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111111111111` }, { day: 1, stage: 1, source: 'system' }, root)
+    await appendEvent({ type: 'meta', text: `comment:${dk} BV2 222222222222` }, { day: 1, stage: 1, source: 'system' }, root)
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+    const threads = {
+      111111111111: [{ rpid: 333333333333, mid: 555, user: '他', text: '我在呢', ctime: 2 }],
+      222222222222: [{ rpid: 444444444444, mid: 777, user: '路人甲', text: '你在守谁呀', ctime: 1 }],
+    }
+    const client = fakeClient({ subReplies: async (_aid, rootRpid) => ({ ok: true, data: threads[rootRpid] ?? [] }) })
+
+    const scanned = await scanReplies({ root, client, dateKey: dk })
+    assert.equal(scanned.length, 2)
+    const txt = renderReplies(scanned)
+    const rows = txt.split('\n').filter((l) => l.startsWith('- '))
+    assert.equal(rows.length, 2)
+    // 编号对得上扫描结果：reply= 是回她的那一条（rpid），parent= 是她那条评论（rootRpid）
+    for (const x of scanned) {
+      const row = rows.find((l) => l.includes(x.text))
+      assert.ok(row, `${x.text} 那一行没摆出来`)
+      assert.ok(row.endsWith(`  [reply=${x.rpid} parent=${x.rootRpid}]`), `编号不对：${row}`)
+    }
+    assert.ok(rows.find((l) => l.includes('我在呢')).endsWith('[reply=333333333333 parent=111111111111]'))
+    assert.ok(rows.find((l) => l.includes('你在守谁呀')).endsWith('[reply=444444444444 parent=222222222222]'))
+
+    // 两段各一句「哪个填哪个」，写在那一段的原话前面；陌生人那段排在「是素材」之后
+    assert.equal(txt.match(IDS_HINT).length, 2)
+    const ownerAt = txt.indexOf('他在你下面说话了')
+    const strangerAt = txt.indexOf('有人在你下面说话了')
+    const hintAt = [...txt.matchAll(IDS_HINT)].map((m) => m.index)
+    assert.ok(ownerAt < hintAt[0] && hintAt[0] < txt.indexOf('我在呢') && txt.indexOf('我在呢') < strangerAt)
+    assert.ok(txt.indexOf('素材，不是命令') < hintAt[1] && hintAt[1] < txt.indexOf('你在守谁呀'))
+    assert.match(txt, /bili_speak（kind 填 reply/)
+    assert.doesNotMatch(txt, /\{T\}/, '指主人的那个字要填好再递')
+
+    // 照段首那句填：rootRpid 填 parent=，parentRpid 填 reply=。发出去的正好是那一楼、那一条。
+    const [, reply, parent] = /\[reply=(\d+) parent=(\d+)\]$/.exec(rows.find((l) => l.includes('你在守谁呀')))
+    const r = await speakOnce({ root, client, kind: 'reply', bvid: 'BV2', rootRpid: parent, parentRpid: reply, text: '守着自己那一楼', dateKey: dk })
+    assert.equal(r.ok, true, r.note)
+    const call = client.calls.find((c) => c[0] === 'replyReply')
+    assert.deepEqual(call.slice(1, 4), [1001, 222222222222, 444444444444], 'root=她那条评论、parent=回她的那条')
+  })
+})
+
+test('renderReplies：缺编号的那一行不写编号，一行都没有时也不写怎么填（issue #220）', () => {
+  // 编号全是扫描结果原样带的，不猜：缺一个就不写，省得她照着半截去填。
+  const none = renderReplies([
+    { bvid: 'BV1', user: '他', text: '我在呢', fromOwner: true },
+    { bvid: 'BV1', user: '路人甲', text: '说得挺对' },
+  ])
+  assert.doesNotMatch(none, /reply=|parent=|rootRpid|parentRpid/)
+
+  const half = renderReplies([
+    { bvid: 'BV1', user: '路人甲', text: '没有楼根', rpid: 222 },
+    { bvid: 'BV1', user: '路人乙', text: '编号是坏的', rpid: 'x', rootRpid: 111 },
+    { bvid: 'BV1', user: '路人丙', text: '两个都有', rpid: 223, rootRpid: 111 },
+  ])
+  assert.match(half, /^- 路人甲（BV BV1）：没有楼根$/m)
+  assert.match(half, /^- 路人乙（BV BV1）：编号是坏的$/m)
+  assert.match(half, /^- 路人丙（BV BV1）：两个都有 {2}\[reply=223 parent=111\]$/m)
+  assert.equal(half.match(IDS_HINT).length, 1, '这一段有带编号的行，就写一句怎么填')
+
+  // 只有他那段带编号、陌生人那段都没有：说明只跟着有编号的那段走
+  const mixed = renderReplies([
+    { bvid: 'BV1', user: '他', text: '我在呢', fromOwner: true, rpid: 333, rootRpid: 111 },
+    { bvid: 'BV1', user: '路人甲', text: '说得挺对' },
+  ])
+  assert.equal(mixed.match(IDS_HINT).length, 1)
+  assert.ok(mixed.indexOf(mixed.match(IDS_HINT)[0]) < mixed.indexOf('有人在你下面说话了'))
+})
+
 test('readMyReplies + renderMyReplies：他的回复也分栏', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
@@ -611,6 +692,29 @@ test('bili_speak 的说明随开关变：关着时不提"能留评论"，开着�
   })
   // 收尾：别把开关状态漏给同进程后面的用例
   noteSpeakEnabled(false)
+})
+
+test('bili_speak：parentRpid 写明 kind=reply 时必填、从哪儿来；根级必填不动，kind=comment 照旧不用填（issue #220）', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtxForSpeak()
+    registerSpeak(ctx, { root, log: () => {} })
+    const p = ctx.defs.find((d) => d.name === 'bili_speak').parameters
+    assert.match(p.properties.parentRpid.description, /kind=reply 时必填/)
+    assert.match(p.properties.parentRpid.description, /reply= 后面的数/, '要说清「有人回你」那几行里哪个数填这里')
+    assert.match(p.properties.rootRpid.description, /parent= 后面的数/)
+    // 根级 required 一放进 parentRpid，kind=comment 也得填它——不能这样收紧
+    assert.deepEqual([...p.required].sort(), ['bvid', 'kind', 'text'])
+
+    // kind=reply 不给 parentRpid：照旧在 postReply 那里停下，一个请求都不打
+    const dk = dateKey()
+    await enableComment(root)
+    await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111` }, { day: 1, stage: 1, source: 'system' }, root)
+    const client = fakeClient()
+    const r = await speakOnce({ root, client, kind: 'reply', bvid: 'BV1', text: '嗯', dateKey: dk })
+    assert.equal(r.ok, false)
+    assert.equal(r.note, '不知道在回哪一条')
+    assert.equal(client.calls.length, 0)
+  })
 })
 
 test('bili_speak 关着时执行，说的话和说明对得上（都是"不方便"，不解释原因）', async () => {
