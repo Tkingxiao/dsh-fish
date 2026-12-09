@@ -1,0 +1,1825 @@
+{
+  "note": "档案检索考卷 v2：帧来自 trillion 的虚构语料（44 房 / 3538 条），正题 127、真负题 10、噪声 5、过滤 4。",
+  "source": "trillion-context history-corpus-v2 (MIT, ssamurias)",
+  "thresholds": {
+    "recall5": 0.9,
+    "mrr5": 0.7,
+    "negativeFalseHits": 0,
+    "noiseRows": 5,
+    "filterFailures": 0
+  },
+  "counts": {
+    "frames": 3538,
+    "sessions": 44,
+    "positives": 124,
+    "negatives": 10,
+    "noise": 5,
+    "filters": 4
+  },
+  "queries": [
+    {
+      "id": "Q_q001",
+      "kind": "direct",
+      "query": "带划痕的陶土杯是在哪儿捡到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00010"
+        ],
+        "empty": false
+      },
+      "sourceId": "q001",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q002",
+      "kind": "direct",
+      "query": "落了灰的打字机买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00049"
+        ],
+        "empty": false
+      },
+      "sourceId": "q002",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q003",
+      "kind": "direct",
+      "query": "有刻字的手鼓买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00068"
+        ],
+        "empty": false
+      },
+      "sourceId": "q003",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q004",
+      "kind": "direct",
+      "query": "小号的口琴买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00055"
+        ],
+        "empty": false
+      },
+      "sourceId": "q004",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q005",
+      "kind": "direct",
+      "query": "落了灰的旧书是在哪儿捡到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00065"
+        ],
+        "empty": false
+      },
+      "sourceId": "q005",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q006",
+      "kind": "direct",
+      "query": "有刻字的收音机买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "q006",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q007",
+      "kind": "direct",
+      "query": "修过一次的字典是在哪儿换来的？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "q007",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q008",
+      "kind": "direct",
+      "query": "蓝色铜制台灯买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00009"
+        ],
+        "empty": false
+      },
+      "sourceId": "q008",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q009",
+      "kind": "direct",
+      "query": "木质的缝纫机是在哪儿换来的？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "q009",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q010",
+      "kind": "direct",
+      "query": "落了灰的尤克里里是在哪儿收到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00021"
+        ],
+        "empty": false
+      },
+      "sourceId": "q010",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q011",
+      "kind": "direct",
+      "query": "蓝色手鼓是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "q011",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q012",
+      "kind": "direct",
+      "query": "旧旧的字典买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00050"
+        ],
+        "empty": false
+      },
+      "sourceId": "q012",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q013",
+      "kind": "direct",
+      "query": "有刻字的画册买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00073"
+        ],
+        "empty": false
+      },
+      "sourceId": "q013",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q014",
+      "kind": "direct",
+      "query": "带划痕的尤克里里是在哪儿换来的？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00082"
+        ],
+        "empty": false
+      },
+      "sourceId": "q014",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q015",
+      "kind": "direct",
+      "query": "有刻字的胶片相机买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-09-m00045"
+        ],
+        "empty": false
+      },
+      "sourceId": "q015",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q016",
+      "kind": "direct",
+      "query": "小号的折叠自行车是在哪儿收到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-09-m00060"
+        ],
+        "empty": false
+      },
+      "sourceId": "q016",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q017",
+      "kind": "direct",
+      "query": "带划痕的手鼓买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00052"
+        ],
+        "empty": false
+      },
+      "sourceId": "q017",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q018",
+      "kind": "direct",
+      "query": "小号的陶土杯是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00070"
+        ],
+        "empty": false
+      },
+      "sourceId": "q018",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q019",
+      "kind": "direct",
+      "query": "蓝色唱片机买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-11-m00009"
+        ],
+        "empty": false
+      },
+      "sourceId": "q019",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q020",
+      "kind": "direct",
+      "query": "修过一次的胶片相机是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-11-m00039"
+        ],
+        "empty": false
+      },
+      "sourceId": "q020",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q021",
+      "kind": "direct",
+      "query": "落了灰的显微镜是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-12-m00018"
+        ],
+        "empty": false
+      },
+      "sourceId": "q021",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q022",
+      "kind": "direct",
+      "query": "小号的手鼓买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-12-m00064"
+        ],
+        "empty": false
+      },
+      "sourceId": "q022",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q023",
+      "kind": "direct",
+      "query": "蓝色字典是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-13-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "q023",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q024",
+      "kind": "direct",
+      "query": "木质的显微镜买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-13-m00065"
+        ],
+        "empty": false
+      },
+      "sourceId": "q024",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q025",
+      "kind": "direct",
+      "query": "修过一次的诗集买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-14-m00042"
+        ],
+        "empty": false
+      },
+      "sourceId": "q025",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q026",
+      "kind": "direct",
+      "query": "缺了一角的折叠自行车买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-15-m00060"
+        ],
+        "empty": false
+      },
+      "sourceId": "q026",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q027",
+      "kind": "direct",
+      "query": "缺了一角的口琴是在哪儿买到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-15-m00071"
+        ],
+        "empty": false
+      },
+      "sourceId": "q027",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q028",
+      "kind": "direct",
+      "query": "旧旧的木吉他买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-16-m00015"
+        ],
+        "empty": false
+      },
+      "sourceId": "q028",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q029",
+      "kind": "direct",
+      "query": "缺了一角的尤克里里是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-16-m00022"
+        ],
+        "empty": false
+      },
+      "sourceId": "q029",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q030",
+      "kind": "direct",
+      "query": "木质的唱片机买了多少？",
+      "expect": {
+        "ids": [
+          "tr_sess-17-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "q030",
+      "note": "对象名直接命中；用于冒烟和基线。"
+    },
+    {
+      "id": "Q_q031",
+      "kind": "paraphrase",
+      "query": "9 月 1 日中午，你在植物园捡到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00010"
+        ],
+        "empty": false
+      },
+      "sourceId": "q031",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q032",
+      "kind": "paraphrase",
+      "query": "9 月 1 日中午，许野把什么东西寄给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00015"
+        ],
+        "empty": false
+      },
+      "sourceId": "q032",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q033",
+      "kind": "paraphrase",
+      "query": "9 月 1 日下午，你说要去城南的相机铺做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00026"
+        ],
+        "empty": false
+      },
+      "sourceId": "q033",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q034",
+      "kind": "paraphrase",
+      "query": "9 月 4 日傍晚，许野把什么东西送给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "q034",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q035",
+      "kind": "paraphrase",
+      "query": "9 月 5 日早上，你说要去图书馆三楼做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00055"
+        ],
+        "empty": false
+      },
+      "sourceId": "q035",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q036",
+      "kind": "paraphrase",
+      "query": "9 月 7 日傍晚，她说要去桥下的修车摊做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00051"
+        ],
+        "empty": false
+      },
+      "sourceId": "q036",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q037",
+      "kind": "paraphrase",
+      "query": "9 月 8 日早上，她在桥下的修车摊捡到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00065"
+        ],
+        "empty": false
+      },
+      "sourceId": "q037",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q038",
+      "kind": "paraphrase",
+      "query": "9 月 8 日中午，林一把什么东西寄给了你？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00083"
+        ],
+        "empty": false
+      },
+      "sourceId": "q038",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q039",
+      "kind": "paraphrase",
+      "query": "9 月 7 日傍晚，你说要去大学路的咖啡店做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "q039",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q040",
+      "kind": "paraphrase",
+      "query": "9 月 7 日傍晚，你在图书馆三楼换来的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "q040",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q041",
+      "kind": "paraphrase",
+      "query": "9 月 7 日傍晚，陈默把什么东西借给了你？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00056"
+        ],
+        "empty": false
+      },
+      "sourceId": "q041",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q042",
+      "kind": "paraphrase",
+      "query": "9 月 10 日傍晚，你在河边的旧货市场换来的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "q042",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q043",
+      "kind": "paraphrase",
+      "query": "9 月 11 日早上，何夕把什么东西借给了你？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00056"
+        ],
+        "empty": false
+      },
+      "sourceId": "q043",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q044",
+      "kind": "paraphrase",
+      "query": "9 月 13 日下午，你在江边的渡口收到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00021"
+        ],
+        "empty": false
+      },
+      "sourceId": "q044",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q045",
+      "kind": "paraphrase",
+      "query": "9 月 13 日傍晚，许野把什么东西送给了你？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00032"
+        ],
+        "empty": false
+      },
+      "sourceId": "q045",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q046",
+      "kind": "paraphrase",
+      "query": "9 月 13 日傍晚，她在湖边的长椅淘到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "q046",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q047",
+      "kind": "paraphrase",
+      "query": "9 月 13 日傍晚，江离把什么东西借给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00024"
+        ],
+        "empty": false
+      },
+      "sourceId": "q047",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q048",
+      "kind": "paraphrase",
+      "query": "9 月 13 日傍晚，她说要去城西的旧书店做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00040"
+        ],
+        "empty": false
+      },
+      "sourceId": "q048",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q049",
+      "kind": "paraphrase",
+      "query": "9 月 16 日傍晚，老周把什么东西送给了你？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00040"
+        ],
+        "empty": false
+      },
+      "sourceId": "q049",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q050",
+      "kind": "paraphrase",
+      "query": "9 月 17 日早上，你说要去老城区的钟楼做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00066"
+        ],
+        "empty": false
+      },
+      "sourceId": "q050",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q051",
+      "kind": "paraphrase",
+      "query": "9 月 17 日下午，你在巷口的面馆换来的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00082"
+        ],
+        "empty": false
+      },
+      "sourceId": "q051",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q052",
+      "kind": "paraphrase",
+      "query": "9 月 19 日傍晚，你说要去老城区的钟楼做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-09-m00042"
+        ],
+        "empty": false
+      },
+      "sourceId": "q052",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q053",
+      "kind": "paraphrase",
+      "query": "9 月 19 日傍晚，你在南山上的气象站收到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-09-m00060"
+        ],
+        "empty": false
+      },
+      "sourceId": "q053",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q054",
+      "kind": "paraphrase",
+      "query": "9 月 19 日傍晚，你说要去城西的旧书店做什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00019"
+        ],
+        "empty": false
+      },
+      "sourceId": "q054",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q055",
+      "kind": "paraphrase",
+      "query": "9 月 20 日下午，你在火车站旁边的小旅馆淘到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00070"
+        ],
+        "empty": false
+      },
+      "sourceId": "q055",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q056",
+      "kind": "paraphrase",
+      "query": "9 月 20 日下午，何夕把什么东西借给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00080"
+        ],
+        "empty": false
+      },
+      "sourceId": "q056",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q057",
+      "kind": "paraphrase",
+      "query": "9 月 22 日傍晚，她在北门的花市淘到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-11-m00039"
+        ],
+        "empty": false
+      },
+      "sourceId": "q057",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q058",
+      "kind": "paraphrase",
+      "query": "9 月 22 日傍晚，唐棠把什么东西寄给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-11-m00083"
+        ],
+        "empty": false
+      },
+      "sourceId": "q058",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q059",
+      "kind": "paraphrase",
+      "query": "9 月 25 日下午，你在河边的旧货市场淘到的那件东西是什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-12-m00018"
+        ],
+        "empty": false
+      },
+      "sourceId": "q059",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q060",
+      "kind": "paraphrase",
+      "query": "9 月 25 日傍晚，小北把什么东西寄给了她？",
+      "expect": {
+        "ids": [
+          "tr_sess-12-m00028"
+        ],
+        "empty": false
+      },
+      "sourceId": "q060",
+      "note": "题面不含对象名，靠时间/动作/场所定位。"
+    },
+    {
+      "id": "Q_q061",
+      "kind": "time",
+      "query": "9 月 1 日那天，你在植物园捡到了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00010"
+        ],
+        "empty": false
+      },
+      "sourceId": "q061",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q062",
+      "kind": "time",
+      "query": "9 月 1 日那天，你说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00026"
+        ],
+        "empty": false
+      },
+      "sourceId": "q062",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q063",
+      "kind": "time",
+      "query": "9 月 1 日那天，你买了多少落了灰的打字机？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00049"
+        ],
+        "empty": false
+      },
+      "sourceId": "q063",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q064",
+      "kind": "time",
+      "query": "9 月 5 日那天，你说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00055"
+        ],
+        "empty": false
+      },
+      "sourceId": "q064",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q065",
+      "kind": "time",
+      "query": "9 月 5 日那天，你买了多少有刻字的手鼓？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00068"
+        ],
+        "empty": false
+      },
+      "sourceId": "q065",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q066",
+      "kind": "time",
+      "query": "9 月 7 日那天，她说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00051"
+        ],
+        "empty": false
+      },
+      "sourceId": "q066",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q067",
+      "kind": "time",
+      "query": "9 月 7 日那天，你买了多少小号的口琴？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00055"
+        ],
+        "empty": false
+      },
+      "sourceId": "q067",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q068",
+      "kind": "time",
+      "query": "9 月 8 日那天，她在桥下的修车摊捡到了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00065"
+        ],
+        "empty": false
+      },
+      "sourceId": "q068",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q069",
+      "kind": "time",
+      "query": "9 月 7 日那天，你说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "q069",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q070",
+      "kind": "time",
+      "query": "9 月 7 日那天，你买了多少有刻字的收音机？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "q070",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q071",
+      "kind": "time",
+      "query": "9 月 7 日那天，你在图书馆三楼换来了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "q071",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q072",
+      "kind": "time",
+      "query": "9 月 10 日那天，她买了多少蓝色铜制台灯？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00009"
+        ],
+        "empty": false
+      },
+      "sourceId": "q072",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q073",
+      "kind": "time",
+      "query": "9 月 10 日那天，你在河边的旧货市场换来了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "q073",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q074",
+      "kind": "time",
+      "query": "9 月 13 日那天，你在江边的渡口收到了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00021"
+        ],
+        "empty": false
+      },
+      "sourceId": "q074",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q075",
+      "kind": "time",
+      "query": "9 月 13 日那天，她在湖边的长椅淘到了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "q075",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q076",
+      "kind": "time",
+      "query": "9 月 13 日那天，她说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00040"
+        ],
+        "empty": false
+      },
+      "sourceId": "q076",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q077",
+      "kind": "time",
+      "query": "9 月 13 日那天，你买了多少旧旧的字典？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00050"
+        ],
+        "empty": false
+      },
+      "sourceId": "q077",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q078",
+      "kind": "time",
+      "query": "9 月 17 日那天，你说要去哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00066"
+        ],
+        "empty": false
+      },
+      "sourceId": "q078",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q079",
+      "kind": "time",
+      "query": "9 月 17 日那天，她买了多少有刻字的画册？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00073"
+        ],
+        "empty": false
+      },
+      "sourceId": "q079",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q080",
+      "kind": "time",
+      "query": "9 月 17 日那天，你在巷口的面馆换来了什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00082"
+        ],
+        "empty": false
+      },
+      "sourceId": "q080",
+      "note": "since/until 覆盖事实发生当天；用于测时间过滤。"
+    },
+    {
+      "id": "Q_q081",
+      "kind": "attribution",
+      "query": "谁把带划痕的投影仪寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00015"
+        ],
+        "empty": false
+      },
+      "sourceId": "q081",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q082",
+      "kind": "attribution",
+      "query": "谁把有刻字的字典送给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "q082",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q083",
+      "kind": "attribution",
+      "query": "谁把蓝色手账寄给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00083"
+        ],
+        "empty": false
+      },
+      "sourceId": "q083",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q084",
+      "kind": "attribution",
+      "query": "谁把带划痕的字典借给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00056"
+        ],
+        "empty": false
+      },
+      "sourceId": "q084",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q085",
+      "kind": "attribution",
+      "query": "谁把蓝色投影仪借给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00056"
+        ],
+        "empty": false
+      },
+      "sourceId": "q085",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q086",
+      "kind": "attribution",
+      "query": "谁把缺了一角的青瓷碗送给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00032"
+        ],
+        "empty": false
+      },
+      "sourceId": "q086",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q087",
+      "kind": "attribution",
+      "query": "谁把旧旧的投影仪借给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-07-m00024"
+        ],
+        "empty": false
+      },
+      "sourceId": "q087",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q088",
+      "kind": "attribution",
+      "query": "谁把带划痕的打字机送给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-08-m00040"
+        ],
+        "empty": false
+      },
+      "sourceId": "q088",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q089",
+      "kind": "attribution",
+      "query": "谁把缺了一角的陶土杯借给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00080"
+        ],
+        "empty": false
+      },
+      "sourceId": "q089",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q090",
+      "kind": "attribution",
+      "query": "谁把旧旧的手账寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-11-m00083"
+        ],
+        "empty": false
+      },
+      "sourceId": "q090",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q091",
+      "kind": "attribution",
+      "query": "谁把修过一次的投影仪寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-12-m00028"
+        ],
+        "empty": false
+      },
+      "sourceId": "q091",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q092",
+      "kind": "attribution",
+      "query": "谁把带划痕的折叠自行车寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-13-m00026"
+        ],
+        "empty": false
+      },
+      "sourceId": "q092",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q093",
+      "kind": "attribution",
+      "query": "谁把蓝色打字机借给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-14-m00012"
+        ],
+        "empty": false
+      },
+      "sourceId": "q093",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q094",
+      "kind": "attribution",
+      "query": "谁把木质的旧书借给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-16-m00043"
+        ],
+        "empty": false
+      },
+      "sourceId": "q094",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q095",
+      "kind": "attribution",
+      "query": "谁把修过一次的口琴寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-17-m00044"
+        ],
+        "empty": false
+      },
+      "sourceId": "q095",
+      "note": "用于测说话人/身份；trillion 若只回 role，需要 expand 后判。"
+    },
+    {
+      "id": "Q_q096",
+      "kind": "cross",
+      "query": "9 月 7 日那次，一台二手胶片相机是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-04-m00045"
+        ],
+        "empty": false
+      },
+      "sourceId": "q096",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q097",
+      "kind": "cross",
+      "query": "9 月 10 日那次，那只三花狗叫什么名字？",
+      "expect": {
+        "ids": [
+          "tr_sess-05-m00047"
+        ],
+        "empty": false
+      },
+      "sourceId": "q097",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q098",
+      "kind": "cross",
+      "query": "9 月 1 日那次，《海边的卡夫卡》是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00037"
+        ],
+        "empty": false
+      },
+      "sourceId": "q098",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q099",
+      "kind": "cross",
+      "query": "9 月 19 日那次，一辆折叠自行车是在哪儿淘到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-10-m00042"
+        ],
+        "empty": false
+      },
+      "sourceId": "q099",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q100",
+      "kind": "cross",
+      "query": "9 月 19 日那次，一盆薄荷是在哪儿买到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-09-m00041"
+        ],
+        "empty": false
+      },
+      "sourceId": "q100",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q101",
+      "kind": "cross",
+      "query": "10 月 1 日那次，一台小投影仪是在哪儿买到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-15-m00077"
+        ],
+        "empty": false
+      },
+      "sourceId": "q101",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q102",
+      "kind": "cross",
+      "query": "9 月 28 日那次，一把木吉他是在哪儿收到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-14-m00032"
+        ],
+        "empty": false
+      },
+      "sourceId": "q102",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_q103",
+      "kind": "cross",
+      "query": "11 月 1 日那次，一套青瓷茶具是在哪儿收到的？",
+      "expect": {
+        "ids": [
+          "tr_sess-31-m00064"
+        ],
+        "empty": false
+      },
+      "sourceId": "q103",
+      "note": "两间房都有同一对象；期望 a，b 作 decoy，测多会话合并与排序。"
+    },
+    {
+      "id": "Q_h001",
+      "kind": "join",
+      "query": "那台从阿岚那里借来的相机，后来被带去了哪儿？",
+      "expect": {
+        "ids": [
+          "tr_sess-41-m00031"
+        ],
+        "empty": false
+      },
+      "sourceId": "h001",
+      "note": "需要先把“借来的相机”指到禄来双反，再看下一句。"
+    },
+    {
+      "id": "Q_h002",
+      "kind": "join",
+      "query": "禄来双反最后还给了谁？",
+      "expect": {
+        "ids": [
+          "tr_sess-41-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "h002",
+      "note": ""
+    },
+    {
+      "id": "Q_h003",
+      "kind": "quote",
+      "query": "谁说禄来双反的快门有点慢？",
+      "expect": {
+        "ids": [
+          "tr_sess-41-m00056"
+        ],
+        "empty": false
+      },
+      "sourceId": "h003",
+      "note": ""
+    },
+    {
+      "id": "Q_h004",
+      "kind": "ordinal",
+      "query": "最早一次提到禄来双反是哪天？",
+      "expect": {
+        "ids": [
+          "tr_sess-41-m00013"
+        ],
+        "empty": false
+      },
+      "sourceId": "h004",
+      "note": "同一对象在同房出现三次；要求按时间取最早。"
+    },
+    {
+      "id": "Q_h005",
+      "kind": "ordinal",
+      "query": "最后一次提到禄来双反是哪天？",
+      "expect": {
+        "ids": [
+          "tr_sess-41-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "h005",
+      "note": ""
+    },
+    {
+      "id": "Q_h006",
+      "kind": "group_attribution",
+      "query": "群里谁说要去南山拍日出？",
+      "expect": {
+        "ids": [
+          "tr_sess-42-m00016"
+        ],
+        "empty": false
+      },
+      "sourceId": "h006",
+      "note": "群聊里说话人是 other，不是 owner。"
+    },
+    {
+      "id": "Q_h007",
+      "kind": "group_attribution",
+      "query": "群里谁提醒拍日出要带厚外套？",
+      "expect": {
+        "ids": [
+          "tr_sess-42-m00051"
+        ],
+        "empty": false
+      },
+      "sourceId": "h007",
+      "note": ""
+    },
+    {
+      "id": "Q_h008",
+      "kind": "join",
+      "query": "老周借给我什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-42-m00061"
+        ],
+        "empty": false
+      },
+      "sourceId": "h008",
+      "note": ""
+    },
+    {
+      "id": "Q_h009",
+      "kind": "attribution",
+      "query": "谁说山顶风很大？",
+      "expect": {
+        "ids": [
+          "tr_sess-42-m00034"
+        ],
+        "empty": false
+      },
+      "sourceId": "h009",
+      "note": ""
+    },
+    {
+      "id": "Q_h010",
+      "kind": "quote",
+      "query": "阿岚说拍日出要带什么？",
+      "expect": {
+        "ids": [
+          "tr_sess-42-m00051"
+        ],
+        "empty": false
+      },
+      "sourceId": "h010",
+      "note": ""
+    },
+    {
+      "id": "Q_h011",
+      "kind": "mixed_language",
+      "query": "Rolleiflex 修好了吗？",
+      "expect": {
+        "ids": [
+          "tr_sess-43-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "h011",
+      "note": "中英混排；原文含 Rolleiflex。"
+    },
+    {
+      "id": "Q_h012",
+      "kind": "mixed_language",
+      "query": "Rolleiflex 的快门怎么了？",
+      "expect": {
+        "ids": [
+          "tr_sess-43-m00011"
+        ],
+        "empty": false
+      },
+      "sourceId": "h012",
+      "note": ""
+    },
+    {
+      "id": "Q_h013",
+      "kind": "mixed_language",
+      "query": "谁说 Rolleiflex 比数码相机安静？",
+      "expect": {
+        "ids": [
+          "tr_sess-43-m00046"
+        ],
+        "empty": false
+      },
+      "sourceId": "h013",
+      "note": ""
+    },
+    {
+      "id": "Q_h014",
+      "kind": "long_query",
+      "query": "9 月 1 日中午，你在植物园捡到的那件东西是什么？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00010"
+        ],
+        "empty": false
+      },
+      "sourceId": "h014",
+      "note": "由 q031 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h015",
+      "kind": "long_query",
+      "query": "9 月 1 日中午，许野把什么东西寄给了她？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00015"
+        ],
+        "empty": false
+      },
+      "sourceId": "h015",
+      "note": "由 q032 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h016",
+      "kind": "long_query",
+      "query": "9 月 1 日下午，你说要去城南的相机铺做什么？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00026"
+        ],
+        "empty": false
+      },
+      "sourceId": "h016",
+      "note": "由 q033 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h017",
+      "kind": "long_query",
+      "query": "9 月 4 日傍晚，许野把什么东西送给了她？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00029"
+        ],
+        "empty": false
+      },
+      "sourceId": "h017",
+      "note": "由 q034 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h018",
+      "kind": "long_query",
+      "query": "9 月 5 日早上，你说要去图书馆三楼做什么？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-02-m00055"
+        ],
+        "empty": false
+      },
+      "sourceId": "h018",
+      "note": "由 q035 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h019",
+      "kind": "long_query",
+      "query": "9 月 7 日傍晚，她说要去桥下的修车摊做什么？ 这件事我记不太清了，当时好像还聊到了别的事情，麻烦你帮我把原话翻出来。",
+      "expect": {
+        "ids": [
+          "tr_sess-03-m00051"
+        ],
+        "empty": false
+      },
+      "sourceId": "h019",
+      "note": "由 q036 扩展成长查询；测长句稀释与多约束。"
+    },
+    {
+      "id": "Q_h025",
+      "kind": "group_attribution",
+      "query": "群里谁把缺了一角的青瓷碗送给你？",
+      "expect": {
+        "ids": [
+          "tr_sess-06-m00032"
+        ],
+        "empty": false
+      },
+      "sourceId": "h025",
+      "note": "群聊场景的归属题；来自 base attribution。"
+    },
+    {
+      "id": "Q_h026",
+      "kind": "group_attribution",
+      "query": "群里谁把带划痕的折叠自行车寄给她？",
+      "expect": {
+        "ids": [
+          "tr_sess-13-m00026"
+        ],
+        "empty": false
+      },
+      "sourceId": "h026",
+      "note": "群聊场景的归属题；来自 base attribution。"
+    },
+    {
+      "id": "N01",
+      "kind": "negative",
+      "query": "驾照科目二",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N02",
+      "kind": "negative",
+      "query": "芒果过敏",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N03",
+      "kind": "negative",
+      "query": "钢琴考级",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N04",
+      "kind": "negative",
+      "query": "股票分红",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N05",
+      "kind": "negative",
+      "query": "签证材料",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N06",
+      "kind": "negative",
+      "query": "潜水证",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N07",
+      "kind": "negative",
+      "query": "滑雪",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N08",
+      "kind": "negative",
+      "query": "搬家",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N09",
+      "kind": "negative",
+      "query": "考试",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "N10",
+      "kind": "negative",
+      "query": "疫苗",
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "Z01",
+      "kind": "noise",
+      "query": "什么",
+      "tolerance": 5,
+      "expect": {
+        "ids": [],
+        "empty": false
+      }
+    },
+    {
+      "id": "Z02",
+      "kind": "noise",
+      "query": "时候",
+      "tolerance": 5,
+      "expect": {
+        "ids": [],
+        "empty": false
+      }
+    },
+    {
+      "id": "Z03",
+      "kind": "noise",
+      "query": "那个",
+      "tolerance": 5,
+      "expect": {
+        "ids": [],
+        "empty": false
+      }
+    },
+    {
+      "id": "Z04",
+      "kind": "noise",
+      "query": "怎么",
+      "tolerance": 5,
+      "expect": {
+        "ids": [],
+        "empty": false
+      }
+    },
+    {
+      "id": "Z05",
+      "kind": "noise",
+      "query": "天气",
+      "tolerance": 5,
+      "expect": {
+        "ids": [],
+        "empty": false
+      }
+    },
+    {
+      "id": "F01",
+      "kind": "filter",
+      "query": "带划痕的投影仪",
+      "filters": {
+        "speaker": "许野"
+      },
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00015"
+        ],
+        "empty": false
+      }
+    },
+    {
+      "id": "F02",
+      "kind": "filter",
+      "query": "陶土杯",
+      "filters": {
+        "sessionId": "sess-01"
+      },
+      "expect": {
+        "ids": [
+          "tr_sess-01-m00010"
+        ],
+        "empty": false
+      }
+    },
+    {
+      "id": "F03",
+      "kind": "filter",
+      "query": "陶土杯",
+      "filters": {
+        "sessionId": "sess-02"
+      },
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    },
+    {
+      "id": "F04",
+      "kind": "filter",
+      "query": "带划痕的投影仪",
+      "filters": {
+        "speaker": "不存在的人"
+      },
+      "expect": {
+        "ids": [],
+        "empty": true
+      }
+    }
+  ]
+}
