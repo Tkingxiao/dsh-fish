@@ -59,7 +59,7 @@ function fixtureRoot(dir) {
  */
 export async function buildArchiveEvalV2(opts) {
   const sourceDir = resolve(opts.sourceDir)
-  const outDir = fixtureRoot(opts.outDir)
+  const outDir = fixtureRoot(opts.outDir ?? '')
   const sessions = readJsonl(join(sourceDir, 'sessions-v2.jsonl'))
   const questions = readJsonl(join(sourceDir, 'questions-v2.jsonl'))
 
@@ -166,7 +166,7 @@ export async function buildArchiveEvalV2(opts) {
  * @param {{fixtureDir?: string}} [opts]
  */
 export async function runArchiveEvalV2(opts = {}) {
-  const fixtureDir = fixtureRoot(opts.fixtureDir)
+  const fixtureDir = fixtureRoot(opts.fixtureDir ?? '')
   const spec = JSON.parse(fs.readFileSync(join(fixtureDir, 'queries.json'), 'utf8'))
   const frames = readJsonl(join(fixtureDir, 'frames.jsonl'))
   const { framePath, rebuildIndex, searchFrames } = await import(ARCHIVE)
@@ -282,6 +282,6 @@ async function main() {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   main().catch((err) => {
     console.error(err)
-    process.exitCode = 1
+    process.exit(1)
   })
 }
