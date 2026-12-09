@@ -535,7 +535,7 @@ export interface ObserveStatePayload {
     interest: FishConfig['interest']
     dream: FishConfig['dream']
     cue: FishConfig['cue']
-    memory: Pick<FishConfig['memory'], 'selfWake' | 'echo'>
+    memory: Pick<FishConfig['memory'], 'backend' | 'selfWake' | 'echo'>
     proactive: FishConfig['proactive']
     self: { pronoun: SelfPronoun }
   }
