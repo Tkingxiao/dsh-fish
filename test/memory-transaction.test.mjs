@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import crypto from 'node:crypto'
+import { transferMemory, memoryTransferStatus } from '../lib/memory-transaction.js'
+import { nativeMemoryTransfer, recallNativePortable } from '../lib/memory-portable.js'
+import { appendEvent, readEvents } from '../lib/store.js'
+
+const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
+test('failed target verification retains the native source; retry uses verified backup and removes only daily memory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-transfer-'))
+  try {
+    const seed = await appendEvent({ type: 'seed', text: 'Beginning' }, { source: 'system' }, root)
+    const fact = await appendEvent({ type: 'utterance', text: 'The cedar violin is in the music room.', scene: 'desk' }, { source: 'system' }, root)
+    const source = nativeMemoryTransfer(root, seed.id)
+    let bad = true, live = null, selected = 'native', paused = false
+    const target = { backup: source.backup, stage: async snapshot => { live = snapshot; return { hash: bad ? 'bad' : hash(snapshot), count: snapshot.entries.length } }, activate: async () => {} }
+    const options = { root, from: 'native', to: 'example', source, target, pause: async () => { paused = true }, commit: async id => { selected = id; paused = false } }
+    await assert.rejects(transferMemory(options), /verification/)
+    assert.equal(selected, 'native'); assert.equal(paused, true)
+    assert.equal((await source.exportSnapshot()).entries.length, 1)
+    const failed = await memoryTransferStatus(root)
+    assert.equal(failed.phase, 'backed-up')
+    assert.equal(JSON.parse(await readFile(failed.backup, 'utf8')).snapshot.entries[0].entry.integrationOrigin.eventId, fact.id)
+    bad = false
+    const done = await transferMemory(options)
+    assert.equal(done.id, failed.id); assert.equal(done.phase, 'complete'); assert.equal(selected, 'example')
+    assert.equal((await source.exportSnapshot()).entries.length, 0)
+    assert.equal(live.entries.length, 1)
+    assert.ok((await readEvents(root)).events.some(event => event.id === fact.id))
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('activation failure retries after source removal without exporting an empty source', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-transfer-retry-'))
+  try {
+    const seed = await appendEvent({ type: 'seed', text: 'Beginning' }, { source: 'system' }, root)
+    const source = nativeMemoryTransfer(root, seed.id)
+    const snapshot = { schema: 'dsh.memory-snapshot', version: 1, ownerId: seed.id, assets: [], extensions: {}, entries: [
+      { id: 'mem-returned', entry: { content: 'A brass telescope', title: 'Telescope', status: 'active', context: { channelId: 'owner:desk' } } },
+      { id: 'mem-held', entry: { content: 'A brass telescope disputed', status: 'pending_review' } },
+      { id: 'mem-secret', entry: { content: 'A brass telescope secret', disclosure: 'never_say' } },
+    ] }
+    let exists = true, fail = true
+    const target = { ...source, activate: async id => { if (fail) throw new Error('activation unavailable'); await source.activate(id) } }
+    const external = { freeze: async () => {}, exportSnapshot: async () => { assert.ok(exists); return snapshot }, backup: source.backup,
+      removeSource: async () => { exists = false } }
+    const options = { root, from: 'external', to: 'native', source: external, target, pause: async () => {}, commit: async () => {} }
+    await assert.rejects(transferMemory(options), /activation/)
+    assert.equal(exists, false)
+    assert.equal((await memoryTransferStatus(root)).phase, 'source-removed')
+    fail = false
+    await transferMemory(options)
+    const result = await recallNativePortable(root, seed.id, 'telescope', { channelId: 'owner:desk' })
+    assert.match(result.text, /mem-returned/); assert.doesNotMatch(result.text, /mem-held|mem-secret/)
+    assert.equal((await recallNativePortable(root, seed.id, 'telescope', { channelId: 'group:1' })).found, false)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
