@@ -623,3 +623,95 @@ test('「为什么默认只放这几个」紧贴在「她能用的工具」下�
   assert.equal(whyAt, toolsAt + 1, `它要紧跟在工具卡后面，现在工具卡在 ${toolsAt}、解释在 ${whyAt}`)
   noRenderErrors(H)
 })
+
+test('旧房检索：点开读房间表，搜完按房间分组，不把整页渲染炸掉', async () => {
+  const routes = routesFor({ restrict: true, allow: ['web_search'] })
+  routes['GET /archive/rooms'] = { body: { ok: true, rooms: [
+    { sessionId: 's1', name: '书房 · 11 月 2 日', frames: 5, lastAt: Date.now() },
+    { sessionId: 's2', name: '私聊 · 11 月 3 日', frames: 2, lastAt: Date.now() },
+  ] } }
+  routes['GET /archive/search'] = { body: { ok: true, total: 3, roomCounts: { s1: 3 },
+    rows: [
+      { id: 'a1', sessionId: 's1', room: '书房 · 11 月 2 日', ts: Date.now(), excerpt: '海风那天。', grade: 'exact' },
+      { id: 'a2', sessionId: 's1', room: '书房 · 11 月 2 日', ts: Date.now(), excerpt: '还是海风。', grade: 'exact' },
+    ] } }
+  const H = mount(routes)
+  await H.settle()
+  await H.click('记忆')
+  await H.click('旧房检索')
+  const opened = H.texts().join('')
+  assert.match(opened, /搜一句话/, H.errors.join(' | '))
+  // 这里不按文本断言房间名：harness 只展开 FishSection 本身，嵌套的函数组件
+  // （ArchiveRoomRow / ArchiveRoomGroup）在树里是组件节点；直接检查传进去的 props
+  // 才验得到「房间表拿到了数据、行按 room 渲染」。
+  const rows = H.find((n) => typeof n.type === 'function' && n.props?.room?.sessionId)
+  assert.ok(rows.some((n) => n.props.room.name === '书房 · 11 月 2 日'), '房间表里要有书房那间')
+  const input = H.find((n) => n.type === 'input' && String(n.props.placeholder || '').includes('搜一句话'))[0]
+  input.props.onInput({ target: { value: '海风' } })
+  await H.settle()
+  await H.click('搜索')
+  const results = H.find((n) => typeof n.type === 'function' && Array.isArray(n.props?.rows) && n.props?.counts)[0]
+  assert.ok(results, '要有检索结果组件')
+  assert.equal(results.props.rows.length, 2)
+  assert.equal(results.props.counts.s1, 3)
+  noRenderErrors(H)
+})
+
+test('清空档案库在旧房检索外面：不展开就能看到，点两次才真清', async () => {
+  const routes = routesFor({ restrict: true, allow: ['web_search'] })
+  routes['POST /archive/clear'] = { body: { ok: true, frames: 1, sessions: 1 } }
+  const H = mount(routes)
+  await H.settle()
+  await H.click('记忆')
+  const before = H.texts().join('')
+  assert.match(before, /清空档案库/, '清空按钮要直接露在档案设置里')
+  assert.doesNotMatch(before, /搜一句话/, '前提：旧房检索面板是收起的')
+  await H.click('清空档案库')
+  assert.match(H.texts().join(''), /确认清空/)
+  assert.ok(!H.calls.some((c) => c.method === 'POST' && c.path === '/archive/clear'), '第一次点只展开确认，不删')
+  await H.click('确认清空')
+  await H.settle()
+  assert.ok(H.calls.some((c) => c.method === 'POST' && c.path === '/archive/clear'), '第二次点才发清空请求')
+  noRenderErrors(H)
+})
+
+test('原文来源=只用 trillion 时，本机档案的导入/还原/清空收起', async () => {
+  const routes = routesFor({ restrict: true, allow: ['web_search'] })
+  routes['GET /archive/usage'] = { body: { ok: true, provider: { id: 'trillion', mode: 'trillion', needsChoice: false }, frames: 0, sessions: 0, bytes: 0 } }
+  const H = mount(routes)
+  await H.settle()
+  await H.click('记忆')
+  await H.click('刷新占用')
+  await H.settle()
+  const text = H.texts().join('')
+  assert.match(text, /现在只读 trillion/)
+  for (const label of ['导入旧会话', '还原到空目录', '清空档案库']) {
+    assert.equal(H.find((n) => n.type === 'button' && JSON.stringify(n.props?.children || []).includes(label)).length, 0, `${label} 应收起`)
+  }
+  noRenderErrors(H)
+})
+
+test('原文来源下拉有四档，能选到「两个都存」', async () => {
+  const routes = routesFor({ restrict: true, allow: ['web_search'] })
+  const H = mount(routes)
+  await H.settle()
+  await H.click('记忆')
+  const sel = H.find((n) => n.type === 'select' && (n.props?.children || []).some((c) => c?.props?.value === 'both'))[0]
+  assert.ok(sel, '原文来源下拉要有 both 选项')
+  assert.deepEqual(sel.props.children.map((c) => c.props.value), ['auto', 'native', 'trillion', 'both'])
+  noRenderErrors(H)
+})
+
+test('旧房检索：一条原文都没有时说明是空档案，不是坏了', async () => {
+  const routes = routesFor({ restrict: true, allow: ['web_search'] })
+  routes['GET /archive/rooms'] = { body: { ok: true, rooms: [], frames: 0, enabled: false } }
+  const H = mount(routes)
+  await H.settle()
+  await H.click('记忆')
+  await H.click('旧房检索')
+  const text = H.texts().join('')
+  assert.match(text, /档案现在关着/)
+  assert.match(text, /不补以前的对话/)
+  noRenderErrors(H)
+})
+
