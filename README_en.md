@@ -58,6 +58,8 @@
 
 ## 🚀 Quick Start
 
+Use a DSH desktop or web profile. Host upgrades, expired sign-ins, adapter contracts, and the local source smoke are documented in [Host Wiring (Chinese)](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md).
+
 `dsh-fish` runs inside a **DSH** profile with **zero third-party runtime dependencies** (optional local `ffmpeg` enables 9-frame video snapshots; degrades gracefully to text & subtitles otherwise).
 
 ```bash

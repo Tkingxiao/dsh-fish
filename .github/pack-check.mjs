@@ -50,6 +50,7 @@ const REQUIRED = [
   'tools/',
   // 1.0.2 起文档随包发出：README 里教人打开 docs/，装到本机的人就得真有这几篇。
   'docs/',
+  'docs/宿主适配与接线.md',
   // 1.1.8 起逐版发布说明搬进 docs/releases/，README 也指过去；包里必须有这一层和索引。
   'docs/releases/',
   'docs/releases/README.md',
