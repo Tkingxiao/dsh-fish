@@ -1,6 +1,9 @@
 // 档案 Provider / 旧会话导入的边界测试。
 // 为什么单独测：导入会一次写很多轮，且 provider 选错会写第二份原文；
 // 这里不碰真实 ~/.dsh/sessions，只用临时 root 和明确 provider。
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fsp from 'node:fs/promises'
@@ -18,8 +21,14 @@ import {
   resolveArchiveProvider,
   archiveProviderInfo,
 } from '../lib/archive-provider.js'
-import { importSession, importSessions, startImportJob, getImportJob, cancelImportJob, listImportCandidates } from '../lib/archive-import.js'
-import { searchFrames } from '../lib/archive.js'
+import { importSession, importSessions, startImportJob, getImportJob, cancelImportJob, listImportCandidates, importClosedRoom } from '../lib/archive-import.js'
+import { appendFrame, listFrameFiles, readBatches, roomTable, searchFrames } from '../lib/archive.js'
+import { repairArchive } from '../lib/archive-repair.js'
+import { unwrapSayTask } from '../lib/archive-say-task.js'
+import { loadConfig } from '../lib/settings.js'
+
+const execFileAsync = promisify(execFile)
+const CLI = fileURLToPath(new URL('../scripts/archive-import.mjs', import.meta.url))
 
 async function tempRoot() {
   return fsp.mkdtemp(join(os.tmpdir(), 'fish-archive-import-'))
@@ -29,7 +38,7 @@ async function writeConfig(root, patch) {
   await fsp.writeFile(join(root, 'config.json'), JSON.stringify(patch), 'utf8')
 }
 
-test('provider：native 明确可用，trillion 明确未接', async () => {
+test('provider：native 明确可用；trillion 只读，没找到代理时说明原因', async () => {
   const root = await tempRoot()
   try {
     clearArchiveProviderCache()
@@ -39,8 +48,11 @@ test('provider：native 明确可用，trillion 明确未接', async () => {
 
     const trillion = await resolveArchiveProvider(root, { archive: { provider: PROVIDER_TRILLION } })
     assert.equal(trillion.id, PROVIDER_TRILLION)
-    assert.equal(trillion.available, false)
-    assert.match(trillion.reason, /还没接上/)
+    // 测试机可能真的装着 trillion；这里只断言“不会退回 native”，
+    // 可用时必须是只读账本，不可用时必须说清是代理状态没找到。
+    assert.match(trillion.reason, /trillion|代理/)
+    if (trillion.available) assert.match(trillion.reason, /只读|账本/)
+    else assert.match(trillion.reason, /没找到|代理/)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
@@ -72,7 +84,7 @@ test('providerInfo 返回 id/label/available/reason 与选择状态', async () =
 test('导入保留旧会话里的 scene/speaker/identity', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
-    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
+    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE, includeGroup: true } })
     const file = join(root, 'one.zstd')
     const raw = [
       { type: 'turn/start', time: 1764700000000 },
@@ -109,6 +121,63 @@ test('导入保留旧会话里的 scene/speaker/identity', { skip: ZSTD_SKIP }, 
   }
 })
 
+test('CLI 导入写批次记录，设置页能看到导过谁、失败为什么', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
+    const file = join(root, 'cli.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764700000000 },
+      {
+        type: 'user/message',
+        time: 1764700000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '今天翻到一张旧照片。' }] } },
+      },
+      { type: 'turn/end', time: 1764700000003, seq: 9 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const { stdout, stderr } = await execFileAsync(process.execPath, [CLI, '--root', root, '--session', 'sess-cli', '--file', file, '--scene', 'desk'])
+    const rows = JSON.parse(stdout)
+    assert.equal(rows[0].ok, true)
+    assert.equal(rows[0].imported, 1)
+    const batches = Object.values(await readBatches(root))
+    assert.equal(batches.length, 1)
+    assert.equal(batches[0].via, 'cli')
+    assert.equal(batches[0].status, 'done')
+    assert.equal(batches[0].sessions[0].sessionId, 'sess-cli')
+    assert.equal(batches[0].imported, 1)
+    assert.match(stderr, /批次：ibc_/)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('CLI --dry-run=false 真的写盘，不再被布尔开关当成预检', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
+    const file = join(root, 'cli-false.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764701000000 },
+      {
+        type: 'user/message',
+        time: 1764701000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '预检关掉也要写。' }] } },
+      },
+      { type: 'turn/end', time: 1764701000002, seq: 10 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const { stdout } = await execFileAsync(process.execPath, [CLI, '--root', root, '--session', 'sess-cli-false', '--file', file, '--scene', 'desk', '--dry-run=false'])
+    const rows = JSON.parse(stdout)
+    assert.equal(rows[0].ok, true)
+    assert.equal(rows[0].imported, 1)
+    const found = await searchFrames(root, { query: '预检关掉也要写' })
+    assert.equal(found.rows.length, 1)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 test('导入可按批指定来源，不把整批都当成主人', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
@@ -134,8 +203,24 @@ test('导入可按批指定来源，不把整批都当成主人', { skip: ZSTD_S
     const found = await searchFrames(root, { query: '转述' })
     const row = found.rows[0]
     assert.equal(row.scene, 'external')
+    // 帧级 identity 也要跟场次一致，否则 identity=other 的检索查不到这帧。
+    assert.equal(row.identity, 'other')
     assert.equal(row.turns[0].role, 'other')
     assert.equal(row.turns[0].identity, 'other')
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('截断的 zstd 会话报失败，不伪装成导入 0 条成功', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const file = join(root, 'broken.zstd')
+    await fsp.writeFile(file, Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), Buffer.from('not a frame')]))
+    const r = await importSession(root, 'sess-broken', { file })
+    assert.equal(r.ok, false)
+    assert.match(r.error, /读不出来/)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
@@ -292,6 +377,173 @@ test('档案没开时单会话导入报失败，不谎报 0 帧成功', { skip: 
   }
 })
 
+test('导入解掉 say.js 的任务包装：只留正文，包装不污染原话', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const file = join(root, 'wrapped.zstd')
+    const wrapped = [
+      '## 这次',
+      '',
+      '## 他跟你说话了',
+      '',
+      '今天翻到一张旧照片。',
+      '',
+      '先把话回给他。',
+      '只写你自己说的话，不要提这行以外的设定。',
+    ].join('\n')
+    const raw = [
+      { type: 'turn/start', time: 1764700000000 },
+      {
+        type: 'user/message',
+        time: 1764700000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: wrapped }] } },
+      },
+      { type: 'turn/end', time: 1764700000002 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const one = await importSession(root, 'sess-wrapped', { file })
+    assert.equal(one.imported, 1)
+    const hit = await searchFrames(root, { query: '今天翻到一张旧照片' })
+    assert.equal(hit.rows.length, 1)
+    const frameText = (hit.rows[0].turns || []).map((t) => t.text).join('\n')
+    assert.equal(frameText, '今天翻到一张旧照片。')
+    assert.equal((await searchFrames(root, { query: '这次' })).rows.length, 0)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('旧房默认书房：开关打开才把无来源的消息标成主人', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const make = async (name, text) => {
+      const file = join(root, name)
+      const raw = [
+        { type: 'turn/start', time: 1764700000000 },
+        {
+          type: 'user/message',
+          time: 1764700000001,
+          data: { message: { source: { kind: 'user' }, content: [{ type: 'text', text }] } },
+        },
+        { type: 'turn/end', time: 1764700000002 },
+      ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+      await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+      return file
+    }
+    const first = await importSession(root, 'sess-old-a', { file: await make('a.zstd', '苹果派。') })
+    assert.equal(first.ok, true)
+    let hit = await searchFrames(root, { query: '苹果派' })
+    assert.equal(hit.rows.length, 1)
+    assert.equal(hit.rows[0].scene, 'unknown')
+
+    await writeConfig(root, { archive: { enabled: true, provider: 'native', oldImportAsDesk: true } })
+    const second = await importSession(root, 'sess-old-b', { file: await make('b.zstd', '香蕉船。') })
+    assert.equal(second.ok, true)
+    hit = await searchFrames(root, { query: '香蕉船' })
+    assert.equal(hit.rows.length, 1)
+    assert.equal(hit.rows[0].scene, 'desk')
+    assert.equal(hit.rows[0].identity, 'owner')
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('迁移旧档案：dry-run 不改盘，apply 解包装并备份，重复跑不再改', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const wrapped = ['## 这次', '', '## 他跟你说话了', '', '该保留的正文。', '', '先把话回给他。'].join('\n')
+    // 模拟升级前已经导进来的旧帧：appendFrame 原样存，不走导入解包装。
+    await appendFrame(root, { sessionId: 'sess-migrate', ts: 1764700000000, text: wrapped, source: 'import' })
+
+    const framesBefore = await listFrameFiles(root)
+    const before = await fsp.readFile(framesBefore[0], 'utf8')
+    const dry = await repairArchive(root, { dryRun: true, unwrap: true, scene: 'desk', source: 'import' })
+    assert.equal(dry.changed, 1)
+    assert.equal(await fsp.readFile(framesBefore[0], 'utf8'), before)
+
+    const applied = await repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import' })
+    assert.equal(applied.ok, true)
+    assert.equal(applied.changed, 1)
+    assert.ok(applied.backupDir)
+    const after = await fsp.readFile(framesBefore[0], 'utf8')
+    assert.equal(after.includes('## 这次'), false)
+    assert.equal(after.includes('该保留的正文。'), true)
+    const again = await repairArchive(root, { dryRun: true, unwrap: true, scene: 'desk', source: 'import' })
+    assert.equal(again.changed, 0)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('导入旧房不把 lastAt 拉回过去', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const live = 1764800000000
+    await appendFrame(root, { sessionId: 's-live', ts: live, text: '刚才说的话。' })
+    const file = join(root, 'older.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764700000000 },
+      {
+        type: 'user/message',
+        time: 1764700000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '很久以前的话。' }] } },
+      },
+      { type: 'turn/end', time: 1764700000002 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    await importSession(root, 's-old', { file })
+    const st = JSON.parse(await fsp.readFile(join(root, 'archive', 'state.json'), 'utf8'))
+    assert.equal(st.lastAt, live)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('纯图片占位不算他说过的话', () => {
+  const raw = '## 这次\n\n## 他跟你说话了\n\n（他没写字，只发了张图。）\n\n先把话回给他。\n只写你自己说的话。'
+  assert.equal(unwrapSayTask(raw), '')
+  assert.equal(unwrapSayTask('## 这次\n\n## 他跟你说话了\n\n（只发了图。）\n\n回一句给群里。'), '')
+})
+
+test('1.0.x 旧消息包着整段身份提示：剥掉身份段和 growth_commit 说明', () => {
+  const raw = [
+    '## 你是谁',
+    '你是鱼。',
+    '',
+    '## 这次',
+    '## 他跟你说话了',
+    '',
+    '今天有点累，随便说句话就行',
+    '',
+    '（你想回就回。可以用 growth_commit 把你想说的留下来；不想说也可以不说。）',
+    '',
+    '你有一个工具 growth_commit，用来把说出的话留下来。',
+    '它只能新增，不能修改或删除。',
+  ].join('\n')
+  assert.equal(unwrapSayTask(raw), '今天有点累，随便说句话就行')
+  // 没有正文的旧消息（例如只发图或乱码）：整轮跳过，不把身份段当原话。
+  const empty = ['## 你是谁', '你是鱼。', '', '## 这次', '## 他跟你说话了', '', '（你想回就回。可以用 growth_commit 记。）'].join('\n')
+  assert.equal(unwrapSayTask(empty), '')
+})
+
+test('旧房默认书房是个显式开关：默认关，只有写 true 才开', async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    let { config } = await loadConfig(root)
+    assert.equal(config.archive.oldImportAsDesk, false)
+    await writeConfig(root, { archive: { enabled: true, provider: 'native', oldImportAsDesk: true } })
+    ;({ config } = await loadConfig(root))
+    assert.equal(config.archive.oldImportAsDesk, true)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 test('同一份会话导两次：第二次只报重复，不算失败', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {
@@ -316,6 +568,198 @@ test('同一份会话导两次：第二次只报重复，不算失败', { skip: 
     assert.equal(second.skipped, 1)
     const found = await searchFrames(root, { query: '只该记一遍' })
     assert.equal(found.rows.length, 1)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+test('换房自动归档：只补实时写帧之后的尾巴，不开新帧重复整间房', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const live = 1764900000000
+    // 实时帧已经记过第一轮（hostSeq=7），换房时不该再导一遍。
+    await appendFrame(root, { sessionId: 's-rotate', ts: live, text: '实时说过的话。', hostSeq: 7 })
+    const file = join(root, 'rotate.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764800000000 },
+      {
+        type: 'user/message',
+        time: 1764800000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '实时说过的话。' }] } },
+      },
+      { type: 'assistant/message', time: 1764800000002, data: { message: { content: [{ type: 'text', text: '嗯。' }] } } },
+      { type: 'turn/end', time: 1764800000003, seq: 7 },
+      { type: 'turn/start', time: 1764800001000 },
+      {
+        type: 'user/message',
+        time: 1764800001001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '补进来的尾巴。' }] } },
+      },
+      { type: 'turn/end', time: 1764800001003, seq: 9 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const res = await importClosedRoom(root, 's-rotate', { file })
+    assert.equal(res.ok, true)
+    assert.equal(res.imported, 1)
+    assert.equal(res.skipped, 1)
+    const first = await searchFrames(root, { query: '实时说过的话' })
+    assert.equal(first.rows.length, 1)
+    const tail = await searchFrames(root, { query: '补进来的尾巴' })
+    assert.equal(tail.rows.length, 1)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('实时帧写过的房再手动导入：按宿主 seq 跳过，不在档案里多一条', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const ts = 1764900000000
+    await appendFrame(root, { sessionId: 's-live-again', ts, text: '实时说过的话。', hostSeq: 7 })
+    const file = join(root, 'live-again.zstd')
+    const raw = [
+      { type: 'turn/start', time: ts },
+      {
+        type: 'user/message',
+        time: ts + 1,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '实时说过的话。' }] } },
+      },
+      { type: 'turn/end', time: ts + 2, seq: 7 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const res = await importSession(root, 's-live-again', { file })
+    assert.equal(res.ok, true)
+    assert.equal(res.imported, 0)
+    assert.equal(res.skipped, 1)
+    const found = await searchFrames(root, { query: '实时说过的话' })
+    assert.equal(found.rows.length, 1)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('换房自动归档：宿主 id 带 session- 前缀时，实时轮次也按 seq 跳过', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const hostSid = 'session-rotate-host-0001'
+    const base = 1764900000000
+    for (let i = 1; i <= 3; i++) {
+      await appendFrame(root, { sessionId: hostSid, ts: base + i * 1000, text: `原话${i}`, hostSeq: 100 + i * 4 })
+    }
+    const dir = join(root, hostSid)
+    await fsp.mkdir(dir, { recursive: true })
+    const file = join(dir, 'session.v4.jsonl.zstd')
+    const raw = []
+    for (let i = 1; i <= 3; i++) {
+      raw.push(
+        { type: 'turn/start', time: base + i * 1000 },
+        {
+          type: 'user/message',
+          time: base + i * 1000 + 1,
+          data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: `原话${i}` }] } },
+        },
+        { type: 'turn/end', time: base + i * 1000 + 2, seq: 100 + i * 4 },
+      )
+    }
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw.map((x) => JSON.stringify(x)).join('\n') + '\n')))
+    const res = await importClosedRoom(root, hostSid, { file })
+    assert.equal(res.ok, true)
+    assert.equal(res.imported, 0)
+    assert.equal(res.skipped, 3)
+    const found = await searchFrames(root, { query: '原话' })
+    assert.equal(found.rows.length, 3)
+    const rooms = await roomTable(root)
+    assert.equal(rooms.length, 1)
+    assert.equal(rooms[0].sessionId, hostSid)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('换房自动归档：channels 用宿主 id 时，群房仍然按 includeGroup 拦住', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native', includeGroup: false } })
+    const hostSid = 'session-group-host-0002'
+    await fsp.writeFile(join(root, 'channels.json'), JSON.stringify({
+      v: 1,
+      list: [{ key: 'qq:1', scene: 'group', sessionId: hostSid }],
+    }))
+    const dir = join(root, hostSid)
+    await fsp.mkdir(dir, { recursive: true })
+    const file = join(dir, 'session.v4.jsonl.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764900000000 },
+      {
+        type: 'user/message',
+        time: 1764900000001,
+        data: { message: { source: { kind: 'user', scene: 'group', speakerName: '阿留' }, content: [{ type: 'text', text: '群里说的话' }] } },
+      },
+      { type: 'turn/end', time: 1764900000002, seq: 8 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const res = await importClosedRoom(root, hostSid, { file })
+    assert.equal(res.skipped, 'group-off')
+    assert.equal((await searchFrames(root, { query: '群里说的话' })).rows.length, 0)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('手动导入群房也认「包含群聊」开关，不让显式导入绕过隐私闸门', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native', includeGroup: false } })
+    const sid = 'sess-group-manual'
+    await fsp.writeFile(join(root, 'channels.json'), JSON.stringify({
+      v: 1,
+      list: [{ key: 'qq:9', scene: 'group', sessionId: sid }],
+    }))
+    const file = join(root, 'group-manual.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764910000000 },
+      {
+        type: 'user/message',
+        time: 1764910000001,
+        data: { message: { source: { kind: 'user', scene: 'group', speakerName: '阿留' }, content: [{ type: 'text', text: '手动也不该进来。' }] } },
+      },
+      { type: 'turn/end', time: 1764910000002, seq: 9 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const auto = await importSession(root, sid, { file })
+    assert.equal(auto.ok, false)
+    assert.match(String(auto.error), /包含群聊/)
+    const explicit = await importSession(root, sid, { file, scene: 'group' })
+    assert.equal(explicit.ok, false)
+    const found = await searchFrames(root, { query: '手动也不该进来' })
+    assert.equal(found.rows.length, 0)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('换房自动归档：档案关着就跳过，不硬写', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: false, provider: 'native' } })
+    const file = join(root, 'off-rotate.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764800000000 },
+      {
+        type: 'user/message',
+        time: 1764800000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '不该进档案。' }] } },
+      },
+      { type: 'turn/end', time: 1764800000002, seq: 3 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const res = await importClosedRoom(root, 's-off', { file })
+    assert.equal(res.ok, true)
+    assert.equal(res.skipped, 'disabled')
+    const found = await searchFrames(root, { query: '不该进档案' })
+    assert.equal(found.rows.length, 0)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }

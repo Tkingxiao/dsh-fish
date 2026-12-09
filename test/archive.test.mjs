@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
-import { appendFrame, archiveDoctor, archiveExportManifest, archivePaths, archiveReadScope, archiveUsage, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
+import { appendFrame, archiveDoctor, archiveExportManifest, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
 import { mutateJson, readJson, writeAtomic } from '../lib/store.js'
 
 async function tmpRoot() {
@@ -37,6 +37,25 @@ test('帧和索引记宿主 turn/end 的 seq，和档案自己的 seq 分开', a
   assert.equal(idx.entries[1].originSeq, 0)
 })
 
+test('identity=her 找含她回合的帧，owner 仍按帧级身份收', async () => {
+  const root = await tmpRoot()
+  const ts = Date.parse('2026-12-08T11:00:00+08:00')
+  await appendFrame(root, {
+    sessionId: 's1',
+    ts,
+    scene: 'desk',
+    text: '他问她答。',
+    turns: [
+      { role: 'owner', identity: 'owner', speaker: '他', text: '今天吃什么' },
+      { role: 'her', identity: 'her', speaker: '她', text: '随便。' },
+    ],
+  })
+  const her = await searchFrames(root, { query: '随便', identity: 'her' })
+  assert.equal(her.rows.length, 1)
+  const owner = await searchFrames(root, { query: '今天吃什么', identity: 'owner' })
+  assert.equal(owner.rows.length, 1)
+})
+
 test('写 frame、建索引、按词翻到', async () => {
   const root = await tmpRoot()
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
@@ -50,6 +69,24 @@ test('写 frame、建索引、按词翻到', async () => {
   assert.equal(found.rows.length, 1)
   assert.match(found.rows[0].text, /看海/)
   assert.match(renderArchive(found), /对话原文，不是当前判断/)
+})
+
+test('默认只摆 3 条，明确想多看时最多 10 条', async () => {
+  const root = await tmpRoot()
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  for (let i = 1; i <= 12; i++) {
+    await appendFrame(root, { sessionId: 's-limit', ts: ts + i * 1000, text: `海风第${i}次。` })
+  }
+  const def = await searchFrames(root, { query: '海风', now: ts + 86400000 })
+  assert.equal(def.rows.length, 3)
+  assert.equal(def.total, 12)
+  const ten = await searchFrames(root, { query: '海风', limit: 10, now: ts + 86400000 })
+  assert.equal(ten.rows.length, 10)
+  assert.equal(ten.limit, 10)
+  // 再大也不给：一次倒太多会把最相关的那几条淹掉。
+  const capped = await searchFrames(root, { query: '海风', limit: 50, now: ts + 86400000 })
+  assert.equal(capped.rows.length, 10)
+  assert.match(renderArchive(def), /真想多看时把 limit 给到 10/)
 })
 
 test('expand 取同会话前后一轮，不跨会话', async () => {
@@ -199,6 +236,55 @@ test('按日期窗口筛 frame', async () => {
   const only = await searchFrames(root, { query: '这句', since: b - 3600000, until: b + 3600000 })
   assert.equal(only.rows.length, 1)
   assert.match(only.rows[0].text, /今天这句/)
+})
+
+test('只给日期、不给词时也按日期翻，不退回最近', async () => {
+  const root = await tmpRoot()
+  const old = Date.parse('2026-11-08T21:00:00+08:00')
+  await appendFrame(root, { sessionId: 's1', ts: old, text: '十一月初八那晚的话。' })
+  await appendFrame(root, { sessionId: 's1', ts: old + 3 * 86400000, text: '三天后的话。' })
+  const only = await searchFrames(root, { since: old - 3600000, until: old + 3600000 })
+  assert.equal(only.rows.length, 1)
+  assert.match(only.rows[0].text, /十一月初八/)
+  assert.equal(only.total, 1)
+  assert.match(renderArchive(only), /没给词，按时间从近到远摆/)
+})
+
+test('days 和 from 一起给时取更晚的起点，不让 days 盖掉 from', async () => {
+  const root = await tmpRoot()
+  const now = Date.parse('2026-12-07T10:00:00+08:00')
+  await appendFrame(root, { sessionId: 's-both', ts: now - 10 * 86400000, text: '十天前的话。' })
+  await appendFrame(root, { sessionId: 's-both', ts: now - 3 * 86400000, text: '三天前的话。' })
+  // days=30 会把起点拉到 30 天前；from 只允许最近 5 天。两者取交集，只剩三天前那条。
+  const found = await searchFrames(root, {
+    query: '的话',
+    days: 30,
+    since: now - 5 * 86400000,
+    now,
+  })
+  assert.equal(found.total, 1)
+  assert.match(found.rows[0].text, /三天前/)
+})
+
+test('空档案说人话，不摆 1970 占位', () => {
+  const text = renderArchive({ rows: [], total: 0, latestAt: 0, until: Date.now() })
+  assert.match(text, /还没记下任何对话原文/)
+  assert.doesNotMatch(text, /1970/)
+})
+
+test('offset 能接着翻，total 仍是全量', async () => {
+  const root = await tmpRoot()
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  for (const [i, text] of ['翻页甲。', '翻页乙。', '翻页丙。'].entries()) {
+    await appendFrame(root, { sessionId: 's-page', ts: ts + i * 1000, text })
+  }
+  const first = await searchFrames(root, { query: '翻页', limit: 1, now: ts + 86400000 })
+  const second = await searchFrames(root, { query: '翻页', limit: 1, offset: 1, now: ts + 86400000 })
+  assert.equal(first.total, 3)
+  assert.equal(second.total, 3)
+  assert.equal(second.offset, 1)
+  assert.notEqual(second.rows[0].id, first.rows[0].id)
+  assert.match(renderArchive(second), /还有 1 条没摆出来/)
 })
 
 test('frame 带说话人时按角色渲染，不把两个人揉成一段', async () => {
@@ -528,9 +614,9 @@ test('migrate 备份旧索引并重建到当前版本', async () => {
   const dry = await migrateArchive(root, { dryRun: true })
   assert.equal(dry.changed, true)
   const got = await migrateArchive(root)
-  assert.equal(got.to, 4)
+  assert.equal(got.to, 5)
   assert.ok(fs.existsSync(got.backup))
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).v, 4)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).v, 5)
 })
 
 test('导出清单逐文件带 sha256，能核对导出包', async () => {
@@ -726,4 +812,52 @@ test('零命中时明说封存的旧会话要先导入', () => {
   const text = renderArchive({ rows: [], total: 0, latestAt: Date.parse('2026-12-07T05:00:00+08:00') })
   assert.match(text, /旧会话/)
   assert.match(text, /导入/)
+})
+
+test('her_archive 按宿主约定收 (args, exec)：词真的进了检索', async () => {
+  const root = await tmpRoot()
+  const ts = Date.parse('2026-12-08T09:00:00+08:00')
+  await appendFrame(root, { sessionId: 's1', ts, text: '安灵雨今天来过。' })
+  await appendFrame(root, { sessionId: 's1', ts: ts + 60000, text: '今天天气不错。' })
+  const defs = []
+  const ctx = { tools: { register(def) { defs.push(def); return () => {} } } }
+  registerArchive(ctx, { root, enabled: true })
+  try {
+    const exec = { agent: { session: { id: 's1', header: { cwd: root } } } }
+    const call = (args) => defs[0].execute(args, exec)
+    const hit = await call({ query: '安灵雨', limit: 5 })
+    assert.equal(hit.ok, true)
+    assert.equal(hit.total, 1)
+    assert.match(hit.text, /安灵雨/)
+    const miss = await call({ query: 'qqzzxx', limit: 5 })
+    assert.equal(miss.total, 0)
+  } finally {
+    disposeArchive()
+  }
+})
+
+test('清空档案库删原文与派生状态，保留配置、锁，且可重复调用', async () => {
+  const root = await tmpRoot()
+  const ts = Date.parse('2026-12-09T10:00:00+08:00')
+  await appendFrame(root, { sessionId: 's1', ts, text: '清空前的一轮。' })
+  await appendFrame(root, { sessionId: 's1', ts: ts + 1000, text: '清空前的第二轮。' })
+  await setBatchStatus(root, 'batch-1', { status: 'done' })
+  assert.equal(fs.existsSync(archivePaths(root).frames), true)
+  const res = await clearArchive(root)
+  assert.equal(res.ok, true)
+  assert.equal(res.frames, 2)
+  assert.equal(res.sessions, 1)
+  assert.equal(fs.existsSync(archivePaths(root).frames), false)
+  assert.equal(fs.existsSync(archivePaths(root).state), false)
+  assert.equal(fs.existsSync(archivePaths(root).index), false)
+  assert.equal(fs.existsSync(archivePaths(root).batches), false)
+  assert.equal(fs.existsSync(join(root, 'config.json')), true)
+  assert.equal(fs.existsSync(archiveWriterPath(root)), true, '别的实例还在写时靠这把锁判断，不能一起删')
+  const idx = await rebuildIndex(root)
+  assert.equal(idx.frameCount, 0)
+  const hits = await searchFrames(root, { query: '清空前' })
+  assert.equal(hits.total, 0)
+  const again = await clearArchive(root)
+  assert.equal(again.ok, true)
+  assert.equal(again.frames, 0)
 })
