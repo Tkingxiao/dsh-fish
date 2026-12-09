@@ -146,7 +146,7 @@
 
 ### 3. 检查更新与平滑升级
 
-- 打开 **设置 → 大肥鱼 → 插件 → 检查更新**（仅在点击按钮那一刻并发查询 npm / npmmirror / GitHub 版本源，平时绝不后台联网）。
+  - 打开 **设置 → 大肥鱼 → 插件**，选择更新通道后点 **检查更新**。默认 `release` 只检查 GitHub 最新正式 Release，排除草稿、预发布、普通 tag 和主分支提交；`beta` 跟随主分支普通 commit，以完整 SHA 判断更新，即使包版本号没变也能更新。通道可随时切换，切回 `release` 后可重装正式版本；切换会作废旧通道已准备的下载。只在点击检查/下载时联网。
 - 查到新版后点 **「下载 vX」→「现在重启并安装」**，经两次确认后由后台静默脚本（`wscript //B`，不弹黑框）等待宿主退出、换包校验、失败自动回滚并重拉起应用，日志保存在 `~/.dsh-fish/updates/last.log`。`link:` / `file:` 开发版与非桌面版会自动拒绝覆盖以保护源码。
 
 <details>
@@ -156,7 +156,7 @@
 
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
-| npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 检查更新 → 下载 → 重启安装 | 自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
+  | npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 安装正式发布对应的 npm 包，beta 锁定完整 commit；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
 | `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
@@ -376,6 +376,8 @@
 ---
 
 ## 🧩 仓库结构、测试与插件扩展
+
+日常记忆可在设置中切换到已识别的 MemU；也可以在 MemU 设置中确认一次，让两边自动连接。连接迁入、断开迁回都先保存并校验备份，再校验目标，最后删除源端日常记忆，只保留一份活动记忆。成长事件账本、身份行为和原文档案继续独立保留；迁移失败时暂停记忆服务并支持重试。其他记忆插件可按 [记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 注册完整能力，不需要照插件名逐个适配。
 
 ```text
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，

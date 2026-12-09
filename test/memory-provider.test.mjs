@@ -25,6 +25,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     const service = { manifest, registerConsumer(value) {
       descriptor = value
       return { manifest, status: () => ({ connected }), bindSession: async () => {}, releaseSession() {},
+        read: async () => ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
         transfer: { exportSnapshot: () => snapshot, backup: async () => 'provider-backup', freeze: async () => { connected = false },
           stage: async value => { snapshot = value; return { hash: hash(value), count: value.entries.length } },
           activate: async () => { connected = true; await descriptor.setEnabled(true) }, removeSource: async () => { snapshot = null } },
