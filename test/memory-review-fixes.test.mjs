@@ -65,11 +65,18 @@ function fakeService({ failStage = false, counters = {}, backend = 'example.memo
         return { files: [{ name: 'mem-1', entry: { title: '私房话', content: '只有主人该听到的那句' }, content: '只有主人该听到的那句' }] } },
       transfer: {
         freeze: async () => { counters.connected = false },
-        exportSnapshot: () => ({ entries: [] }),
+        exportSnapshot: () => staged || { schema: 'dsh.memory-snapshot', version: 1, ownerId: descriptor.ownerId, entries: [], assets: [], extensions: {} },
         backup: async () => 'provider-backup',
         stage: async snapshot => { if (failStage) throw new Error('target verification failed'); staged = snapshot; return { hash: hash(snapshot), count: snapshot.entries.length } },
-        activate: async () => { counters.connected = true },
-        removeSource: async () => { staged = null },
+        activate: async () => {
+          counters.connected = true
+          await descriptor.setEnabled(true)
+          counters.activationSessions = descriptor.sessions()
+          for (const session of counters.activationSessions) {
+            if (!descriptor.isEnabled() || descriptor.isPaused()) throw new Error(`session cannot bind before commit: ${session.id}`)
+          }
+        },
+        removeSource: async () => { staged = null; await descriptor.setEnabled(false) },
       },
       async project() { return {} },
       dispose() { counters.connected = false },
@@ -119,7 +126,7 @@ test('后端声明的保留工具名被挡在白名单外，私有记忆工具�
   const reserved = [...FISH_TOOLS, 'bash', 'computer_use']
   const names = memoryToolNames(['bash', 'computer_use', 'ops_bash', 'her_recall', 'memu_private_recall', 'bad name'], reserved, ['memu'])
   assert.deepEqual(names, ['memu_private_recall'], '只放行自己命名空间下的私有工具')
-  assert.deepEqual(memoryToolNames(['memu_private_recall'], [], []), ['memu_private_recall'], '没有命名空间信息时不按前缀挡')
+  assert.deepEqual(memoryToolNames(['memu_private_recall'], [], []), [], '没有命名空间信息时不能确认工具归属')
 
   const off = registerMemoryTools('example.memory', ['bash', 'computer_use', 'ops_bash', 'memu_private_recall'], reserved, ['memu'])
   try {
@@ -128,7 +135,7 @@ test('后端声明的保留工具名被挡在白名单外，私有记忆工具�
   } finally { off() }
 })
 
-test('后端不能自己切后端：setEnabled 要主人先选过，真的切换走完整事务', async () => withRoot(async root => {
+test('后端不能自己切后端：setEnabled 只确认事务，真的切换走完整事务', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
@@ -138,10 +145,10 @@ test('后端不能自己切后端：setEnabled 要主人先选过，真的切换
     const descriptor = counters.descriptor
     assert.ok(descriptor, '后端已注册')
     // 主人没选过这个后端：插件自己调 setEnabled(true) 必须被拒，配置一个字都不改。
-    await assert.rejects(descriptor.setEnabled(true), /主人在 fish 设置页确认/)
+    await assert.rejects(descriptor.setEnabled(true), /主人确认/)
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')
 
-    // 主人从设置页选（owner 路径）才真的迁移，并留下完整事务记录。
+    // 主人从设置页确认才真的迁移，并留下完整事务记录。
     await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
     assert.equal((await loadConfig(root)).config.memory.backend, 'example.memory')
     const receipt = await memoryTransferStatus(root)
@@ -149,6 +156,56 @@ test('后端不能自己切后端：setEnabled 要主人先选过，真的切换
     assert.equal(receipt.from, 'native')
     assert.equal(receipt.to, 'example.memory')
   } finally { await disposeService?.(); await dispose?.() }
+}))
+
+test('后端界面确认后可完成迁移，激活回调不会要求另去 fish 确认', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  const service = fakeService({ counters })
+  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    await appendEvent({ type: 'utterance', text: '黄铜望远镜放在柜子里。', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    await counters.descriptor.requestConnection({ enabled: true, confirmed: true })
+    assert.equal(memoryProviderStatus(root).backend, 'example.memory')
+    assert.equal(memoryProviderStatus(root).transfer.phase, 'complete')
+    assert.equal(memoryProviderStatus(root).paused, false)
+    assert.deepEqual(counters.activationSessions, [], '提交前不把会话交给后端立即绑定')
+    assert.equal(counters.descriptor.sessions().length, 1, '提交后恢复可绑定的会话列表')
+    await counters.descriptor.setEnabled(true)
+    await assert.rejects(counters.descriptor.setEnabled(false), /主人确认/)
+
+    await counters.descriptor.requestConnection({ enabled: false, confirmed: true })
+    assert.equal(memoryProviderStatus(root).backend, 'native')
+    assert.equal(memoryProviderStatus(root).paused, false)
+    assert.equal(memoryProviderStatus(root).transfer.phase, 'complete')
+    await counters.descriptor.setEnabled(false)
+    await assert.rejects(counters.descriptor.setEnabled(true), /主人确认/)
+  } finally { await disposeService(); await dispose() }
+}))
+
+test('未确认的连接请求被拒后，setEnabled 不会获得后续迁移权限', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  const service = fakeService({ counters })
+  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    await assert.rejects(setMemoryProvider(root, { backend: 'example.memory', confirmed: false }), /confirmation/)
+    await assert.rejects(counters.descriptor.setEnabled(true), /主人确认/)
+    assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+    assert.equal(await memoryTransferStatus(root), null)
+    await assert.rejects(counters.descriptor.setEnabled('true'), /boolean/)
+  } finally { await disposeService(); await dispose() }
+}))
+
+test('无法从后端名称得到独有命名空间时，不放行它声明的工具', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  const service = fakeService({ counters, backend: 'memory', provider: 'dsh-memory', tools: ['ops_bash', 'pwsh', 'write'] })
+  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    await setMemoryProvider(root, { backend: 'memory', confirmed: true })
+    assert.deepEqual(integrationTools((await loadConfig(root)).config), [])
+  } finally { await disposeService(); await dispose() }
 }))
 
 // ---------------------------------------------------------------- 问题 3
@@ -267,6 +324,26 @@ test('pre-step 注入过受众门：共用会话不摆，自己屋里才摆', as
     const shared = await step(payload, async () => decision)
     assert.equal(shared.messages.length, 1, '共用会话（裁决不是 ownerOnly）不摆')
   } finally { await dispose?.() }
+}))
+
+test('事件触发的自动隐私保护也拦住 pre-step 的私聊记忆注入', async () => withRoot(async root => {
+  const { hooks, dispose, tool } = await boot(root)
+  try {
+    const heard = await appendEvent({ type: 'heard', text: '黄铜望远镜放在柜子里。', who: { id: 'owner' }, via: 'qq', scene: 'desk', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    const seed = (await readEvents(root)).events[0].id
+    await writeFile(dailyFile(root), JSON.stringify({ ownerId: seed, throughEventId: heard.id,
+      snapshot: { schema: 'dsh.memory-snapshot', version: 1, ownerId: seed, entries: [{ id: 'mem-private',
+        entry: { content: heard.text, title: '黄铜望远镜', status: 'active', context: { channelId: 'owner:desk' } } }] } }))
+    const payload = { agent: { session: { header: { id: 'fish-desk' } } } }
+    const decision = { kind: 'enter', messages: [{ id: 'h-private', role: 'user', source: { kind: 'user', clientTimeZone: 'UTC' }, content: [{ type: 'text', text: '望远镜在哪' }] }] }
+    assert.equal((await tool.execute({ query: '望远镜' }, payload)).found, false)
+    assert.equal(await hooks['agent/pre-step'](payload, async () => decision), decision)
+
+    await updateConfig({ privacy: { sharedSession: false } }, root)
+    const allowed = await hooks['agent/pre-step'](payload, async () => decision)
+    assert.equal(allowed.messages.length, 2, '显式关闭隐私保护后仍可注入')
+    assert.match(allowed.messages[1].content[0].text, /黄铜望远镜/)
+  } finally { await dispose() }
 }))
 
 test('宿主 prompt() 送进来的 kind:"user" 来信也要进后端（QQ 私聊的主形态）', async () => withRoot(async root => {
