@@ -8,6 +8,7 @@ import http from 'node:http'
 import os from 'node:os'
 import { join } from 'node:path'
 import { appendFrame, disposeArchive, registerArchive, remoteConversationIds } from '../lib/archive.js'
+import { readTrillionEndpoint } from '../lib/trillion-client.js'
 import { mutateJson, writeAtomic } from '../lib/store.js'
 
 async function withServer(handler, fn) {
@@ -275,10 +276,14 @@ test('群房只在帧里、没有 channels 记录时，trillion 检索也排除�
 
 test('provider=both 只读本地，不请求 trillion', async () => {
   const root = await fsp.mkdtemp(join(os.tmpdir(), 'fish-both-'))
-  const state = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-state-'))
+  const home = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-home-'))
+  const state = join(home, 'state')
+  await fsp.mkdir(state, { recursive: true })
   const old = process.env.TRILLION_HOME
   try {
-    await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, provider: 'both', includeGroup: true } }))
+    // “两个都存”在配置里是 provider=auto + trillionChoice=both；写 provider=both
+    // 会退回 auto 的待选择，测试就测不到两个都存这条路径了。（2026-12-10，阶段 4）
+    await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, provider: 'auto', trillionChoice: 'both', includeGroup: true } }))
     const frames = await appendFrame(root, { sessionId: 's-local', turns: [{ role: 'owner', text: '本地独有的句子' }], ts: 3000 })
     assert.equal(frames.length, 1)
     let searched = 0
@@ -289,7 +294,8 @@ test('provider=both 只读本地，不请求 trillion', async () => {
     }, async (origin) => {
       await fsp.writeFile(join(state, 'proxy-origin'), JSON.stringify({ origin }))
       await fsp.writeFile(join(state, 'history-token'), 'tok')
-      process.env.TRILLION_HOME = state
+      process.env.TRILLION_HOME = home
+      assert.equal(readTrillionEndpoint().discovered, true, '测试前提：trillion 必须被发现，否则退回 native 就测不到 both')
       const defs = []
       const ctx = { tools: { register(def) { defs.push(def); return () => {} } } }
       registerArchive(ctx, { root, enabled: true })
@@ -304,7 +310,7 @@ test('provider=both 只读本地，不请求 trillion', async () => {
     else process.env.TRILLION_HOME = old
     disposeArchive()
     await fsp.rm(root, { recursive: true, force: true })
-    await fsp.rm(state, { recursive: true, force: true })
+    await fsp.rm(home, { recursive: true, force: true })
   }
 })
 
@@ -316,8 +322,14 @@ test('并发 her_archive 各查各的，不串结果', async () => {
     await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, provider: 'trillion', includeGroup: false } }))
     await writeAtomic(join(root, 'channels.json'), JSON.stringify({
       version: 1,
-      list: [{ key: 'k', sessionId: 's1', scene: 'desk', lastAt: '2026-12-09T10:00:00+08:00' }],
+      list: Array.from({ length: 8 }, (_, i) => ({
+        key: `k${i + 1}`,
+        sessionId: `s${i + 1}`,
+        scene: 'desk',
+        lastAt: `2026-12-09T1${i}:00:00+08:00`,
+      })),
     }))
+    const bodies = []
     await withServer((req, res) => {
       let raw = ''
       req.on('data', (c) => { raw += c })
@@ -328,6 +340,7 @@ test('并发 her_archive 各查各的，不串结果', async () => {
           return
         }
         const body = JSON.parse(raw || '{}')
+        bodies.push(body)
         const q = String(body.query || '')
         setTimeout(() => {
           res.writeHead(200, { 'content-type': 'application/json' })
@@ -356,8 +369,10 @@ test('并发 her_archive 各查各的，不串结果', async () => {
       const ctx = { tools: { register(def) { defs.push(def); return () => {} } } }
       registerArchive(ctx, { root, enabled: true })
       const exec = { agent: { session: { header: { cwd: root } } } }
-      const queries = ['一', '二', '三', '四', '五', '六']
+      const queries = ['一', '二', '三', '四', '五', '六', '七', '八']
       const got = await Promise.all(queries.map((q) => defs[0].execute({ query: q, limit: 1 }, exec)))
+      assert.equal(bodies.length, 8)
+      for (const body of bodies) assert.equal(body.conversationIds.length, 8)
       for (let i = 0; i < queries.length; i += 1) {
         assert.equal(got[i].ok, true, got[i].text)
         assert.match(got[i].text, new RegExp(`结果-${queries[i]}`))
@@ -372,6 +387,30 @@ test('并发 her_archive 各查各的，不串结果', async () => {
     disposeArchive()
     await fsp.rm(root, { recursive: true, force: true })
     await fsp.rm(state, { recursive: true, force: true })
+  }
+})
+
+test('固定群房视角也受 includeGroup 约束，不能从 sessionId 漏出去', async () => {
+  const root = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-fixed-group-'))
+  try {
+    await writeAtomic(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [
+        { key: 'desk', sessionId: 's-desk', scene: 'desk' },
+        { key: 'group', sessionId: 's-group', scene: 'group' },
+      ],
+    }))
+    const closed = await remoteConversationIds(root, 'session-s-group', { archive: { includeGroup: false } })
+    assert.deepEqual(closed.ids, [])
+    assert.equal(closed.blocked, 'group')
+    const open = await remoteConversationIds(root, 'session-s-group', { archive: { includeGroup: true } })
+    assert.deepEqual(open.ids, ['s-group'])
+    assert.equal(open.blocked, undefined)
+    // 非群房固定视角照旧只查本房。
+    const desk = await remoteConversationIds(root, 'session-s-desk', { archive: { includeGroup: false } })
+    assert.deepEqual(desk.ids, ['s-desk'])
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
   }
 })
 

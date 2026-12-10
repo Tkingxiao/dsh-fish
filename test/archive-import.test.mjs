@@ -24,7 +24,7 @@ import {
 import { importSession, importSessions, startImportJob, getImportJob, cancelImportJob, listImportCandidates, importClosedRoom } from '../lib/archive-import.js'
 import { appendFrame, listFrameFiles, readBatches, roomTable, searchFrames } from '../lib/archive.js'
 import { repairArchive } from '../lib/archive-repair.js'
-import { unwrapSayTask } from '../lib/archive-say-task.js'
+import { hasSayTask, unwrapSayTask } from '../lib/archive-say-task.js'
 import { loadConfig } from '../lib/settings.js'
 
 const execFileAsync = promisify(execFile)
@@ -55,6 +55,32 @@ test('provider：native 明确可用；trillion 只读，没找到代理时说�
     else assert.match(trillion.reason, /没找到|代理/)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('provider：有 proxy-origin、没 history-token 时提示历史入口没开', async () => {
+  const root = await tempRoot()
+  const home = await tempRoot()
+  const oldHome = process.env.TRILLION_HOME
+  const oldXdg = process.env.XDG_STATE_HOME
+  try {
+    await fsp.mkdir(join(home, 'state'), { recursive: true })
+    await fsp.writeFile(join(home, 'state', 'proxy-origin'), JSON.stringify({ origin: 'http://127.0.0.1:18888' }))
+    process.env.TRILLION_HOME = home
+    process.env.XDG_STATE_HOME = join(home, 'xdg-empty')
+    clearArchiveProviderCache()
+    const p = await resolveArchiveProvider(root, { archive: { provider: PROVIDER_TRILLION } })
+    assert.equal(p.id, PROVIDER_TRILLION)
+    assert.equal(p.available, false)
+    assert.match(p.reason, /history-token|历史入口/)
+  } finally {
+    if (oldHome === undefined) delete process.env.TRILLION_HOME
+    else process.env.TRILLION_HOME = oldHome
+    if (oldXdg === undefined) delete process.env.XDG_STATE_HOME
+    else process.env.XDG_STATE_HOME = oldXdg
+    clearArchiveProviderCache()
+    await fsp.rm(root, { recursive: true, force: true })
+    await fsp.rm(home, { recursive: true, force: true })
   }
 })
 
@@ -467,6 +493,7 @@ test('迁移旧档案：dry-run 不改盘，apply 解包装并备份，重复跑
     const applied = await repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import' })
     assert.equal(applied.ok, true)
     assert.equal(applied.changed, 1)
+    assert.equal(applied.remainingWrapped, 0)
     assert.ok(applied.backupDir)
     const after = await fsp.readFile(framesBefore[0], 'utf8')
     assert.equal(after.includes('## 这次'), false)
@@ -477,6 +504,53 @@ test('迁移旧档案：dry-run 不改盘，apply 解包装并备份，重复跑
     await fsp.rm(root, { recursive: true, force: true })
   }
 })
+
+test('迁移修补后 lastAt 取全档最大帧时间，而不是只看改过的帧', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const oldTs = 1764700000000
+    const liveTs = 1764800000000
+    await appendFrame(root, { sessionId: 's-live', ts: liveTs, text: '实时里最新的一句话。' })
+    const wrapped = ['## 这次', '', '## 他跟你说话了', '', '旧的正文。', '', '先把话回给他。'].join('\n')
+    await appendFrame(root, { sessionId: 's-old', ts: oldTs, text: wrapped, source: 'import' })
+    // 模拟 1.3.1 的残留：state.lastAt 被迁移/导入留在旧值，而帧已经更新到 liveTs。
+    const statePath = join(root, 'archive', 'state.json')
+    const st = JSON.parse(await fsp.readFile(statePath, 'utf8'))
+    st.lastAt = oldTs
+    await fsp.writeFile(statePath, JSON.stringify(st, null, 2), 'utf8')
+
+    const applied = await repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import' })
+    assert.equal(applied.ok, true)
+    assert.equal(applied.remainingWrapped, 0)
+    const after = JSON.parse(await fsp.readFile(statePath, 'utf8'))
+    assert.equal(after.lastAt, liveTs)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('apply 没有改帧也把 lastAt 修到全档最大值', async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const liveTs = 1764810000000
+    await appendFrame(root, { sessionId: 's-live-2', ts: liveTs, text: '没有包装的实时帧。' })
+    const statePath = join(root, 'archive', 'state.json')
+    const st = JSON.parse(await fsp.readFile(statePath, 'utf8'))
+    st.lastAt = 1764700000000
+    await fsp.writeFile(statePath, JSON.stringify(st, null, 2), 'utf8')
+
+    const applied = await repairArchive(root, { dryRun: false, unwrap: true, source: 'import' })
+    assert.equal(applied.ok, true)
+    assert.equal(applied.changed, 0)
+    const after = JSON.parse(await fsp.readFile(statePath, 'utf8'))
+    assert.equal(after.lastAt, liveTs)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 
 test('导入旧房不把 lastAt 拉回过去', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
@@ -501,6 +575,44 @@ test('导入旧房不把 lastAt 拉回过去', { skip: ZSTD_SKIP }, async () => 
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
+})
+
+test('旧格式把尾行和 growth_commit 说明拼在同一行：按行首截断', () => {
+  const raw = [
+    '## 这次',
+    '',
+    '## 他跟你说话了',
+    '',
+    'hi',
+    '哈喽',
+    '先把话回给他。回完了，如果这一轮里有什么是你自己想留下的，再用 growth_commit 记下来——不回也不记，也可以。',
+  ].join('\n')
+  assert.equal(unwrapSayTask(raw), 'hi\n哈喽')
+  assert.equal(hasSayTask(raw), true)
+  assert.equal(hasSayTask('hi\n哈喽'), false)
+})
+
+test('已被本地脚本剥掉标题、只剩尾行的旧帧也能再剥', () => {
+  const raw = [
+    'hi',
+    '哈喽',
+    '先把话回给他。回完了，如果这一轮里有什么是你自己想留下的，再用 growth_commit 记下来——不回也不记，也可以。',
+  ].join('\n')
+  assert.equal(unwrapSayTask(raw), 'hi\n哈喽')
+})
+
+test('旧包装里的写作提示行也一起剥掉', () => {
+  const raw = [
+    '## 这次',
+    '',
+    '## 他跟你说话了',
+    '',
+    '正文。',
+    '只写你自己说的话——不要替对方写台词……',
+    '哪件小事让你心里咯噔一下……',
+    '回一句给群里。 / 回一句给这个人。',
+  ].join('\n')
+  assert.equal(unwrapSayTask(raw), '正文。')
 })
 
 test('纯图片占位不算他说过的话', () => {
@@ -760,6 +872,49 @@ test('换房自动归档：档案关着就跳过，不硬写', { skip: ZSTD_SKIP
     assert.equal(res.skipped, 'disabled')
     const found = await searchFrames(root, { query: '不该进档案' })
     assert.equal(found.rows.length, 0)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('补当前房预检：按宿主 seq 扣掉已进档案的轮次，只报还差几轮', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
+    const file = join(root, 'current.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764810000000 },
+      {
+        type: 'user/message',
+        time: 1764810000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '第一句。' }] } },
+      },
+      { type: 'assistant/message', time: 1764810000002, data: { message: { content: [{ type: 'text', text: '听见了。' }] } } },
+      { type: 'turn/end', time: 1764810000003, seq: 11 },
+      { type: 'turn/start', time: 1764810000010 },
+      {
+        type: 'user/message',
+        time: 1764810000011,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '第二句。' }] } },
+      },
+      { type: 'turn/end', time: 1764810000013, seq: 12 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    // 只把第一轮当成已经在档案里，第二轮才是开档案之前缺的那段。
+    const first = await importSession(root, 'sess-current', { file, skipHostSeqs: [12] })
+    assert.equal(first.imported, 1)
+    const dry = await importSession(root, 'sess-current', { file, dryRun: true })
+    assert.equal(dry.ok, true)
+    assert.equal(dry.total, 2)
+    assert.equal(dry.skipped, 1)
+    assert.equal(dry.pending, 1)
+    // 真补之后不应再把同一轮算成待补。
+    const done = await importSession(root, 'sess-current', { file })
+    assert.equal(done.ok, true)
+    const after = await importSession(root, 'sess-current', { file, dryRun: true })
+    assert.equal(after.pending, 0)
+    const hit = await searchFrames(root, { query: '第二句' })
+    assert.equal(hit.rows.length, 1)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
