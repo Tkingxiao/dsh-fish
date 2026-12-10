@@ -109,9 +109,18 @@ test('npm 官方源不可达时镜像兜底：取镜像里最高的稳定版', a
     'releases/latest': () => resp({ tag_name: 'v0.3.0' }),
   })
   const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
-  assert.equal(r.latest, '0.4.0')
-  assert.equal(r.source, 'npmmirror 镜像')
-  assert.equal(r.hasUpdate, true)
+  // 镜像不能用高于 GitHub 正式 Release 的版本抬高结果。
+  assert.equal(r.latest, '0.3.0')
+  assert.equal(r.source, 'GitHub API')
+  assert.equal(r.hasUpdate, false)
+})
+
+test('npm metadata carries dist integrity into the update result', async () => {
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl: fakeFetch({
+    'registry.npmjs.org': () => resp({ version: '0.4.0', dist: { integrity: 'sha512-abc', shasum: 'deadbeef' } }),
+  }) })
+  assert.equal(r.integrity, 'sha512-abc')
+  assert.equal(r.shasum, 'deadbeef')
 })
 
 test('GitHub 被重置时，npm 官方源仍能给出结论（多源不是摆设）', async () => {

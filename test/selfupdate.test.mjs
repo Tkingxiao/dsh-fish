@@ -717,7 +717,7 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
       let status = 0
       let text = ''
       const req = {
-        method, url, headers: {},
+        method, url, headers: method === 'POST' ? { 'content-type': 'application/json', 'x-fish-webui': '1' } : {},
         [Symbol.asyncIterator]: async function* () { if (body) yield Buffer.from(body) },
         on: (ev, fn) => { if (ev === 'data' && body) fn(Buffer.from(body)); if (ev === 'end') fn(); return req },
         destroy: () => {},
@@ -727,7 +727,7 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
         writeHead: (s) => { status = s },
         end: (s) => { text = String(s ?? ''); res.writableEnded = true },
       }
-      await route.handler(req, res)
+      await route.handler(req, res, { principal: { kind: 'owner' }, signal: { aborted: false } })
       return { status, json: JSON.parse(text || '{}') }
     }
 
