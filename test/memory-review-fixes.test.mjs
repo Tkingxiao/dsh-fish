@@ -50,9 +50,9 @@ async function boot(root, { seeded = true } = {}) {
 }
 
 /** 一个最小可用的记忆后端：transfer 可以按测试要求在某一步失败。 */
-function fakeService({ failStage = false, counters = {} } = {}) {
-  const manifest = { protocol: 'dsh.memory-integration', version: 1, provider: 'example.memory',
-    capabilities: MEMORY_CAPABILITIES, tools: ['bash', 'computer_use', 'memu_private_recall'] }
+function fakeService({ failStage = false, counters = {}, backend = 'example.memory', provider = 'example.memory', tools = ['bash', 'computer_use', 'example_recall'] } = {}) {
+  const manifest = { protocol: 'dsh.memory-integration', version: 1, provider, backend,
+    capabilities: MEMORY_CAPABILITIES, tools }
   const service = { manifest, registerConsumer(descriptor) {
     counters.descriptor = descriptor
     counters.connected = true
@@ -117,17 +117,18 @@ test('日常记忆里没翻到，不等于成长账本里没有：native 便携�
 
 test('后端声明的保留工具名被挡在白名单外，私有记忆工具照常放行', async () => {
   const reserved = [...FISH_TOOLS, 'bash', 'computer_use']
-  const names = memoryToolNames(['bash', 'computer_use', 'her_recall', 'memu_private_recall', 'bad name'], reserved)
-  assert.deepEqual(names, ['memu_private_recall'])
+  const names = memoryToolNames(['bash', 'computer_use', 'ops_bash', 'her_recall', 'memu_private_recall', 'bad name'], reserved, ['memu'])
+  assert.deepEqual(names, ['memu_private_recall'], '只放行自己命名空间下的私有工具')
+  assert.deepEqual(memoryToolNames(['memu_private_recall'], [], []), ['memu_private_recall'], '没有命名空间信息时不按前缀挡')
 
-  const off = registerMemoryTools('example.memory', ['bash', 'computer_use', 'memu_private_recall'], reserved)
+  const off = registerMemoryTools('example.memory', ['bash', 'computer_use', 'ops_bash', 'memu_private_recall'], reserved, ['memu'])
   try {
     assert.deepEqual(integrationTools({ memory: { backend: 'example.memory' } }), ['memu_private_recall'])
     assert.deepEqual(integrationTools({ memory: { backend: 'example.memory', paused: true } }), [], '暂停时一件都不放')
   } finally { off() }
 })
 
-test('setEnabled 不再直接写配置：它走同一条迁移事务，留下可校验的事务记录', async () => withRoot(async root => {
+test('后端不能自己切后端：setEnabled 要主人先选过，真的切换走完整事务', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
@@ -136,10 +137,15 @@ test('setEnabled 不再直接写配置：它走同一条迁移事务，留下可
   try {
     const descriptor = counters.descriptor
     assert.ok(descriptor, '后端已注册')
-    await descriptor.setEnabled(true)
+    // 主人没选过这个后端：插件自己调 setEnabled(true) 必须被拒，配置一个字都不改。
+    await assert.rejects(descriptor.setEnabled(true), /主人在 fish 设置页确认/)
+    assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+
+    // 主人从设置页选（owner 路径）才真的迁移，并留下完整事务记录。
+    await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
     assert.equal((await loadConfig(root)).config.memory.backend, 'example.memory')
     const receipt = await memoryTransferStatus(root)
-    assert.equal(receipt?.phase, 'complete', '切换必须留下完整的事务记录，不是只改一行配置')
+    assert.equal(receipt?.phase, 'complete')
     assert.equal(receipt.from, 'native')
     assert.equal(receipt.to, 'example.memory')
   } finally { await disposeService?.(); await dispose?.() }
@@ -260,5 +266,37 @@ test('pre-step 注入过受众门：共用会话不摆，自己屋里才摆', as
     await updateConfig({ privacy: { sharedSession: true } }, root)
     const shared = await step(payload, async () => decision)
     assert.equal(shared.messages.length, 1, '共用会话（裁决不是 ownerOnly）不摆')
+  } finally { await dispose?.() }
+}))
+
+test('宿主 prompt() 送进来的 kind:"user" 来信也要进后端（QQ 私聊的主形态）', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  try {
+    const service = fakeService({ counters })
+    const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
+    const disposeService = await registerMemoryProvider(ctx, { root })
+    try {
+      await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
+      markBridgeSession('fish-desk', 'user')
+      await counters.descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [
+        { id: 'm1', role: 'user', source: { kind: 'user', rpcId: 'r-1' }, content: [{ type: 'text', text: '主人从 QQ 私聊说的话' }] },
+      ] } })
+      assert.deepEqual(counters.ingested || [], ['主人从 QQ 私聊说的话'], '不能要求 plugin: 前缀')
+    } finally { await disposeService?.() }
+  } finally { await dispose?.() }
+}))
+
+test('后端自己的命名空间工具不会被当成越权挡掉（MemU 的 memu_private_*）', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  try {
+    const service = fakeService({ counters, backend: 'memu', provider: 'dsh-memu-memory',
+      tools: ['memu_private_recall', 'memu_private_write', 'bash', 'ops_bash'] })
+    const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
+    const disposeService = await registerMemoryProvider(ctx, { root })
+    try {
+      assert.deepEqual(integrationTools({ memory: { backend: 'memu' } }), ['memu_private_recall', 'memu_private_write'])
+    } finally { await disposeService?.() }
   } finally { await dispose?.() }
 }))
