@@ -251,3 +251,12 @@ test('switching from beta to release offers the stable release at the same or lo
   assert.equal(result.hasUpdate, true)
   assert.equal(result.latest, '1.3.1')
 })
+
+test('结果带上已装通道：从 beta 切回 release 是「切通道」，不是「有新版」', async () => {
+  const fetchImpl = fakeFetch({ 'releases/latest': () => resp({ tag_name: 'v1.3.1' }) })
+  const r = await checkUpdate({ current: '1.3.2', channel: 'release', installed: { channel: 'beta', commit: 'c'.repeat(40) }, fetchImpl })
+  assert.equal(r.installedChannel, 'beta')
+  assert.equal(r.channel, 'release')
+  assert.equal(r.hasUpdate, true, '允许切回正式版')
+  assert.equal(r.latest, '1.3.1', '目标版本可能比当前低：界面要按「切通道」写')
+})

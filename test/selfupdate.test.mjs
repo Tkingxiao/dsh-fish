@@ -695,6 +695,11 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
       start: async (v) => { calls.push(['start', v]); return { ok: true, phase: 'downloading', version: v } },
       install: async (v) => { calls.push(['install', v]); return { ok: false, error: '还没下载好这一版，先下载再装。' } },
     }
+    // 2026-12-10（复核 6）：检查目标落盘后，下载要按它校验。测试里的假实例照这个契约来。
+    let target = null
+    fake.remember = async entry => { target = { version: entry.version, channel: entry.channel, commit: entry.commit || null }; return target }
+    fake.verified = async () => target
+    fake.reset = () => { target = null }
     const routes = []
     const ctx = {
       get: (k) => (k === 'connection'
@@ -743,6 +748,11 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
 
     const getDl = await call('GET', '/dsh-fish/update/download')
     assert.equal(getDl.status, 405, 'GET 不能下载：那等于点了链接就下')
+
+    const uncheckedRelease = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14' }))
+    assert.equal(uncheckedRelease.status, 400, '没检查过就下载：重启后也不能放行')
+    assert.equal(calls.length, 0)
+    await fake.remember({ version: '0.6.14', channel: 'release', source: 'npm' })
 
     const dl = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14' }))
     assert.equal(dl.status, 202)
@@ -830,7 +840,8 @@ test('profile 的 package.json 带 UTF-8 BOM 也要读得出依赖（issue #213�
 import { spawnSync } from 'node:child_process'
 import { verifyScript } from '../lib/selfupdate.js'
 
-function tarEntry(name, data) {
+function tarEntry(name, data, type = '0') {
+  data = Buffer.isBuffer(data) ? data : Buffer.from(String(data))
   const head = Buffer.alloc(512)
   head.write(name, 0, 100)
   head.write('0000644\0', 100)
@@ -839,7 +850,7 @@ function tarEntry(name, data) {
   head.write(data.length.toString(8).padStart(11, '0') + '\0', 124)
   head.write('00000000000\0', 136)
   head.write('        ', 148)
-  head.write('0', 156)
+  head.write(type, 156)
   let sum = 0
   for (const byte of head) sum += byte
   head.write(sum.toString(8).padStart(6, '0') + '\0 ', 148)
@@ -922,6 +933,38 @@ test('beta 安装校验：安装目录里多出 tarball 没有的文件也算失
     const bad = run(tarball, root)
     assert.equal(bad.status, 3)
     assert.match(bad.stderr, /not in tarball: lib\/backdoor.js/)
+  })
+})
+
+function paxRecord(key, value) {
+  const base = ` ${key}=${value}
+`
+  let len = base.length + String(base.length).length
+  while (String(len).length + base.length !== len) len = String(len).length + base.length
+  return `${len}${base}`
+}
+
+test('beta 安装校验：PAX 长文件名也要认得出来', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const sha = 'a'.repeat(40)
+    const longRel = 'lib/' + 'b'.repeat(120) + '.js'
+    const full = `dsh-fish-${sha}/${longRel}`
+    const body = Buffer.concat([
+      tarEntry(`dsh-fish-${sha}/package.json`, JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' })),
+      tarEntry(`dsh-fish-${sha}/lib/index.js`, 'export default 1\n'),
+      tarEntry('PaxHeaders/long', paxRecord('path', full), 'x'),
+      tarEntry(full.slice(0, 99), 'export default 2\n'),
+      Buffer.alloc(1024),
+    ])
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, zlib.gzipSync(body))
+    const root = await installTree(dir, {
+      'package.json': JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }),
+      'lib/index.js': 'export default 1\n',
+      [longRel]: 'export default 2\n',
+    })
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
   })
 })
 
