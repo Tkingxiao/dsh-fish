@@ -439,3 +439,40 @@ test('群聊里的可信标记不算主人：群友原话仍按分类过滤', as
     } finally { await disposeService?.() }
   } finally { await dispose?.() }
 }))
+
+test("写边界：memory-provider 的 POST 必须同源 + application/json + x-fish-webui", async () => {
+  const { writeDenied } = await import("../lib/observe-http.js")
+  assert.equal(writeDenied({ headers: {} }).code, 415)
+  assert.equal(writeDenied({ headers: { "content-type": "application/json" } }).code, 403)
+  assert.equal(writeDenied({ headers: { "content-type": "application/json", "x-fish-webui": "1", "sec-fetch-site": "cross-site" } }).code, 403)
+  assert.equal(writeDenied({ headers: { "content-type": "application/json", "x-fish-webui": "1", "sec-fetch-site": "same-origin", host: "a.test", origin: "http://b.test" } }).code, 403)
+  assert.equal(writeDenied({ headers: { "content-type": "application/json", "x-fish-webui": "1", "sec-fetch-site": "same-origin", host: "a.test", origin: "http://a.test" } }), null)
+})
+
+test("外部后端作为来源且还没清理时，不能放弃切回 native", async () => withRoot(async root => {
+  await appendEvent({ type: "seed", text: "A beginning." }, { source: "system" }, root)
+  await writeFile(join(root, "home.json"), JSON.stringify({ sessionId: "fish-desk" }))
+  rememberHerSession("fish-desk", paths(root).herDir)
+  await writeFile(join(root, "memory-transfer.json"), JSON.stringify({ id: "tx-3", from: "memu", to: "native", phase: "backed-up", hash: "abc", backup: "b.json" }))
+  const dispose = await registerMemoryProvider({ get: () => null, on: () => () => {} }, { root })
+  try {
+    await assert.rejects(dispose.owner.abandon(), /来源还没清理/)
+  } finally { await dispose?.() }
+}))
+
+test("申请里展示的工具已经过滤掉保留名", async () => withRoot(async root => {
+  const counters = {}
+  const { dispose, owner } = await boot(root)
+  try {
+    const service = fakeService({ counters })
+    const ctx = { get: name => name === "memoryIntegration" ? service : null, on: () => () => {} }
+    const off = await registerMemoryProvider(ctx, { root })
+    try {
+      await counters.descriptor.requestConnection({ enabled: true })
+      const row = memoryProviderStatus(root).requests[0]
+      assert.ok(row.tools.includes("example_recall"))
+      assert.ok(!row.tools.includes("bash"), "保留名不该出现在待确认清单里")
+      assert.ok(!row.tools.includes("computer_use"))
+    } finally { await off?.() }
+  } finally { await dispose?.() }
+}))
