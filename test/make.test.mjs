@@ -52,6 +52,7 @@ test('注册两个工具，形状是宿主认的，说明里不带男字旁的�
     assert.deepEqual(make.parameters.properties.action.enum, ['save', 'revise', 'finish', 'drop', 'list'])
     assert.equal(make.parameters.properties.new_name.type, 'boolean')
     const work = get('her_work')
+    assert.match(make.parameters.properties.file.description, /放在你自己屋子、作品、纪念品、日记里的文件都收/)
     assert.ok(work.parameters.properties.version)
   })
 })
