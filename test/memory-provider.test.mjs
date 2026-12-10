@@ -7,8 +7,21 @@ import crypto from 'node:crypto'
 import { appendEvent, paths, readEvents } from '../lib/store.js'
 import { loadConfig } from '../lib/settings.js'
 import { rememberHerSession, forgetHerSession } from '../lib/restrict.js'
-import { registerMemoryProvider, memoryProviderStatus, setMemoryProvider, memoryContextFor, recallMemory } from '../lib/memory-provider.js'
+import { registerMemoryProvider, memoryProviderStatus, memoryContextFor, recallMemory } from '../lib/memory-provider.js'
 import { MEMORY_CAPABILITIES } from '../lib/memory-contract.js'
+
+// 主人侧入口不再从模块导出：用注册返回的 owner API，按 root 记住。
+const owners = new Map()
+async function start(ctx, options = {}) {
+  const dispose = await registerMemoryProvider(ctx, options)
+  if (dispose?.owner) owners.set(String(options.root), dispose.owner)
+  return dispose
+}
+const setMemoryProvider = (root, options = {}) => owners.get(String(root)).set(options)
+const abandonMemoryProvider = root => owners.get(String(root)).abandon()
+const confirmMemoryRequest = (root, id) => owners.get(String(root)).confirm(id)
+const denyMemoryRequest = (root, id) => owners.get(String(root)).deny(id)
+const resumeMemoryProvider = root => owners.get(String(root)).resume()
 
 test('fish discovers a capability provider, delegates one confirmed connection and keeps source event IDs', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-memory-provider-'))
@@ -35,7 +48,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
         dispose() { connected = false } }
     } }
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    dispose = await registerMemoryProvider(ctx, { root })
+    dispose = await start(ctx, { root })
     assert.equal(memoryProviderStatus(root).detected, true)
     assert.equal(memoryProviderStatus(root).connected, false)
     assert.equal(descriptor.ownerId, seed.id)
@@ -73,7 +86,7 @@ test('a missing peer is visible and cannot be enabled by writing configuration t
   let dispose
   try {
     await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
-    dispose = await registerMemoryProvider({ get() { return null }, on: () => () => {} }, { root })
+    dispose = await start({ get() { return null }, on: () => () => {} }, { root })
     assert.equal(memoryProviderStatus(root).detected, false)
     await assert.rejects(setMemoryProvider(root, { backend: 'memu', confirmed: true }), /unavailable/)
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')

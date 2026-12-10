@@ -23,11 +23,23 @@ import { markBridgeSession } from '../lib/claim.js'
 import { registerRecall } from '../lib/recall.js'
 import { registerMemoryTools, integrationTools, memoryToolNames, trustHumanRequest } from '../lib/memory-events.js'
 import {
-  registerMemoryProvider, recallMemory, setMemoryProvider, abandonMemoryProvider, memoryProviderStatus,
-  confirmMemoryRequest, denyMemoryRequest, resumeMemoryProvider,
+  registerMemoryProvider, recallMemory, memoryProviderStatus,
 } from '../lib/memory-provider.js'
 import { memoryTransferStatus } from '../lib/memory-transaction.js'
 import { MEMORY_CAPABILITIES } from '../lib/memory-contract.js'
+
+// 主人侧入口不再从模块导出：用注册返回的 owner API，按 root 记住。
+const owners = new Map()
+async function start(ctx, options = {}) {
+  const dispose = await registerMemoryProvider(ctx, options)
+  if (dispose?.owner) owners.set(String(options.root), dispose.owner)
+  return dispose
+}
+const setMemoryProvider = (root, options = {}) => owners.get(String(root)).set(options)
+const abandonMemoryProvider = root => owners.get(String(root)).abandon()
+const confirmMemoryRequest = (root, id) => owners.get(String(root)).confirm(id)
+const denyMemoryRequest = (root, id) => owners.get(String(root)).deny(id)
+const resumeMemoryProvider = root => owners.get(String(root)).resume()
 
 const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const dailyFile = root => join(paths(root).root, 'daily-memory.json')
@@ -44,7 +56,7 @@ async function boot(root, { seeded = true } = {}) {
   const hooks = {}
   const logs = []
   const ctx = { get: () => null, on: (name, fn) => { hooks[name] = fn; return () => { delete hooks[name] } } }
-  const dispose = await registerMemoryProvider(ctx, { root, log: message => logs.push(message) })
+  const dispose = await start(ctx, { root, log: message => logs.push(message) })
   const box = {}
   registerRecall({ tools: { register: tool => { box.tool = tool; return tool } } }, { root })
   return { hooks, logs, dispose, tool: box.tool }
@@ -139,7 +151,7 @@ test('插件只能申请：requestConnection 不迁移，主人确认后才执�
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
-  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  const disposeService = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
     const result = await counters.descriptor.requestConnection({ enabled: true, confirmed: true })
     assert.equal(result.pending, true, '插件调用只得到一条待确认申请')
@@ -163,7 +175,7 @@ test('拒绝申请：不迁移、不批准任何工具', async () => withRoot(as
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
-  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  const disposeService = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
     const result = await counters.descriptor.requestConnection({ enabled: true })
     denyMemoryRequest(root, result.requestId)
@@ -177,7 +189,7 @@ test('断开申请只对当前后端有效；setEnabled 不能自己切换', asy
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
-  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  const disposeService = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
     const denied = await counters.descriptor.requestConnection({ enabled: false })
     assert.equal(denied.ok, false)
@@ -203,7 +215,7 @@ test('共用会话不把召回交给外部后端：插件一次都收不到调�
     await appendEvent({ type: 'heard', text: '私房话只有主人该听到的那句', who: { name: 'someone' }, scene: 'desk', sessionId: 'fish-desk' }, { source: 'system' }, root)
     const service = fakeService({ counters })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       // 走真实的 her_recall：受众门在外部召回之前就生效。
@@ -220,7 +232,7 @@ test('群友的原话不往外部后端送，只送主人自己的话', async ()
   try {
     const service = fakeService({ counters })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'plugin:qq-bridge')
@@ -244,7 +256,7 @@ test('迁移失败后可以放弃：来源未清理时只解冻，不写回备�
     await appendEvent({ type: 'utterance', text: '搬家前就在的一句话。', sessionId: 'fish-desk' }, { source: 'system' }, root)
     const service = fakeService({ counters, failStage: true })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       await assert.rejects(setMemoryProvider(root, { backend: 'example.memory', confirmed: true }), /verification failed/)
       assert.equal(memoryProviderStatus(root).paused, true, '失败要暂停，不能带着半份数据继续跑')
@@ -265,7 +277,7 @@ test('没有任何可恢复备份时拒绝放弃，保持暂停', async () => wi
   // 手工造一份「来源已清理且备份丢失」的事务：不能假装解冻。注册时就会读到它。
   await writeFile(join(root, 'memory-transfer.json'), JSON.stringify({ id: 'tx-1', from: 'native', to: 'gone.provider',
     phase: 'source-removed', hash: 'abc', backup: 'nowhere.json' }))
-  const dispose = await registerMemoryProvider({ get: () => null, on: () => () => {} }, { root })
+  const dispose = await start({ get: () => null, on: () => () => {} }, { root })
   try {
     assert.equal(memoryProviderStatus(root).paused, true)
     await assert.rejects(abandonMemoryProvider(root), /backup is missing or corrupt/)
@@ -336,7 +348,7 @@ test('宿主 prompt() 送进来的 kind:"user" 来信也要进后端（QQ 私聊
   try {
     const service = fakeService({ counters })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'user')
@@ -355,7 +367,7 @@ test('主人确认连接时批准该后端的工具快照；之后新增的不�
     const service = fakeService({ counters, backend: 'memu', provider: 'dsh-memu-memory',
       tools: ['memu_private_recall', 'memu_private_write', 'bash', 'ops_bash'] })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       assert.deepEqual(integrationTools({ memory: { backend: 'memu' } }), [], '没确认前一件都不放')
       await setMemoryProvider(root, { backend: 'memu', confirmed: true })
@@ -386,7 +398,7 @@ test('没有待迁移时不能放弃；备份丢了可以只解除暂停', async
   } finally { await dispose?.() }
   // 造一份来源已清理、备份丢失的事务：abandon 拒绝，但 resume 允许。
   await writeFile(join(root, 'memory-transfer.json'), JSON.stringify({ id: 'tx-2', from: 'native', to: 'gone.provider', phase: 'source-removed', hash: 'abc', backup: 'nowhere.json' }))
-  const dispose2 = await registerMemoryProvider({ get: () => null, on: () => () => {} }, { root })
+  const dispose2 = await start({ get: () => null, on: () => () => {} }, { root })
   try {
     await assert.rejects(abandonMemoryProvider(root), /backup is missing or corrupt/)
     const status = await resumeMemoryProvider(root)
@@ -415,7 +427,7 @@ test('群聊里的可信标记不算主人：群友原话仍按分类过滤', as
   try {
     const service = fakeService({ counters })
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    const disposeService = await registerMemoryProvider(ctx, { root })
+    const disposeService = await start(ctx, { root })
     try {
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'user')

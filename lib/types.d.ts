@@ -413,6 +413,8 @@ export interface TenancyBag {
 }
 
 export interface ObserveDeps {
+  /** 主人侧记忆入口：注册时由 memory-provider 交给观测路由，不从模块导出。 */
+  memoryOwner?: any
   root?: string
   version?: string
   tenancy?: TenancyBag
