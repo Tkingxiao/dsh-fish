@@ -984,3 +984,32 @@ test('beta 安装校验：包管理器写入 package.json 的元数据（gitHead
     assert.equal(ok.status, 0, ok.stderr)
   })
 })
+
+test('beta 安装校验：清理 gitHead 后仍逐项核对包清单的运行字段', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const manifest = { name: '@ssamurias/dsh-fish', version: '1.3.1', type: 'module', main: 'lib/index.js',
+      exports: { '.': './lib/index.js', './client': './lib/client.js' }, dependencies: {}, scripts: {} }
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['package/package.json', JSON.stringify(manifest)],
+      ['package/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': JSON.stringify({ scripts: {}, dependencies: {}, exports: { './client': './lib/client.js', '.': './lib/index.js' },
+        main: 'lib/index.js', type: 'module', version: '1.3.1', name: '@ssamurias/dsh-fish', gitHead: 'a'.repeat(40) }, null, 2),
+      'lib/index.js': 'export default 1\n',
+    })
+    const reordered = run(tarball, root)
+    assert.equal(reordered.status, 0, reordered.stderr)
+
+    for (const [field, value] of [
+      ['name', 'another-package'], ['version', '1.3.2'], ['type', 'commonjs'], ['main', 'missing.js'],
+      ['exports', { '.': './missing.js' }], ['dependencies', { unexpected: '1.0.0' }], ['scripts', { postinstall: 'node unexpected.js' }],
+    ]) {
+      await writeFile(join(root, 'package.json'), JSON.stringify({ ...manifest, [field]: value, gitHead: 'a'.repeat(40) }))
+      const changed = run(tarball, root)
+      assert.equal(changed.status, 3, `changed ${field}: ${changed.stderr}`)
+      assert.match(changed.stderr, /different content: package\.json/)
+    }
+  })
+})

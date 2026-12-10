@@ -156,7 +156,7 @@
 
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
-  | npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 安装正式发布对应的 npm 包，beta 锁定完整 commit，并在装完后按内容核对装进去的每个文件都来自验过的归档；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
+  | npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 安装正式发布对应的 npm 包，beta 锁定完整 commit，并在装完后按内容核对装进去的每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版，仍核对入口和依赖等字段）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
 | `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
@@ -383,7 +383,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       307 个测试文件，node --test 直接跑，全量 4261 条
+test/       307 个测试文件，node --test 直接跑，全量 4266 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
