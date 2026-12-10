@@ -21,9 +21,10 @@ import { updateConfig, loadConfig } from '../lib/settings.js'
 import { rememberHerSession, FISH_TOOLS } from '../lib/restrict.js'
 import { markBridgeSession } from '../lib/claim.js'
 import { registerRecall } from '../lib/recall.js'
-import { registerMemoryTools, integrationTools, memoryToolNames } from '../lib/memory-events.js'
+import { registerMemoryTools, integrationTools, memoryToolNames, trustHumanRequest } from '../lib/memory-events.js'
 import {
   registerMemoryProvider, recallMemory, setMemoryProvider, abandonMemoryProvider, memoryProviderStatus,
+  confirmMemoryRequest, denyMemoryRequest, resumeMemoryProvider,
 } from '../lib/memory-provider.js'
 import { memoryTransferStatus } from '../lib/memory-transaction.js'
 import { MEMORY_CAPABILITIES } from '../lib/memory-contract.js'
@@ -122,90 +123,74 @@ test('日常记忆里没翻到，不等于成长账本里没有：native 便携�
 
 // ---------------------------------------------------------------- 问题 2
 
-test('后端声明的保留工具名被挡在白名单外，私有记忆工具照常放行', async () => {
+test('工具只有主人批准后才进白名单', async () => {
   const reserved = [...FISH_TOOLS, 'bash', 'computer_use']
-  const names = memoryToolNames(['bash', 'computer_use', 'ops_bash', 'her_recall', 'memu_private_recall', 'bad name'], reserved, ['memu'])
-  assert.deepEqual(names, ['memu_private_recall'], '只放行自己命名空间下的私有工具')
-  assert.deepEqual(memoryToolNames(['memu_private_recall'], [], []), [], '没有命名空间信息时不能确认工具归属')
-
-  const off = registerMemoryTools('example.memory', ['bash', 'computer_use', 'ops_bash', 'memu_private_recall'], reserved, ['memu'])
+  const names = memoryToolNames(['bash', 'computer_use', 'ops_bash', 'her_recall', 'memu_private_recall', 'bad name'], reserved)
+  assert.deepEqual(names, ['memu_private_recall'])
+  const off = registerMemoryTools('example.memory', ['bash', 'memu_private_recall'], reserved)
   try {
-    assert.deepEqual(integrationTools({ memory: { backend: 'example.memory' } }), ['memu_private_recall'])
-    assert.deepEqual(integrationTools({ memory: { backend: 'example.memory', paused: true } }), [], '暂停时一件都不放')
+    assert.deepEqual(integrationTools({ memory: { backend: 'example.memory' } }), [], '没批准就一件都不放')
+    assert.deepEqual(integrationTools({ memory: { backend: 'example.memory', approvedTools: { 'example.memory': ['memu_private_recall'] } } }), ['memu_private_recall'])
+    assert.deepEqual(integrationTools({ memory: { backend: 'example.memory', paused: true, approvedTools: { 'example.memory': ['memu_private_recall'] } } }), [], '暂停时一件都不放')
   } finally { off() }
 })
 
-test('后端不能自己切后端：setEnabled 只确认事务，真的切换走完整事务', async () => withRoot(async root => {
+test('插件只能申请：requestConnection 不迁移，主人确认后才执行', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
-  const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-  const disposeService = await registerMemoryProvider(ctx, { root })
+  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
-    const descriptor = counters.descriptor
-    assert.ok(descriptor, '后端已注册')
-    // 主人没选过这个后端：插件自己调 setEnabled(true) 必须被拒，配置一个字都不改。
-    await assert.rejects(descriptor.setEnabled(true), /主人确认/)
-    assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+    const result = await counters.descriptor.requestConnection({ enabled: true, confirmed: true })
+    assert.equal(result.pending, true, '插件调用只得到一条待确认申请')
+    assert.equal((await loadConfig(root)).config.memory.backend, 'native', '没有主人确认，一个字都不改')
+    assert.equal(await memoryTransferStatus(root), null)
+    const requests = memoryProviderStatus(root).requests
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].backend, 'example.memory')
+    assert.ok(requests[0].backupDir)
+    assert.ok(requests[0].tools.includes('example_recall'))
 
-    // 主人从设置页确认才真的迁移，并留下完整事务记录。
-    await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
+    await confirmMemoryRequest(root, requests[0].id)
     assert.equal((await loadConfig(root)).config.memory.backend, 'example.memory')
-    const receipt = await memoryTransferStatus(root)
-    assert.equal(receipt?.phase, 'complete')
-    assert.equal(receipt.from, 'native')
-    assert.equal(receipt.to, 'example.memory')
+    assert.equal((await memoryTransferStatus(root))?.phase, 'complete')
+    assert.deepEqual((await loadConfig(root)).config.memory.approvedTools['example.memory'], ['example_recall'])
+    assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall'])
   } finally { await disposeService?.(); await dispose?.() }
 }))
 
-test('后端界面确认后可完成迁移，激活回调不会要求另去 fish 确认', async () => withRoot(async root => {
+test('拒绝申请：不迁移、不批准任何工具', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
   const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
-    await appendEvent({ type: 'utterance', text: '黄铜望远镜放在柜子里。', sessionId: 'fish-desk' }, { source: 'system' }, root)
-    await counters.descriptor.requestConnection({ enabled: true, confirmed: true })
-    assert.equal(memoryProviderStatus(root).backend, 'example.memory')
-    assert.equal(memoryProviderStatus(root).transfer.phase, 'complete')
-    assert.equal(memoryProviderStatus(root).paused, false)
-    assert.deepEqual(counters.activationSessions, [], '提交前不把会话交给后端立即绑定')
-    assert.equal(counters.descriptor.sessions().length, 1, '提交后恢复可绑定的会话列表')
-    await counters.descriptor.setEnabled(true)
-    await assert.rejects(counters.descriptor.setEnabled(false), /主人确认/)
-
-    await counters.descriptor.requestConnection({ enabled: false, confirmed: true })
-    assert.equal(memoryProviderStatus(root).backend, 'native')
-    assert.equal(memoryProviderStatus(root).paused, false)
-    assert.equal(memoryProviderStatus(root).transfer.phase, 'complete')
-    await counters.descriptor.setEnabled(false)
-    await assert.rejects(counters.descriptor.setEnabled(true), /主人确认/)
-  } finally { await disposeService(); await dispose() }
+    const result = await counters.descriptor.requestConnection({ enabled: true })
+    denyMemoryRequest(root, result.requestId)
+    assert.equal(memoryProviderStatus(root).requests.length, 0)
+    assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+    assert.deepEqual((await loadConfig(root)).config.memory.approvedTools, {})
+  } finally { await disposeService?.(); await dispose?.() }
 }))
 
-test('未确认的连接请求被拒后，setEnabled 不会获得后续迁移权限', async () => withRoot(async root => {
+test('断开申请只对当前后端有效；setEnabled 不能自己切换', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   const service = fakeService({ counters })
   const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
   try {
-    await assert.rejects(setMemoryProvider(root, { backend: 'example.memory', confirmed: false }), /confirmation/)
+    const denied = await counters.descriptor.requestConnection({ enabled: false })
+    assert.equal(denied.ok, false)
+    assert.match(denied.error, /当前后端/)
     await assert.rejects(counters.descriptor.setEnabled(true), /主人确认/)
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')
-    assert.equal(await memoryTransferStatus(root), null)
-    await assert.rejects(counters.descriptor.setEnabled('true'), /boolean/)
-  } finally { await disposeService(); await dispose() }
-}))
 
-test('无法从后端名称得到独有命名空间时，不放行它声明的工具', async () => withRoot(async root => {
-  const counters = {}
-  const { dispose } = await boot(root)
-  const service = fakeService({ counters, backend: 'memory', provider: 'dsh-memory', tools: ['ops_bash', 'pwsh', 'write'] })
-  const disposeService = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
-  try {
-    await setMemoryProvider(root, { backend: 'memory', confirmed: true })
-    assert.deepEqual(integrationTools((await loadConfig(root)).config), [])
-  } finally { await disposeService(); await dispose() }
+    await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
+    const disconnect = await counters.descriptor.requestConnection({ enabled: false })
+    assert.equal(disconnect.pending, true)
+    await confirmMemoryRequest(root, disconnect.requestId)
+    assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+  } finally { await disposeService?.(); await dispose?.() }
 }))
 
 // ---------------------------------------------------------------- 问题 3
@@ -252,7 +237,7 @@ test('群友的原话不往外部后端送，只送主人自己的话', async ()
 
 // ---------------------------------------------------------------- 问题 4
 
-test('迁移失败后可以放弃：按校验过的备份恢复 native，并解除暂停', async () => withRoot(async root => {
+test('迁移失败后可以放弃：来源未清理时只解冻，不写回备份', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   try {
@@ -268,8 +253,7 @@ test('迁移失败后可以放弃：按校验过的备份恢复 native，并解�
       assert.equal(status.backend, 'native')
       assert.equal(status.paused, false, '放弃之后要能继续用')
       assert.equal(await memoryTransferStatus(root), null, '事务记录清掉，不再挡住下一次选择')
-      const restored = await readJson(dailyFile(root), null)
-      assert.ok(restored?.snapshot?.entries?.length >= 1, '来源的数据要从校验过的备份回到 native')
+      assert.equal(await readJson(dailyFile(root), null), null, '来源还没清理时只解冻，不该凭空写出一份 native 日常记忆')
     } finally { await disposeService?.() }
   } finally { await dispose?.() }
 }))
@@ -357,14 +341,14 @@ test('宿主 prompt() 送进来的 kind:"user" 来信也要进后端（QQ 私聊
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'user')
       await counters.descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [
-        { id: 'm1', role: 'user', source: { kind: 'user', rpcId: 'r-1' }, content: [{ type: 'text', text: '主人从 QQ 私聊说的话' }] },
+        { id: 'm1', role: 'user', source: { kind: 'user', rpcId: 'r-1', bridge: true }, content: [{ type: 'text', text: '主人从 QQ 私聊说的话' }] },
       ] } })
       assert.deepEqual(counters.ingested || [], ['主人从 QQ 私聊说的话'], '不能要求 plugin: 前缀')
     } finally { await disposeService?.() }
   } finally { await dispose?.() }
 }))
 
-test('后端自己的命名空间工具不会被当成越权挡掉（MemU 的 memu_private_*）', async () => withRoot(async root => {
+test('主人确认连接时批准该后端的工具快照；之后新增的不会自动放行', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
   try {
@@ -373,7 +357,73 @@ test('后端自己的命名空间工具不会被当成越权挡掉（MemU 的 me
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
     const disposeService = await registerMemoryProvider(ctx, { root })
     try {
-      assert.deepEqual(integrationTools({ memory: { backend: 'memu' } }), ['memu_private_recall', 'memu_private_write'])
+      assert.deepEqual(integrationTools({ memory: { backend: 'memu' } }), [], '没确认前一件都不放')
+      await setMemoryProvider(root, { backend: 'memu', confirmed: true })
+      const config = (await loadConfig(root)).config
+      assert.deepEqual(config.memory.approvedTools.memu, ['memu_private_recall', 'memu_private_write'])
+      assert.deepEqual(integrationTools(config), ['memu_private_recall', 'memu_private_write'])
+      // 后端后来多声明的名字不在批准快照里：不放行。
+      const later = { ...config, memory: { ...config.memory, approvedTools: { memu: ['memu_private_recall'] } } }
+      assert.deepEqual(integrationTools(later), ['memu_private_recall'])
+    } finally { await disposeService?.() }
+  } finally { await dispose?.() }
+}))
+
+test('暂停时召回仍翻成长账本（不再只回一句提示）', async () => withRoot(async root => {
+  await updateConfig({ memory: { paused: true } }, root)
+  const { dispose, tool } = await boot(root)
+  try {
+    await appendEvent({ type: 'utterance', text: '黄铜望远镜放在柜子里。', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    const hit = await tool.execute({ query: '望远镜' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(hit.found, true, '暂停只停日常记忆，不该挡住成长账本')
+  } finally { await dispose?.() }
+}))
+
+test('没有待迁移时不能放弃；备份丢了可以只解除暂停', async () => withRoot(async root => {
+  const { dispose } = await boot(root)
+  try {
+    await assert.rejects(abandonMemoryProvider(root), /没有未完成的迁移/)
+  } finally { await dispose?.() }
+  // 造一份来源已清理、备份丢失的事务：abandon 拒绝，但 resume 允许。
+  await writeFile(join(root, 'memory-transfer.json'), JSON.stringify({ id: 'tx-2', from: 'native', to: 'gone.provider', phase: 'source-removed', hash: 'abc', backup: 'nowhere.json' }))
+  const dispose2 = await registerMemoryProvider({ get: () => null, on: () => () => {} }, { root })
+  try {
+    await assert.rejects(abandonMemoryProvider(root), /backup is missing or corrupt/)
+    const status = await resumeMemoryProvider(root)
+    assert.equal(status.backend, 'native')
+    assert.equal(status.paused, false)
+    assert.equal(await memoryTransferStatus(root), null)
+  } finally { await dispose2?.() }
+}))
+
+test('日常记忆按词匹配：单个汉字重合不算命中', async () => withRoot(async root => {
+  const { dispose } = await boot(root)
+  try {
+    await writeFile(dailyFile(root), JSON.stringify({ ownerId: (await readEvents(root)).events[0].id,
+      throughEventId: (await readEvents(root)).events.at(-1).id,
+      snapshot: { schema: 'dsh.memory-snapshot', version: 1, entries: [{ id: 'mem-1', entry: { content: '孩子的作业还没写完', title: '孩子的作业', status: 'active', context: { channelId: 'owner:desk' } } }] } }))
+    const miss = await recallMemory(root, { query: '镜子' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(miss, null, '只有一个「子」字重合不该命中')
+    const hit = await recallMemory(root, { query: '作业' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(hit?.found, true)
+  } finally { await dispose?.() }
+}))
+
+test('群聊里的可信标记不算主人：群友原话仍按分类过滤', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  try {
+    const service = fakeService({ counters })
+    const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
+    const disposeService = await registerMemoryProvider(ctx, { root })
+    try {
+      await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
+      markBridgeSession('fish-desk', 'user')
+      trustHumanRequest(root, 'r-group', { channelId: 'group:g', speakerId: 'guest' })
+      await counters.descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [
+        { id: 'g1', role: 'user', source: { kind: 'user', rpcId: 'r-group' }, content: [{ type: 'text', text: '群友说的话' }] },
+      ] } })
+      assert.deepEqual(counters.ingested || [], [], '群聊语境的可信标记不能绕过分类')
     } finally { await disposeService?.() }
   } finally { await dispose?.() }
 }))
