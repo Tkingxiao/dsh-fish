@@ -476,3 +476,19 @@ test("申请里展示的工具已经过滤掉保留名", async () => withRoot(as
     } finally { await off?.() }
   } finally { await dispose?.() }
 }))
+
+test('连上后后端新声明工具：主人刷新授权后才生效', async () => withRoot(async root => {
+  const counters = {}
+  const { dispose } = await boot(root)
+  const service = fakeService({ counters })
+  const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
+  const off = await registerMemoryProvider(ctx, { root })
+  try {
+    await off.owner.set({ backend: 'example.memory', confirmed: true })
+    assert.deepEqual((await loadConfig(root)).config.memory.approvedTools['example.memory'], ['example_recall'])
+    service.manifest.tools.push('example_write')
+    assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall'], '新声明的工具没批准就不生效')
+    await off.owner.set({ backend: 'example.memory', confirmed: true })
+    assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall', 'example_write'], '主人刷新后才放行')
+  } finally { await off?.(); await dispose?.() }
+}))
