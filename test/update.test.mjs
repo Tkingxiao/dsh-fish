@@ -93,13 +93,24 @@ test('已经最新：hasUpdate 为 false', async () => {
 
 test('多源都有结果时取版本号最大的（镜像有缓存会滞后）', async () => {
   const fetchImpl = fakeFetch({
-    'ghfast.top': () => resp({ version: '0.2.0' }),
-    'ghproxy.net': () => resp({ version: '0.3.0' }),
+    'registry.npmjs.org': () => resp({ version: '0.2.0' }),
+    'registry.npmmirror.com': () => resp({ version: '0.2.0' }),
     'releases/latest': () => resp({ tag_name: 'v0.4.0' }),
   })
   const r = await checkUpdate({ current: '0.2.0', fetchImpl, timeoutMs: 2000 })
   assert.equal(r.latest, '0.4.0')
   assert.equal(r.source, 'GitHub API')
+  assert.equal(r.hasUpdate, true)
+})
+
+test('GitHub 被重置时，npm 官方源仍能给出结论（多源不是摆设）', async () => {
+  const fetchImpl = fakeFetch({
+    'registry.npmjs.org': () => resp({ version: '0.4.0' }),
+  })
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
+  assert.equal(r.ok, true)
+  assert.equal(r.latest, '0.4.0')
+  assert.equal(r.source, 'npm')
   assert.equal(r.hasUpdate, true)
 })
 
@@ -205,7 +216,11 @@ test('每个请求都带 user-agent（GitHub API 没有 UA 直接 403）', async
     return resp({ tag_name: 'v0.3.0' })
   }
   await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
-  assert.deepEqual(calls.map(call => call.url), [`https://api.github.com/repos/${REPO}/releases/latest`], 'release 只查询正式发布，不能读取主分支或任意 tag')
+  assert.deepEqual(calls.map(call => call.url).sort(), [
+    `https://api.github.com/repos/${REPO}/releases/latest`,
+    'https://registry.npmjs.org/@ssamurias%2Fdsh-fish/latest',
+    'https://registry.npmmirror.com/@ssamurias%2Fdsh-fish/latest',
+  ].sort(), 'release 并发查三个稳定源，不读取主分支或任意 tag')
   for (const c of calls) {
     assert.equal(c.init.headers['user-agent'], 'dsh-fish-update-check')
   }
