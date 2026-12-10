@@ -146,7 +146,7 @@
 
 ### 3. 检查更新与平滑升级
 
-  - 打开 **设置 → 大肥鱼 → 插件**，选择更新通道后点 **检查更新**。默认 `release` 并发查 npm 官方源、npmmirror 镜像和 GitHub 最新正式 Release，取最大的稳定版本，排除草稿、预发布、普通 tag 和主分支提交；`beta` 跟随主分支普通 commit，以完整 SHA 判断更新，即使包版本号没变也能更新。通道可随时切换，切回 `release` 后可重装正式版本（界面写「切回」而不是「升级」）；切换会作废旧通道已准备的下载与检查目标，检查结果 24 小时内有效。只在点击检查/下载时联网。
+  - 打开 **设置 → 大肥鱼 → 插件**，选择更新通道后点 **检查更新**。默认 `release` 以 npm 官方源为准，连不上才用 npmmirror 镜像和 GitHub 最新正式 Release 兜底，排除草稿、预发布、普通 tag 和主分支提交；`beta` 只跟随 main 上 CI 成功的提交，以完整 SHA 判断更新，即使包版本号没变也能更新。通道可随时切换，切回 `release` 后可重装正式版本（界面写「切回」而不是「升级」）；切换会作废旧通道已准备的下载与检查目标，检查结果 24 小时内有效。只在点击检查/下载时联网。
 - 查到新版后点 **「下载 vX」→「现在重启并安装」**，经两次确认后由后台静默脚本（`wscript //B`，不弹黑框）等待宿主退出、换包校验、失败自动回滚并重拉起应用，日志保存在 `~/.dsh-fish/updates/last.log`。`link:` / `file:` 开发版与非桌面版会自动拒绝覆盖以保护源码。
 
 <details>
@@ -383,7 +383,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       307 个测试文件，node --test 直接跑，全量 4266 条
+test/       307 个测试文件，node --test 直接跑，全量 4272 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

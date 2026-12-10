@@ -91,15 +91,26 @@ test('已经最新：hasUpdate 为 false', async () => {
   assert.equal(r.hasUpdate, false)
 })
 
-test('多源都有结果时取版本号最大的（镜像有缓存会滞后）', async () => {
+test('npm 官方源能连上就以它为准：镜像报更高的假版本也不采信', async () => {
   const fetchImpl = fakeFetch({
-    'registry.npmjs.org': () => resp({ version: '0.2.0' }),
-    'registry.npmmirror.com': () => resp({ version: '0.2.0' }),
-    'releases/latest': () => resp({ tag_name: 'v0.4.0' }),
+    'registry.npmjs.org': () => resp({ version: '0.3.0' }),
+    'registry.npmmirror.com': () => resp({ version: '9.9.9' }),
+    'releases/latest': () => resp({ tag_name: 'v9.9.9' }),
   })
-  const r = await checkUpdate({ current: '0.2.0', fetchImpl, timeoutMs: 2000 })
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
+  assert.equal(r.latest, '0.3.0')
+  assert.equal(r.source, 'npm')
+  assert.equal(r.hasUpdate, false)
+})
+
+test('npm 官方源不可达时镜像兜底：取镜像里最高的稳定版', async () => {
+  const fetchImpl = fakeFetch({
+    'registry.npmmirror.com': () => resp({ version: '0.4.0' }),
+    'releases/latest': () => resp({ tag_name: 'v0.3.0' }),
+  })
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
   assert.equal(r.latest, '0.4.0')
-  assert.equal(r.source, 'GitHub API')
+  assert.equal(r.source, 'npmmirror 镜像')
   assert.equal(r.hasUpdate, true)
 })
 
@@ -236,12 +247,12 @@ test('release refuses prerelease, draft and beta version tags even if their numb
 
 test('beta compares full commit identity and fetches the package at that exact commit', async () => {
   const commit = 'a'.repeat(40), requests = []
-  const fetchImpl = async url => { requests.push(url); return resp(url.endsWith('/commits/main') ? { sha: commit } : { name: '@ssamurias/dsh-fish', version: '1.3.1' }) }
+  const fetchImpl = async url => { requests.push(url); return resp(url.includes('actions/workflows') ? { workflow_runs: [{ head_sha: commit }] } : { name: '@ssamurias/dsh-fish', version: '1.3.1' }) }
   const newer = await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit: 'b'.repeat(40) }, fetchImpl })
   assert.equal(newer.hasUpdate, true)
   assert.equal(newer.latest, '1.3.1')
   assert.equal(newer.commit, commit)
-  assert.equal(requests[1], `https://raw.githubusercontent.com/${REPO}/${commit}/package.json`)
+  assert.equal(requests[1], 'https://raw.githubusercontent.com/' + REPO + '/' + commit + '/package.json')
   assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit }, fetchImpl })).hasUpdate, false)
   assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'release' }, fetchImpl })).hasUpdate, true)
 })

@@ -1013,3 +1013,37 @@ test('beta 安装校验：清理 gitHead 后仍逐项核对包清单的运行字
     }
   })
 })
+
+test('inspectPackage：PAX 长文件名不影响下载侧校验', async () => {
+  const { inspectPackage } = await import('../lib/selfupdate.js')
+  const sha = 'a'.repeat(40)
+  const longRel = 'lib/' + 'c'.repeat(120) + '.js'
+  const full = 'dsh-fish-' + sha + '/' + longRel
+  const body = Buffer.concat([
+    tarEntry('dsh-fish-' + sha + '/package.json', JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' })),
+    tarEntry('dsh-fish-' + sha + '/lib/index.js', 'export default 1\n'),
+    tarEntry('PaxHeaders/long', paxRecord('path', full), 'x'),
+    tarEntry(full.slice(0, 99), 'export default 2\n'),
+    Buffer.alloc(1024),
+  ])
+  const info = inspectPackage(zlib.gzipSync(body), { channel: 'beta', commit: sha, version: '1.3.1' })
+  assert.equal(info.name, '@ssamurias/dsh-fish')
+})
+
+test('beta 安装校验：归档里有、安装目录缺必需文件要失败', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-' + 'a'.repeat(40) + '/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-' + 'a'.repeat(40) + '/lib/index.js', 'export default 1\n'],
+      ['dsh-fish-' + 'a'.repeat(40) + '/cordis.patch.yml', 'plugins: []\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 1\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /missing cordis\.patch\.yml/)
+  })
+})
