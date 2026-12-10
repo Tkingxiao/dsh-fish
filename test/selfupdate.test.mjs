@@ -924,3 +924,20 @@ test('beta 安装校验：安装目录里多出 tarball 没有的文件也算失
     assert.match(bad.stderr, /not in tarball: lib\/backdoor.js/)
   })
 })
+
+test('beta 安装校验：包管理器写入 package.json 的元数据（gitHead）不算篡改', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      // pnpm 从 git 打包时会加 gitHead：内容不同但版本没变，属于合法差异。
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1","gitHead":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+      'lib/index.js': 'export default 1\n',
+    })
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
+  })
+})
