@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import { validateEvent } from '../lib/schema.js'
 import { peopleOf, peopleSection, renderPerson } from '../lib/people.js'
 import { registerHerPerson } from '../lib/herperson.js'
-import { normalizePid, newPersonId } from '../lib/person.js'
+import { freshPersonId, normalizePid, newPersonId } from '../lib/person.js'
 
 const T1 = '2026-11-01T10:00:00.000Z'
 const T2 = '2026-11-02T10:00:00.000Z'
@@ -340,6 +340,41 @@ test('her_person 名单不截断：记满 26 个人，最后一个也查得到',
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
+})
+
+// 2026-12-09（issue #222，晴猫报告）：同一毫秒里两个人撞了两位随机尾巴时，
+// 后一个曾把前一个从名单里顶掉——事件流没坏，但名单少了一个人。
+test('her_person add 撞了 pid 会换一个，不会顶掉前一个人（issue #222）', async () => {
+  const root = await tmpRoot()
+  const realNow = Date.now
+  const realRand = Math.random
+  try {
+    // 把时间和随机数都钉死：第二次 add 必然先算出和第一个人一样的 id。
+    Date.now = () => 1700000000000
+    Math.random = () => 0.5
+    const t = toolFor(root)
+    const a = await t.execute({ action: 'add', name: '甲', nature: 'real', note: '第一个撞号的人' })
+    const b = await t.execute({ action: 'add', name: '乙', nature: 'real', note: '第二个撞号的人' })
+    assert.equal(a.ok, true)
+    assert.equal(b.ok, true)
+    assert.notEqual(b.id, a.id, '撞号后要换一个新 id')
+    const list = await t.execute({ action: 'list' })
+    assert.match(list.note, /实名 2\/50/, '两个人都得在名单里')
+    assert.match(list.note, /甲/)
+    assert.match(list.note, /乙/)
+  } finally {
+    Date.now = realNow
+    Math.random = realRand
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('freshPersonId 撞了会重摇尾巴（issue #222）', () => {
+  const now = 1700000000000
+  const first = newPersonId(now, () => 0.5)
+  const seq = [0.5, 0.9]
+  const got = freshPersonId(new Set([first]), now, () => seq.shift())
+  assert.equal(got, newPersonId(now, () => 0.9))
 })
 
 // 2026-12-01（用户 m01484）：her_people 的第一行永远是{T}本人。
