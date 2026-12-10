@@ -11,6 +11,9 @@
 - [认人判据](认人判据.md)：哪条会话算她、桥来信怎么认。
 - [素材契约](素材契约.md)：第三方工具返回的内容怎么进她的记忆。
 - [troubleshooting](troubleshooting.md)：常见故障排查。
+- [插件扩展与接入](插件扩展与接入.md)：第三方插件的接入方式、授权与边界（概览）。
+- [外接扩展插件适配规则](外接扩展插件适配规则.md)：按扩展类型逐条的适配细则与验收清单。
+- [记忆后端协议](记忆后端协议.md)：可选记忆后端的契约、申请—确认与迁移事务。
 - [宿主适配与接线](宿主适配与接线.md)：DSH 升级、登录失效、会话恢复、生命周期和源码烟测。
 - 压力面板设计与回测：`session-pressure-design-v1.1.md`、`session-pressure-ui-v0.3.md`、`composite-pressure-v0.1.md`、`composite-pressure-v0.2.md`、`pressure-backtest-v0.1.md`、`session-capacity-advice-v0.1.md`、`tool-retention-diagnostics-v2.md`。
 
