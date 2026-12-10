@@ -242,3 +242,23 @@ test('pre-step 快照读坏（checkpoint 不在账本里）不把整轮打挂', 
     assert.ok(logs.some(line => /checkpoint/.test(line)), '原因要留在日志里，不能静默吞掉')
   } finally { await dispose?.() }
 }))
+
+test('pre-step 注入过受众门：共用会话不摆，自己屋里才摆', async () => withRoot(async root => {
+  const { hooks, dispose } = await boot(root)
+  try {
+    const seed = (await readEvents(root)).events[0].id
+    const snapshot = { schema: 'dsh.memory-snapshot', version: 1, ownerId: seed, entries: [{ id: 'mem-1',
+      entry: { content: '黄铜望远镜放在柜子里。', title: '黄铜望远镜', status: 'active', context: { channelId: 'owner:desk' } } }] }
+    await writeFile(dailyFile(root), JSON.stringify({ ownerId: seed, throughEventId: (await readEvents(root)).events.at(-1).id, snapshot }))
+    const decision = { kind: 'enter', messages: [{ id: 'h1', role: 'user', source: { kind: 'user', rpcId: 'r-1' }, content: [{ type: 'text', text: '望远镜在哪' }] }] }
+    const step = hooks['agent/pre-step']
+    const payload = { agent: { session: { header: { id: 'fish-desk' } } } }
+    const home = await step(payload, async () => decision)
+    assert.equal(home.messages.length, 2, '自己屋里翻到相关的就摆出来')
+    assert.match(home.messages[1].content[0].text, /黄铜望远镜/)
+
+    await updateConfig({ privacy: { sharedSession: true } }, root)
+    const shared = await step(payload, async () => decision)
+    assert.equal(shared.messages.length, 1, '共用会话（裁决不是 ownerOnly）不摆')
+  } finally { await dispose?.() }
+}))
