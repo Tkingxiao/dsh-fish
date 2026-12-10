@@ -137,14 +137,18 @@ test('建会话那一瞬认领 id，窗口一关就不再认', async () => {
 test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async () => {
   resetHerSessions()
   const dir = await mkdtemp(join(tmpdir(), 'fish-seed-'))
-  await writeFile(join(dir, 'home.json'), JSON.stringify({
+  // 2026-12-10（外部报告）：Windows 上这两个文件可能被写成带 BOM；裸 parse 会把
+  // 台账读空，重启后旧会话被判成别人、身份段整段不挂。带 BOM 也要能读回。
+  const bom = '\uFEFF'
+  const logs = []
+  await writeFile(join(dir, 'home.json'), bom + JSON.stringify({
     sessionId: 'session-a', rotatedFrom: 'b', rotatedTo: 'c', pressureRoomIds: ['d'],
   }))
-  await writeFile(join(dir, 'channels.json'), JSON.stringify([
+  await writeFile(join(dir, 'channels.json'), bom + JSON.stringify([
     { channel: 'qq', sessionId: 'session-e' },
     { channel: 'tg', sessionId: '' },
   ]))
-  seedHerSessions(dir)
+  seedHerSessions(dir, { log: (line) => logs.push(line) })
   const her = join(dir, 'home')
   for (const id of ['a', 'b', 'c', 'd', 'e']) {
     assert.equal(
@@ -154,6 +158,7 @@ test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async
     )
   }
   assert.equal(isHerAgent({ session: { header: { id: 'session-zzz', cwd: her } } }, her), false)
+  assert.ok(logs.some((line) => line.includes('BOM')), '剥 BOM 时要留一行日志')
 
   // 台账文件坏了不能连累启动：读坏了等于没读
   const bad = await mkdtemp(join(tmpdir(), 'fish-seed-bad-'))

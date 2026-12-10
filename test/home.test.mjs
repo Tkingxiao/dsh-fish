@@ -28,6 +28,7 @@ import { writeSelfDoc, selfDocPath, selfDocStatus } from '../lib/selfdoc.js'
 import { appendEvent } from '../lib/store.js'
 import { paths } from '../lib/store.js'
 import { updateConfig } from '../lib/settings.js'
+import { isHerAgent, resetHerSessions } from '../lib/restrict.js'
 
 async function tmpRoot() {
   return mkdtemp(join(tmpdir(), 'fish-home-'))
@@ -117,6 +118,31 @@ test('幂等：重复 bootstrap 不会再建一个会话', async () => {
     assert.equal(b.reused, true)
     assert.equal(created.length, 1, '只应建过一次会话')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('复用的家会话不靠 seed 也记进她的台账（重启首轮人格丢失，2026-12-10）', async () => {
+  const root = await tmpRoot()
+  try {
+    resetHerSessions()
+    const { ctx } = fakeCtx()
+    const a = await bootstrapHome(ctx, { root })
+    assert.equal(a.ok, true, a.why)
+
+    // 模拟重启：seedHerSessions 读 home.json 失败（BOM / 半截写入），台账是空的。
+    resetHerSessions()
+    const b = await bootstrapHome(ctx, { root })
+    assert.equal(b.reused, true)
+
+    const agent = { session: { header: { id: b.sessionId } } }
+    assert.equal(
+      isHerAgent(agent, paths(root).herDir),
+      true,
+      '复用的家会话必须在 agent 创建前就记进台账',
+    )
+  } finally {
+    resetHerSessions()
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })
 
 test('升级自愈：升级前换房留下的 home.json 没有 rotatedTo，用 wokeFor 补一次（2026-11-13）', async () => {
