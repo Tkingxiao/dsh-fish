@@ -16,8 +16,10 @@ import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { grabFrames, sampleTimes, normalizeAt, watchBlocked, headersFor, appendFfmpegLog, FFMPEG_LOG_MAX } from '../lib/video.js'
+import { grabFrames, sampleTimes, normalizeAt, watchBlocked, headersFor, appendFfmpegLog, FFMPEG_LOG_MAX, cannotOpen } from '../lib/video.js'
 import { detectFfmpeg, mediaDir } from '../lib/media.js'
+import { createClient, playurlCandidates } from '../lib/bili.js'
+import { writeOwner } from '../lib/store.js'
 
 const BVID = 'BV1ph4y1g75E'
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -389,5 +391,287 @@ test('ffmpeg 日志不会无限长大：满 1 MB 翻成 .1，只留两份（用�
     assert.match(await readFile(join(dir, 'ffmpeg.log'), 'utf8'), /第二条/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+// ---- issue #228：主地址打不开就换 backupUrl 里的镜像 ----
+// B 站同一个 playurl 回包里给了好几条镜像（主地址 + backupUrl），以前只用第一条；
+// 分到 Akamai 那条时有的网络固定 403，抽帧整次失败。
+// 主机一律用 .invalid（保留域名，解析不了也连不上）；签名参数是假的，正好验它不会被交出去。
+const SIG = 'deadline=10001&upsig=SIGFAKE10001&uparams=e,deadline'
+const M_AKAM = `https://akam.mirror.invalid/upgcxcode/01/10001/10001-1-16.m4s?${SIG}`
+const M_COS = `https://cos.mirror.invalid/upgcxcode/01/10001/10001-1-16.m4s?${SIG}`
+const M_HW = `https://hw.mirror.invalid/upgcxcode/01/10001/10001-1-16.m4s?${SIG}`
+const H_AKAM = 'akam.mirror.invalid'
+const H_COS = 'cos.mirror.invalid'
+const H_HW = 'hw.mirror.invalid'
+
+/** playurl 按新形状回：data.url 是第一条，data.urls 是全部候选 */
+const mirrorClient = (urls) =>
+  fakeClient({ async playurl() { return { ok: true, data: { url: urls[0], urls, duration: 6 } } } })
+
+/**
+ * 假 ffmpeg：不起子进程、不联网（grabFrames 的 o.ffmpeg.run）。
+ * 按 `-i` 后面那条地址的主机名查 plan，决定这一下怎么回；假时钟按这一下花了多久往前拨，
+ * 超时就拨满给它的那段超时。拼图那一步（`-i -`）一律吐一张假图。
+ *   ok       吐一张假 PNG
+ *   403      ffmpeg 8 打不开时的原话（stderr 里带整条签名地址，正好验脱敏）
+ *   timeout  照 runFfmpeg 超时的样子回 -1
+ *   tls      证书对不上
+ *   bad      打开了但不是视频（换地址也没用的那一类）
+ * plan 的值也可以是函数：(这条主机第几次被问到，从 0 数；这一次的参数) => 上面几种之一。
+ */
+function fakeFfmpeg(plan = {}) {
+  const clock = { t: 0 }
+  const calls = []
+  const seen = {}
+  const png = Buffer.concat([PNG_MAGIC, Buffer.alloc(4096, 7)])
+  const run = async (_bin, args, o = {}) => {
+    const src = args[args.indexOf('-i') + 1]
+    if (src === '-') return { code: 0, stderr: '', stdout: png }
+    const host = new URL(src).host
+    seen[host] = (seen[host] ?? -1) + 1
+    const p = plan[host] ?? 'ok'
+    const how = typeof p === 'function' ? p(seen[host], args) : p
+    calls.push({ host, how, ss: args[args.indexOf('-ss') + 1], timeoutMs: o.timeoutMs, args })
+    const bad = (code, stderr) => ({ code, stderr, stdout: Buffer.alloc(0) })
+    if (how === 'timeout') {
+      clock.t += o.timeoutMs
+      return bad(-1, '\n(timeout)')
+    }
+    clock.t += 400
+    if (how === 'ok') return { code: 0, stderr: '', stdout: png }
+    if (how === '403') {
+      return bad(8, `[in#0 @ 0x1] Error opening input: Server returned 403 Forbidden (access denied)\nError opening input file ${src}.\n`)
+    }
+    if (how === 'tls') return bad(1, `[tls @ 0x1] SSL routines::certificate verify failed\nError opening input file ${src}.\n`)
+    return bad(1, '[in#0 @ 0x1] Error opening input: Invalid data found when processing input\n')
+  }
+  return { ff: { ok: true, bin: 'fake-ffmpeg', run }, calls, clock, now: () => clock.t }
+}
+
+const rmRoot = (root) => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+
+test('playurlCandidates：dash 的 baseUrl 打头，backupUrl 去重接在后面，驼峰和下划线都认（issue #228）', () => {
+  // 回包里两种写法常常并列、值一样；video[1] 是别的清晰度，不是同一条流的镜像
+  const d = {
+    dash: {
+      video: [
+        { baseUrl: M_AKAM, base_url: M_AKAM, backupUrl: [M_COS, M_AKAM, M_HW], backup_url: [M_COS, M_HW] },
+        { baseUrl: 'https://other.mirror.invalid/q2.m4s', backupUrl: ['https://other2.mirror.invalid/q2.m4s'] },
+      ],
+    },
+  }
+  assert.deepEqual(playurlCandidates(d), [M_AKAM, M_COS, M_HW], '主地址在前、镜像按原顺序、重复的只留一次')
+  assert.deepEqual(
+    playurlCandidates({ dash: { video: [{ base_url: M_HW, backup_url: [M_COS] }] } }),
+    [M_HW, M_COS],
+    '只有下划线写法',
+  )
+  assert.deepEqual(playurlCandidates({ dash: { video: [{ baseUrl: M_COS, backupUrl: null }] } }), [M_COS], '没有镜像就只有主地址')
+  assert.deepEqual(
+    playurlCandidates({ dash: { video: [{ baseUrl: M_COS, backupUrl: ['', 7, null, ` ${M_AKAM} `] }] } }),
+    [M_COS, M_AKAM],
+    '空串、非字符串丢掉，两头空白去掉',
+  )
+})
+
+test('playurlCandidates：durl（老格式）的 url 打头、backup_url 接在后面；什么都没有就是空表（issue #228）', () => {
+  assert.deepEqual(playurlCandidates({ durl: [{ url: M_AKAM, backup_url: [M_COS, M_AKAM] }] }), [M_AKAM, M_COS])
+  assert.deepEqual(playurlCandidates({ durl: [{ url: M_AKAM, backupUrl: [M_HW] }] }), [M_AKAM, M_HW], '驼峰写法也认')
+  assert.deepEqual(playurlCandidates({ durl: [{ url: M_HW }, { url: M_COS }] }), [M_HW], 'durl[1] 是下一段，不是镜像')
+  assert.deepEqual(
+    playurlCandidates({ dash: { video: [{ baseUrl: M_COS }] }, durl: [{ url: M_HW }] }),
+    [M_COS, M_HW],
+    '两样都有时 dash 在前',
+  )
+  for (const d of [undefined, null, {}, { dash: {} }, { dash: { video: [] } }, { durl: [] }, { dash: { video: [{}] } }]) {
+    assert.deepEqual(playurlCandidates(d), [], JSON.stringify(d))
+  }
+})
+
+test('client.playurl：data.urls 是全部候选，data.url 仍是第一条；只问 B 站接口（issue #228）', async () => {
+  const asked = []
+  const body = {
+    code: 0,
+    data: {
+      timelength: 6000,
+      dash: { video: [{ baseUrl: M_AKAM, backupUrl: [M_COS, M_AKAM], backup_url: [M_COS], width: 640, height: 360 }] },
+    },
+  }
+  const fetchImpl = async (url) => {
+    asked.push(String(url))
+    const text = JSON.stringify(body)
+    return { url: String(url), status: 200, text: async () => text, json: async () => JSON.parse(text) }
+  }
+  // cookie 里自带 buvid3 / buvid4：不去另取匿名指纹，整条只有 playurl 这一个请求
+  const client = createClient({ fetchImpl, cookie: 'buvid3=B3; buvid4=B4', minIntervalMs: 1, jitterMs: 0, random: () => 0 })
+  const r = await client.playurl(BVID, 1)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.data.urls, [M_AKAM, M_COS])
+  assert.equal(r.data.url, M_AKAM, '老调用方读 data.url，拿到的仍是主地址')
+  assert.equal(r.data.duration, 6)
+  assert.equal(r.data.width, 640)
+  assert.deepEqual(asked.map((u) => new URL(u).host), ['api.bilibili.com'], '取地址只问 B 站接口，镜像一条都不碰')
+
+  body.data = { timelength: 6000 }
+  const none = await client.playurl(BVID, 1)
+  assert.equal(none.ok, false)
+  assert.equal(none.message, '没有可用的视频地址')
+  assert.deepEqual(none.data.urls, [])
+})
+
+test('cannotOpen：只有「这条地址打不开」才换镜像，别的失败换了也没用（issue #228）', () => {
+  const r = (code, stderr) => ({ code, stderr, stdout: Buffer.alloc(0) })
+  for (const [x, why] of [
+    [r(-1, '\n(timeout)'), '超时'],
+    [r(8, '[in#0 @ 0x1] Error opening input: Server returned 403 Forbidden (access denied)'), '403'],
+    [r(8, '[in#0 @ 0x1] Error opening input: Server returned 404 Not Found'), '404'],
+    [r(8, '[https @ 0x1] HTTP error 502 Bad Gateway'), '5xx'],
+    [r(1, '[tcp @ 0x1] Connection to tcp://a.mirror.invalid:443 failed: Connection refused'), '连不上'],
+    [r(1, '[tcp @ 0x1] Connection to tcp://a.mirror.invalid:443 failed: Error number -138 occurred'), 'Windows 上的连接超时'],
+    [r(1, '[tcp @ 0x1] Failed to resolve hostname a.mirror.invalid: Name or service not known'), '主机名解析不了'],
+    [r(1, '[tls @ 0x1] SSL routines::certificate verify failed'), '证书对不上'],
+  ]) {
+    assert.equal(cannotOpen(x), true, why)
+  }
+  for (const [x, why] of [
+    [null, '没有结果'],
+    [r(-2, 'spawn fake-ffmpeg ENOENT'), 'ffmpeg 起不来'],
+    [r(-4, '(stdout 超过上限，已丢弃)'), '输出太大'],
+    [r(0, ''), '正常退出却没吐图（seek 到片尾外）'],
+    [r(1, '[in#0 @ 0x1] Error opening input: Invalid data found when processing input'), '打开了但不是视频'],
+  ]) {
+    assert.equal(cannotOpen(x), false, why)
+  }
+})
+
+test('grabFrames：主地址 403 就换下一条镜像、同一时刻再试，认准后不再换；请求头照旧不带 cookie（issue #228）', async () => {
+  const root = await tmpRoot()
+  try {
+    // owner.json 里存着登录 cookie：换到哪条镜像都不能跟着去
+    await writeOwner({ cookie: 'SESSDATA=FAKESESS10001; bili_jct=FAKEJCT10001' }, root)
+    const f = fakeFfmpeg({ [H_AKAM]: '403' })
+    const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS, M_HW]), ffmpeg: f.ff, now: f.now, frames: 4 })
+
+    assert.equal(r.ok, true, `应换到镜像取成功，实际：${r.why}`)
+    assert.equal(r.shots, 4)
+    assert.deepEqual(
+      f.calls.map((c) => c.host),
+      [H_AKAM, H_COS, H_COS, H_COS, H_COS],
+      '第一帧在主地址上 403 → 换第二条；之后都用它，第三条用不着',
+    )
+    assert.equal(f.calls[0].ss, f.calls[1].ss, '换镜像是同一时刻再试，不挪时刻')
+    for (const c of f.calls) {
+      assert.equal(c.args[c.args.indexOf('-headers') + 1], headersFor(BVID), '每条镜像都只带 Referer + UA + Accept')
+      assert.doesNotMatch(c.args.join(' '), /SESSDATA|bili_jct|FAKESESS|FAKEJCT|cookie/i, '登录态一个字都不出去')
+      assert.ok(c.args.includes('-tls_verify'), '证书校验照开')
+    }
+
+    const log = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
+    assert.match(log, /换了播放地址：akam\.mirror\.invalid（ffmpeg 退出码 8：[^）]*403 Forbidden/)
+    assert.match(log, /→ cos\.mirror\.invalid/)
+    assert.doesNotMatch(log, /upsig|SIGFAKE|https?:\/\//, '日志里只留主机名，签名参数不落盘')
+  } finally {
+    await rmRoot(root)
+  }
+})
+
+test('grabFrames：几条地址都打不开时，逐条说清怎么了，只报主机名（issue #228）', async () => {
+  const root = await tmpRoot()
+  try {
+    const f = fakeFfmpeg({ [H_AKAM]: '403', [H_COS]: '403', [H_HW]: 'timeout' })
+    const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS, M_HW]), ffmpeg: f.ff, now: f.now, frames: 2 })
+
+    assert.equal(r.ok, false)
+    assert.match(r.why, /^一帧都没取到：3 个播放地址都试过了——/)
+    assert.match(r.why, /akam\.mirror\.invalid：ffmpeg 退出码 8：[^；]*403 Forbidden/)
+    assert.match(r.why, /cos\.mirror\.invalid：ffmpeg 退出码 8：[^；]*403 Forbidden/)
+    assert.match(r.why, /hw\.mirror\.invalid：超时/)
+    assert.doesNotMatch(r.why, /upsig|SIGFAKE|deadline=|https?:\/\//, '签名播放地址不交给她')
+    assert.doesNotMatch(r.why, /风控/)
+
+    const log = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
+    assert.match(log, /grab BV1ph4y1g75E failed: 3 个播放地址都试过了/)
+    assert.doesNotMatch(log, /upsig|SIGFAKE|https?:\/\//)
+  } finally {
+    await rmRoot(root)
+  }
+})
+
+test('grabFrames：镜像全超时也不多等，一遍的总等待仍是「帧数 × 2 × 25 秒」（issue #228）', async () => {
+  const budget = 2 * 2 * 25_000 // 两帧，以前每帧最多两次、每次最多 25 秒
+  const root = await tmpRoot()
+  try {
+    const f = fakeFfmpeg({ [H_AKAM]: 'timeout', [H_COS]: 'timeout', [H_HW]: 'timeout' })
+    const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS, M_HW]), ffmpeg: f.ff, now: f.now, at: [1, 3] })
+    assert.equal(r.ok, false)
+    assert.ok(f.clock.t <= budget, `总等待不该超过以前的最坏值 ${budget} ms，实际 ${f.clock.t}`)
+    for (const c of f.calls) assert.ok(c.timeoutMs <= 25_000, `单次超时不变长，实际 ${c.timeoutMs}`)
+    assert.deepEqual(
+      f.calls.map((c) => c.host),
+      [H_AKAM, H_COS, H_HW, H_HW],
+      '三条镜像各等一次、再挪时刻重试一次，预算就用完了；不会再按镜像条数翻倍',
+    )
+    assert.match(r.why, /3 个播放地址都试过了/)
+
+    // 只有一条地址时和以前一样：每帧两次（原时刻 + 挪 1.5 秒）
+    const g = fakeFfmpeg({ [H_COS]: 'timeout' })
+    const one = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_COS]), ffmpeg: g.ff, now: g.now, at: [1, 3] })
+    assert.equal(one.ok, false)
+    assert.equal(g.calls.length, 4)
+    assert.ok(g.clock.t <= budget)
+    assert.match(one.why, /^一帧都没取到：超时/, '只试过一条时照旧只说那一句')
+  } finally {
+    await rmRoot(root)
+  }
+})
+
+test('grabFrames：认准一条之后不再换；「打开了但不是视频」也不换（issue #228）', async () => {
+  const root = await tmpRoot()
+  try {
+    // 主地址第一帧就成了，第二帧超时两次：照旧只挪时刻重试，不去碰镜像；第三帧照常
+    const f = fakeFfmpeg({ [H_COS]: (n) => (n === 1 || n === 2 ? 'timeout' : 'ok') })
+    const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_COS, M_AKAM]), ffmpeg: f.ff, now: f.now, frames: 3 })
+    assert.equal(r.ok, true, r.why)
+    assert.equal(r.shots, 2)
+    assert.deepEqual(f.calls.map((c) => c.host), [H_COS, H_COS, H_COS, H_COS], '认准之后一次都不碰镜像')
+
+    // 主地址打得开、但不是视频：换地址也没用，跟以前一样只挪时刻重试
+    const g = fakeFfmpeg({ [H_COS]: 'bad' })
+    const bad = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_COS, M_AKAM]), ffmpeg: g.ff, now: g.now, frames: 2 })
+    assert.equal(bad.ok, false)
+    assert.deepEqual(g.calls.map((c) => c.host), [H_COS, H_COS, H_COS, H_COS])
+    assert.match(bad.why, /^一帧都没取到：ffmpeg 退出码 1：.*Invalid data found/)
+  } finally {
+    await rmRoot(root)
+  }
+})
+
+test('grabFrames：证书对不上先换镜像（校验照开），条条都对不上才退回不校验（issue #228）', async () => {
+  const root = await tmpRoot()
+  try {
+    // 只有主地址证书不对：换到下一条，校验一直开着，不退回不校验
+    const f = fakeFfmpeg({ [H_AKAM]: 'tls' })
+    const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS]), ffmpeg: f.ff, now: f.now, frames: 2 })
+    assert.equal(r.ok, true, r.why)
+    assert.deepEqual(f.calls.map((c) => c.host), [H_AKAM, H_COS, H_COS])
+    for (const c of f.calls) assert.ok(c.args.includes('-tls_verify'), '换镜像时证书校验照开')
+    const log1 = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
+    assert.doesNotMatch(log1, /退回不校验/)
+
+    // 条条都对不上（这台机器没有系统证书库）：退回一遍不校验，从主地址重新试
+    const strictOnly = (_n, args) => (args.includes('-tls_verify') ? 'tls' : 'ok')
+    const g = fakeFfmpeg({ [H_AKAM]: strictOnly, [H_COS]: strictOnly })
+    const loose = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS]), ffmpeg: g.ff, now: g.now, frames: 2 })
+    assert.equal(loose.ok, true, loose.why)
+    const looseCalls = g.calls.filter((c) => !c.args.includes('-tls_verify'))
+    assert.deepEqual(looseCalls.map((c) => c.host), [H_AKAM, H_AKAM], '不校验那一遍从主地址开始')
+    for (const c of looseCalls) assert.equal(c.args[c.args.indexOf('-headers') + 1], headersFor(BVID), '不校验时也只带这一份头')
+    const log2 = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
+    assert.match(log2, /证书校验失败，退回不校验/)
+    assert.doesNotMatch(log2, /upsig|SIGFAKE|https?:\/\//)
+  } finally {
+    await rmRoot(root)
   }
 })
