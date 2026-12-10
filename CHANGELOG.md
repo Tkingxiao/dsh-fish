@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 新增可选记忆后端契约（`dsh.memory-integration` v1）：迁移按 `prepared → backed-up → staged → source-removed → activated → complete` 推进，失败保持暂停并留可恢复备份；设置页可切回自带记忆或放弃未完成的迁移。只带关键词的 `her_recall`、共用会话的受众判定、后端声明的工具名都按 fish 自己的规矩收口，不交给插件自说自话。
 - 宿主接线集中到 `lib/host-compat/`：分开服务发现、HTTP 准入、会话恢复与注册句柄清理。新版鉴权识别 `connection.admit` 和 WebServer 已认证 Peer，保留旧版接口兼容；会话接公开 Typert lookup，保留仍存在的 `resolveAgent`。
 - 修复手动收尾漏掉作品工具数组、`her_say` 注销句柄，以及无 WebServer 时会话监听未清理的问题。设置页集中处理凭据，明确登录失效和来源被拒，不自动重放写请求。
 - 新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)及本地宿主契约烟测。对照 `0.2.3-alpha.4`，整版本兼容状态仍为 unknown；适用 profile 移除缺少必需服务的默认 headless。
