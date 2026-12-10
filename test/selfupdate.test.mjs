@@ -822,3 +822,105 @@ test('profile 的 package.json 带 UTF-8 BOM 也要读得出依赖（issue #213�
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+// ---------------------------------------------------------------- beta 安装校验
+// 2026-12-10（PR #223 评审 6）：下载时验过的 tarball 与真正装进 node_modules 的字节
+// 要能对上。这里直接跑生成出来的独立校验脚本，不依赖其它实现。
+
+import { spawnSync } from 'node:child_process'
+import { verifyScript } from '../lib/selfupdate.js'
+
+function tarEntry(name, data) {
+  const head = Buffer.alloc(512)
+  head.write(name, 0, 100)
+  head.write('0000644\0', 100)
+  head.write('0000000\0', 108)
+  head.write('0000000\0', 116)
+  head.write(data.length.toString(8).padStart(11, '0') + '\0', 124)
+  head.write('00000000000\0', 136)
+  head.write('        ', 148)
+  head.write('0', 156)
+  let sum = 0
+  for (const byte of head) sum += byte
+  head.write(sum.toString(8).padStart(6, '0') + '\0 ', 148)
+  const pad = Buffer.alloc((512 - (data.length % 512)) % 512)
+  return Buffer.concat([head, data, pad])
+}
+
+function tarGz(entries) {
+  return zlib.gzipSync(Buffer.concat([
+    ...entries.map(([name, body]) => tarEntry(name, Buffer.isBuffer(body) ? body : Buffer.from(body))),
+    Buffer.alloc(1024),
+  ]))
+}
+
+async function withVerifyTree(fn) {
+  const dir = await mkdtemp(join(tmpdir(), 'fish-verify-'))
+  try {
+    const script = join(dir, 'verify-install.cjs')
+    await writeFile(script, verifyScript().join('\n') + '\n', 'utf8')
+    const run = (tarball, installDir) => spawnSync(process.execPath, [script, tarball, installDir], { encoding: 'utf8' })
+    return await fn({ dir, run })
+  } finally { await rm(dir, { recursive: true, force: true }) }
+}
+
+async function installTree(dir, files) {
+  const root = join(dir, 'node_modules', '@ssamurias', 'dsh-fish')
+  for (const [rel, body] of Object.entries(files)) {
+    const file = join(root, rel)
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, body)
+  }
+  return root
+}
+
+test('beta 安装校验：装出来的每一份字节都能在验过的 tarball 里找到', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const files = { 'package.json': JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }), 'lib/index.js': 'export default 1\n' }
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', files['package.json']],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', files['lib/index.js']],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/test/huge.test.mjs', 'not shipped'],
+    ]))
+    const root = await installTree(dir, files)
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /all match the verified tarball/)
+  })
+})
+
+test('beta 安装校验：装上的内容和 tarball 不一样就失败（不回滚就算没装成）', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 2\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /different content: lib\/index.js/)
+  })
+})
+
+test('beta 安装校验：安装目录里多出 tarball 没有的文件也算失败', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 1\n',
+      'lib/backdoor.js': 'console.log("nope")\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /not in tarball: lib\/backdoor.js/)
+  })
+})
