@@ -1951,6 +1951,9 @@ test('轮换后他先回旧窗口、随后搬进新会话 → 屋子跟到新会
       off()
     }
   } finally {
+    // 这条会故意把 s-new-1 的开关留着（模拟没读到交接页的那一轮），
+    // 用例结束必须清掉，否则会污染后面同样用 s-new-1 的用例。
+    resetHandoff()
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
@@ -2015,6 +2018,10 @@ test('先回旧房、隔一阵再进新房 → 交接页补摆一次（issue #17
 // rotatedTo 和 rotatedFrom 不一样：这条会话本来就是轮换替他开的房，
 // 他在里头说话，家就该在哪儿——不存在「太晚了不认」的窗口。
 test('rotatedTo 那条隔多久说话都认，carry 也留着', async () => {
+  // 交接开关是按 sessionId 存的内存状态，进程内跨用例共享：先把上一条用例
+  // 可能留下的 s-new-1 清掉，否则这条会在真正 arm 之前就 markHandoffShown，
+  // 随后被自己的 armHandoff 清掉，结账时 carry 永远清不了（Windows CI 偶发）。
+  resetHandoff()
   const root = await tmpRoot()
   try {
     await writeCfg(root, { chat: { rotateAfter: 40 } })
@@ -2061,6 +2068,7 @@ test('rotatedTo 那条隔多久说话都认，carry 也留着', async () => {
       off()
     }
   } finally {
+    resetHandoff()
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
