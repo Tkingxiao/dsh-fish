@@ -2,11 +2,18 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
-## 未发布
+## 1.3.2 — 2026-12-10
 
-- 宿主接线集中到 `lib/host-compat/`：分开服务发现、HTTP 准入、会话恢复与注册句柄清理。新版鉴权识别 `connection.admit` 和 WebServer 已认证 Peer，保留旧版接口兼容；会话接公开 Typert lookup，保留仍存在的 `resolveAgent`。
-- 修复手动收尾漏掉作品工具数组、`her_say` 注销句柄，以及无 WebServer 时会话监听未清理的问题。设置页集中处理凭据，明确登录失效和来源被拒，不自动重放写请求。
-- 新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)及本地宿主契约烟测。对照 `0.2.3-alpha.4`，整版本兼容状态仍为 unknown；适用 profile 移除缺少必需服务的默认 headless。
+- **单会话外客/群聊落盘与受众隔离补齐（P0）。** `growth_commit` 在单会话模式下不再只看 `channels.json`：同时核对 `sceneOf(root, sessionId)` 与 `audienceVerdict`；群聊轮稳定落成 `scene: 'group'`，非主人/外客私聊轮落成 `scene: 'private', guest: true`，且外客或群聊轮绝不写入 `seen:`，防止冷落检测被群聊或外客误清零。
+- **记忆演进、立场与人物归因更准。**
+  - `revise` 带 `verdict: 'confirmed'` 时只叠加被指认旧判断的 `verified` 次数与已检验标记，保持旧判断 `active` 不被顶掉，回执也标出「原话照旧站着」，原事件继续留在事件流供 `her_recall` 翻阅。
+  - `her_stance` 聚合成组时按活跃成员分支取 `Math.max(m.verified, ...shadows)` 后跨成员相加，避免 `refined` 链把同一份 `carried + 1` 重复累加；真实 `deriveSelf` 产物按 `mentionHitIds` 去重计数，旧式测试夹具仍保持原有累加语义。
+  - 人物判断的 `changedFrom` 优先按 `c.supersededBy === j.id` 精确对接旧句，仅在缺少 `supersededBy` 的旧夹具上退回时间序；`her_note` 的 `update` 说明引导优先在换计划或改约时走 `done/drop + supersededBy` 留出脉络，便条超期 14 天且至少提过 2 次未动会自动静默（`dormant`），并校验 `supersededBy` 目标必须存在且仍为 `open`。
+- **独立检索与提示抗劫持升级（不依赖外挂账本也可单独生效）。**
+  - `cue.js` 在词面打分前先剥掉代码块、URL 与多行 `>` 引用，避免长粘贴把无关旧话撞进提示词；新增指代识别（`ANAPHORA_CUE_RE`），在非群聊/非外客轮词面未命中但明确指代前情时，最多摆出 1 条最近未静默的 `open` 便条或 `model.beliefs[0]` 活跃锚。
+  - 本机 `her_archive` 主人非群聊按词检索末尾追加最多 3 行 `关联便条与当前判断：`，`her_recall` 的便条命中附带 `→ 已接续至 <supersededBy>`；`foldedRecallNote` 新增独立 `her_archive` 引导，并在 `her_archive` 与 `context_search/context_query` 分支补充「旧摘要或旧印象若与带日子的原话对不上，以原话和最新情况为准」的优先规则。
+  - `growth_commit` / `her_recall` / `her_note` / `her_people` / `her_stance` 补齐结构化输出契约（`items`），`her_archive` 在接入可选 `trillion` 远端账本时补齐脱敏、`tooBroad` 提示与折叠摘要过滤，宿主上存在 `context_search` / `context_query` / `context_aggregate` 时自动放行而不污染 `HER_TOOLS`。
+- **宿主接线与收尾修复（合并自上游 `main`）。** 宿主接线集中到 `lib/host-compat/`，修复 `her_say` 注销句柄、无 WebServer 时监听清理及设置页鉴权处理；新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
 
 ## 1.3.1 — 2026-12-09
 

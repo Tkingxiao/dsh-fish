@@ -397,3 +397,87 @@ test('trillion 跨房候选：当前房排最前，群房默认排除，最多 8
     await fsp.rm(root, { recursive: true, force: true })
   }
 })
+
+test('__tail__ 命中传 blockId:__tail__、超大 ref 区间钳制最新 2000 条且过滤折叠摘要行', async () => {
+  const root = await fsp.mkdtemp(join(os.tmpdir(), 'fish-trillion-tail-'))
+  const state = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-state-tail-'))
+  const old = process.env.TRILLION_HOME
+  try {
+    await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, provider: 'trillion', includeGroup: false } }))
+    await writeAtomic(join(root, 'channels.json'), JSON.stringify({ version: 1, list: [{ key: 'k', sessionId: 's1', scene: 'desk' }] }))
+    const expandBodies = []
+    await withServer((req, res) => {
+      let raw = ''
+      req.on('data', (c) => { raw += c })
+      req.on('end', () => {
+        const body = raw ? JSON.parse(raw) : {}
+        if (req.url === '/__trillion/v1/history/search') {
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({
+            v: 1,
+            results: [
+              {
+                conversationId: 's1',
+                blockId: '__tail__',
+                ref: { start: 'm00001', end: 'm02500' },
+                occurredAt: { at: 2000 },
+                roles: ['user'],
+                score: 9,
+                summary: '尾巴命中',
+                expandable: true,
+              },
+              {
+                conversationId: 's1',
+                blockId: 'b-wide',
+                ref: { start: 'm00002', end: 'm02600' },
+                occurredAt: { at: 1000 },
+                roles: ['user'],
+                score: 5,
+                summary: '宽区间命中',
+                expandable: true,
+              },
+            ],
+            perConversation: [{ conversationId: 's1', state: 'ready', undated: 0 }],
+            indexState: 'ready',
+          }))
+          return
+        }
+        if (req.url === '/__trillion/v1/history/expand') {
+          expandBodies.push(body)
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({
+            v: 1,
+            messages: [
+              { role: 'assistant', ref: 'm02499', text: '[Compressed conversation section]\n摘要块内容' },
+              { role: 'user', ref: 'm02500', text: '最新原话' },
+            ],
+            missing: [],
+          }))
+          return
+        }
+        res.writeHead(404)
+        res.end('{}')
+      })
+    }, async (origin) => {
+      await fsp.writeFile(join(state, 'proxy-origin'), JSON.stringify({ origin }))
+      await fsp.writeFile(join(state, 'history-token'), 'tok')
+      process.env.TRILLION_HOME = state
+      const defs = []
+      registerArchive({ tools: { register(def) { defs.push(def); return () => {} } } }, { root, enabled: true })
+      const res = await defs[0].execute({ query: '原话' }, { agent: { session: { header: { cwd: root } } } })
+      assert.equal(res.ok, true, res.text)
+      assert.equal(expandBodies.length, 2)
+      assert.equal(expandBodies[0].blockId, '__tail__')
+      assert.equal('ref' in expandBodies[0], false)
+      assert.deepEqual(expandBodies[1].ref, { start: 'm00601', end: 'm02600' })
+      assert.match(res.text, /最新原话/)
+      assert.equal(res.text.includes('[Compressed conversation section]'), false)
+    })
+  } finally {
+    if (old === undefined) delete process.env.TRILLION_HOME
+    else process.env.TRILLION_HOME = old
+    disposeArchive()
+    await fsp.rm(root, { recursive: true, force: true })
+    await fsp.rm(state, { recursive: true, force: true })
+  }
+})

@@ -4,7 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, materialFlash, CUE_TTL_MS } from '../lib/cue.js'
+import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE } from '../lib/cue.js'
+import { writeNotes } from '../lib/note.js'
+import { noteScene } from '../lib/shared.js'
 import { resetMatchState } from '../lib/match.js'
 import { primeLoops, resetLoopsCache } from '../lib/loops.js'
 import { updateConfig } from '../lib/settings.js'
@@ -203,4 +205,46 @@ test('同分时规矩排在判断前头：硬约束先于「当时说过」', ()
 test('碰不上就不摆：规矩不因为它是规矩就每轮念一遍', () => {
   const rule = belief({ topic: '规矩', text: '十一点以后不接活，先睡。' })
   assert.equal(cueBullet({ beliefs: [rule] }, '今天天气不错'), '')
+})
+
+test('cleanCueInput 剥掉代码块、URL 与多行引用，防止长贴把无关旧话撞进 cue', () => {
+  const pasted = [
+    '```js',
+    'const topic = "叫老大"',
+    '```',
+    '> 每次搬家都要收拾箱子，太折腾了。',
+    'https://example.com/叫老大?q=收拾箱子',
+  ].join('\n')
+  assert.equal(cleanCueInput(pasted), '')
+  assert.equal(cueLineFrom({ beliefs: [belief()] }, pasted), '')
+  assert.equal(cleanCueInput('```txt\n叫老大\n```\n帮我看下这段报错'), '帮我看下这段报错')
+})
+
+test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃锚，群聊/外客轮不触发', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-ana-'))
+  try {
+    const now = Date.now()
+    assert.equal(ANAPHORA_CUE_RE.test('上次说的那件事怎么样了'), true)
+    assert.equal(ANAPHORA_CUE_RE.test('今天天气真好'), false)
+
+    await writeNotes(root, [
+      { id: 'note-1', text: '周五前把赤道仪校准表发给他', status: 'open', created: new Date(now - 3600_000).toISOString() },
+    ])
+    const model = { beliefs: [belief({ text: '我想早点睡。', topic: '作息' })] }
+
+    // 书房/私聊：词面未命中，命中指代 -> 优先摆最近未静默的 open 便条
+    noteScene('s-home-ana', 'private')
+    const lineNote = cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-home-ana', now })
+    assert.match(lineNote, /你最近记挂过：「周五前把赤道仪校准表发给他」——不一定指眼前这件，对得上再翻 her_note 或 her_recall 核对。/)
+
+    // 没有 root/便条时退回 active model.beliefs[0]
+    const lineBelief = cueLineFrom(model, '按之前说的办吧', { now })
+    assert.match(lineBelief, /你最近记挂过：「我想早点睡。」——不一定指眼前这件/)
+
+    // 群聊轮必须抑制，不跨房带出私聊便条/判断
+    noteScene('s-grp-ana', 'group')
+    assert.equal(cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-grp-ana', now }), '')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

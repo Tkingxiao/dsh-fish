@@ -12,6 +12,7 @@ import { normalizeConfig } from '../lib/settings.js'
 import { deriveSelf } from '../lib/derive.js'
 import { worldBeliefsOf } from '../lib/persona.js'
 import { rememberForeignLine, resetForeignLines } from '../lib/foreignline.js'
+import { noteScene } from '../lib/shared.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-cap-'))
@@ -553,5 +554,95 @@ test('stand=hold 没有真实 refs：降成 guess 并说清，不把顺口的话
     const { events } = await readEvents(root)
     const e = events.find((x) => x.type === 'utterance')
     assert.equal(e.stand, 'guess')
+  })
+})
+
+test('单会话群聊/外客轮写 growth_commit：不写 seen:，并标出 scene:group 或 scene:private+guest:true（P0）', async () => {
+  await withRoot(async (root) => {
+    await writeConfig(normalizeConfig({ privacy: { sharedSession: true, hideOnlyInGroup: false } }), root)
+    let verdict = { ownerOnly: false, room: 'qq:group:h1234567890abcdef' }
+    const ctx = fakeCtx()
+    ctx.bail = () => verdict
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    // 1. 单会话群聊轮（无 channels.json 登记）
+    noteScene('s-single-grp', 'group')
+    const grp = await tool.execute(
+      { type: 'utterance', text: '群里大家都在讨论周末郊游。' },
+      { agent: { session: { id: 's-single-grp' } } },
+    )
+    assert.equal(grp.ok, true)
+
+    // 2. 共用会话保守档下的私聊轮（未证明是主人）：不写 seen:，落 scene:private + guest:true
+    verdict = { ownerOnly: false, room: '' }
+    noteScene('s-single-guest', 'private')
+    const guest = await tool.execute(
+      { type: 'utterance', text: '他说下周要去深圳出差。' },
+      { agent: { session: { id: 's-single-guest' } } },
+    )
+    assert.equal(guest.ok, true)
+    assert.equal(await seenCount(root), 0, '群聊与未证明主人的私聊都不许写 seen:')
+
+    // 3. hideOnlyInGroup=true 下主人私聊轮：verdict.ownerOnly=true -> 照记 seen:，不标 guest/group
+    await writeConfig(normalizeConfig({ privacy: { sharedSession: true, hideOnlyInGroup: true } }), root)
+    verdict = { ownerOnly: true, room: '' }
+    noteScene('s-single-owner', 'private')
+    const owner = await tool.execute(
+      { type: 'utterance', text: '晚上回家早点休息。' },
+      { agent: { session: { id: 's-single-owner' } } },
+    )
+    assert.equal(owner.ok, true)
+    assert.equal(await seenCount(root), 1, '主人私聊照记 seen:')
+
+    const { events } = await readEvents(root)
+    const grpEv = events.find((e) => e.id === grp.id)
+    const guestEv = events.find((e) => e.id === guest.id)
+    const ownerEv = events.find((e) => e.id === owner.id)
+    assert.equal(grpEv.scene, 'group')
+    assert.equal(grpEv.guest, undefined)
+    assert.equal(guestEv.scene, 'private')
+    assert.equal(guestEv.guest, true)
+    assert.equal(ownerEv.scene, undefined)
+    assert.equal(ownerEv.guest, undefined)
+  })
+})
+
+test('revise verdict=confirmed：回执标 confirmed，原判断保持 active 且叠加 verified（P2）', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const first = await tool.execute({ type: 'utterance', text: '雨天在窗边看书最安静。' })
+    assert.equal(first.ok, true)
+
+    const confirm1 = await tool.execute({
+      type: 'revise',
+      verdict: 'confirmed',
+      refs: [first.id],
+      text: '今天又下了一场雨，还是觉得窗边最安静。',
+    })
+    assert.equal(confirm1.ok, true)
+    assert.equal(confirm1.revise, 'confirmed')
+    const blocks = tool.output.render({}, confirm1)
+    assert.ok(blocks.some((b) => b.text.includes('原话照旧站着')))
+
+    const confirm2 = await tool.execute({
+      type: 'revise',
+      verdict: 'confirmed',
+      refs: [first.id],
+      text: '第三次遇到雨天，还是这个想法。',
+    })
+    assert.equal(confirm2.ok, true)
+
+    const { events } = await readEvents(root)
+    const model = deriveSelf(events, {})
+    const kept = model.beliefs.find((b) => b.id === first.id)
+    assert.ok(kept, 'confirmed 不得把原判断逐出 active beliefs')
+    assert.equal(kept.status, 'active')
+    assert.equal(kept.verified, 2, '两次 confirmed 应叠高 verified 并固化')
+    assert.equal(model.beliefs.some((b) => b.id === confirm1.id), false, 'confirmed 的 revise 不得顶替原判断')
+    assert.equal(events.some((e) => e.id === confirm1.id && e.type === 'revise'), true, '原事件保留在历史里供 her_recall 翻阅')
   })
 })

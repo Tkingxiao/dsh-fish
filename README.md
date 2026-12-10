@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.1**（2026-12-09）。这一版先修一个要紧的：她按词翻原文时，那个词以前根本没被送到检索，每次退回「最近几条」，**1.3.0 的用户请升级**。档案也更好用了：设置页多了「旧房检索」，隔着房间找一句话、按房继续翻；换房时旧房自动补进档案，不用再手动导；导入旧会话不再把她自己的任务包装当成她说过的话。完整说明见 **[1.3.1 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.1.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
+> **当前版本 1.3.2**（2026-12-10）。这一版修齐单会话外客/群聊写盘隔离、`revise` `confirmed` 保持原判断 `active`、立场去重计数与人物 `changedFrom` 精确对接；同时升级独立可用检索与防提示劫持（`cue.js` 剥除代码块/引用/URL 并支持指代唤醒，本机 `her_archive` 与 `her_recall` 互参便条与判断演进，`foldedRecallNote` 补齐独立 `her_archive` 指引），并合入宿主适配层。完整说明见 **[1.3.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.2.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -381,7 +381,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       304 个测试文件，node --test 直接跑，全量 4241 条
+test/       305 个测试文件，node --test 直接跑，全量 4262 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
