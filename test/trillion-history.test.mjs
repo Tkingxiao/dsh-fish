@@ -155,6 +155,11 @@ test('formatExpandedMessages：角色标签和缺失段', () => {
   assert.match(text, /缺：m00010–m00012（compacted_overwrote）/)
 })
 
+test('formatExpandedMessages：真 1.1.0 截断时明确标出来', () => {
+  const text = formatExpandedMessages([{ role: 'user', ref: 'm00001', text: '很长的一段' }], [], { truncated: true })
+  assert.match(text, /原文后面还有/)
+})
+
 test('formatExpandedMessages：R6 剥除 acp/路由头/user_message 信封/im_send 与过滤折叠摘要行', () => {
   const out = formatExpandedMessages([
     {
