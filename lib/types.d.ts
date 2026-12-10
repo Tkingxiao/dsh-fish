@@ -364,6 +364,8 @@ export interface DerivedSelf {
 // ============================================================================
 
 export interface HttpRequest {
+  /** 宿主把已认证连接作为第三参数传进来时，路由可以据此判断 principal。 */
+  admittedPeer?: any
   method?: string
   url?: string
   headers?: Record<string, string | string[] | undefined>
@@ -538,7 +540,6 @@ export interface ObserveStatePayload {
     dream: FishConfig['dream']
     cue: FishConfig['cue']
     memory: Pick<FishConfig['memory'], 'backend' | 'selfWake' | 'echo'>
-    updates: FishConfig['updates']
     proactive: FishConfig['proactive']
     self: { pronoun: SelfPronoun }
   }
