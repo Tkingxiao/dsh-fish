@@ -15,11 +15,16 @@ test('HTTP admission uses current Host policy and preserves 401/403/503', () => 
     assert.equal(checkHttpAccess(ctx, req).status, status)
   }
   assert.equal(checkHttpAccess(context({ connection: { admit: () => ({ peer: peer() }) } }), req), null)
+  const guest = { signal: new AbortController().signal, principal: { kind: 'guest' } }
+  assert.equal(checkHttpAccess(context({ connection: { admit: () => ({ peer: guest }) } }), req).status, 403)
 })
 
 test('WebServer admitted Peer avoids duplicate verification; revoked Peer stays denied', () => {
   const ctx = context({ connection: { admit: () => { throw new Error('already admitted') } } })
   const lifetime = new AbortController()
+  assert.equal(checkHttpAccess(ctx, {}, { signal: lifetime.signal, principal: { kind: 'owner' } }), null)
+  assert.equal(checkHttpAccess(ctx, {}, { signal: lifetime.signal, principal: { kind: 'guest' } }).status, 403)
+  // principal 缺失时保持放行：过渡期宿主可能传的不是 Peer
   assert.equal(checkHttpAccess(ctx, {}, { signal: lifetime.signal }), null)
   lifetime.abort()
   assert.equal(checkHttpAccess(ctx, {}, { signal: lifetime.signal }).status, 401)

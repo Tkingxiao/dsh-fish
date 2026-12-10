@@ -326,6 +326,7 @@ test('第一次读 /state 就失败：整节不崩，显示「读不到状态。
       const txt = app.text()
       assert.ok(txt.includes('读不到状态。'), `${status}：要有那句话，实际：${txt.slice(0, 200)}`)
       assert.ok(txt.includes(`HTTP ${status}`), `${status}：原因要印出来`)
+      assert.ok(txt.indexOf('boom') < txt.indexOf(`HTTP ${status}`), `${status}：后端文案要排在状态码前面，别让人先看到 HTTP 4xx`)
       if (status !== 500) assert.ok(txt.includes('被信任栅栏拒绝'), `${status}：要说清是哪道栅栏`)
       // 之后再渲染几次（轮询、计时器）也不能因为 hook 个数变了而崩
       await app.advance(61_000)

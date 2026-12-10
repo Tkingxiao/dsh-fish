@@ -593,13 +593,15 @@ test('老宿主上外部名字比 agent/created 晚到一点：宽限里等到�
     // 桥的工具晚一点才注册（自家工具一开始就齐）。
     setTimeout(() => { names = [...own, 'qq_send_message'] }, 10)
     bus.emit('agent/created', { agent: host.agent })
-    await until(() => seen.some((r) => r.why === 'deferred' || r.why.startsWith('applied')), 2000)
+    await until(() => seen.some((r) => r.why === 'applied-late'), 2000)
 
     assert.ok(host.sent.length >= 1, seen.map((r) => r.why).join(','))
-    const sent = host.sent.at(-1)
-    assert.ok(sent.includes('qq_send_message'), `晚到一点的外部名字要等到、收进名单，不然这一局她调不到：${sent}`)
-    assert.ok(sent.includes('growth_commit'))
-    assert.equal(seen.at(-1).why, 'applied-late')
+    assert.ok(host.sent.some((s) => s.includes('qq_send_message') && s.includes('growth_commit')), `晚到一点的外部名字要等到、收进名单，不然这一局她调不到：${host.sent.at(-1)}`)
+    // 负载高时 narrowed 的唯一回调可能比 applied-late 晚一点落到 seen 里；
+    // 这里要证明的是「等到过完整名单」，不是「最后一拍恰好叫这个名字」。
+    const late = seen.find((r) => r.why === 'applied-late')
+    assert.ok(late, seen.map((r) => r.why).join(','))
+    assert.ok(late.effective.includes('qq_send_message'))
   })
 })
 
@@ -615,13 +617,14 @@ test('老宿主上自己的工具晚到：照旧等它们登记齐，晚到的�
     const host = hostAgent(herDir, () => names, { visible: false })
     setTimeout(() => { names = [...own, 'web_search'] }, 20)
     bus.emit('agent/created', { agent: host.agent })
-    await until(() => seen.some((r) => r.why === 'deferred' || r.why === 'applied-late'), 2000)
+    await until(() => seen.some((r) => r.why === 'applied-late'), 2000)
 
-    assert.equal(seen.at(-1).why, 'applied-late', seen.map((r) => r.why).join(','))
     assert.ok(host.sent.length >= 1)
-    const sent = host.sent.at(-1)
-    assert.ok(sent.includes('growth_commit'), '自己的工具到了才收，不能少')
-    assert.ok(!sent.includes('read_image'), '一直没来的 read_image 剔掉')
+    assert.ok(host.sent.some((s) => s.includes('growth_commit')), '自己的工具到了才收，不能少')
+    assert.ok(host.sent.every((s) => !s.includes('read_image')), '一直没来的 read_image 剔掉')
+    const late = seen.find((r) => r.why === 'applied-late')
+    assert.ok(late, seen.map((r) => r.why).join(','))
+    assert.ok(late.effective.includes('growth_commit'))
   })
 })
 

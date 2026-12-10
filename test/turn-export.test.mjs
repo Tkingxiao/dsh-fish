@@ -63,11 +63,15 @@ test('导出的是她真读到的那一份，账对得上，事件流一个字�
     assert.ok(md.includes(`用了 ${r.used} / ${r.budget} 字`), '账上的数字要和返回的一致')
     assert.ok(md.includes('## 每段去了哪'))
     assert.ok(md.includes('| 段 | 字数 | 结果 |'))
+    assert.ok(md.startsWith('# 此刻，她读到的身份文档'), '标题要说明这是「此刻」重算，不是某一轮快照')
+    assert.match(md, /这份是导出时按当前事件与配置重算的，不是某一轮的快照/)
+    assert.match(md, /\*\*事件游标\*\*：\d+ 条/)
+    assert.match(md, /\*\*配置指纹\*\*：`[0-9a-f]{12}`/)
 
     // 账与原文对得上：被裁的（有的话）必须逐条写在账里，没裁的要明说
     for (const label of r.dropped) assert.ok(md.includes(label), `被裁的段「${label}」得在账里写明`)
     if (r.dropped.length) assert.ok(md.includes('整段不塞'), '要讲清「不是截断」——这是这份文件唯一的用处')
-    else assert.ok(md.includes('这一轮没有段被裁掉'))
+    else assert.ok(md.includes('这次导出没有段被裁掉'))
 
     // 只读：事件流与身份文件都不许变
     assert.equal(await readFile(paths(root).events, 'utf8'), eventsBefore, '导出不许改事件流')
@@ -105,7 +109,7 @@ test('预算宽裕时不编造「被裁」，并明说一段没裁', async () =>
     assert.equal(r.ok, true)
     assert.deepEqual(r.dropped, [], '预算 4000 字时不该有段被裁')
     const md = await readFile(r.file, 'utf8')
-    assert.ok(md.includes('这一轮没有段被裁掉'))
+    assert.ok(md.includes('这次导出没有段被裁掉'))
     assert.ok(!md.includes('整段撤掉'))
   } finally {
     await rm(root, { recursive: true, force: true })

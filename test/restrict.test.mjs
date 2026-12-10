@@ -13,7 +13,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { HER_TOOLS, toolsByConfig, currentToolSurface, currentAllowTools, isHerAgent, knownToolNames, ownLayerNames, registerToolRestrict, rememberFromView, rememberKnownTools, readRestrictState, describeRestrict, toolSurfaceText, toolSurfaceFor, outsideSurfaceText, visibleToolsOf, foldedRecallNote, blockedTools, forgetBlockedTools, recheckToolRestrict, asHerSession, rememberHerSession, resetHerSessions, seedHerSessions } from '../lib/restrict.js'
+import { HER_TOOLS, OPTIONAL_LEDGER_TOOLS, toolsByConfig, currentToolSurface, currentAllowTools, isHerAgent, knownToolNames, ownLayerNames, registerToolRestrict, rememberFromView, rememberKnownTools, readRestrictState, describeRestrict, toolSurfaceText, toolSurfaceFor, outsideSurfaceText, visibleToolsOf, foldedRecallNote, blockedTools, forgetBlockedTools, recheckToolRestrict, asHerSession, rememberHerSession, resetHerSessions, seedHerSessions } from '../lib/restrict.js'
 import * as restrictMod from '../lib/restrict.js'
 import { wishesOf } from '../lib/wish.js'
 import { netSwitchesOf } from '../lib/observe-config.js'
@@ -137,14 +137,18 @@ test('建会话那一瞬认领 id，窗口一关就不再认', async () => {
 test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async () => {
   resetHerSessions()
   const dir = await mkdtemp(join(tmpdir(), 'fish-seed-'))
-  await writeFile(join(dir, 'home.json'), JSON.stringify({
+  // 2026-12-10（外部报告）：Windows 上这两个文件可能被写成带 BOM；裸 parse 会把
+  // 台账读空，重启后旧会话被判成别人、身份段整段不挂。带 BOM 也要能读回。
+  const bom = '\uFEFF'
+  const logs = []
+  await writeFile(join(dir, 'home.json'), bom + JSON.stringify({
     sessionId: 'session-a', rotatedFrom: 'b', rotatedTo: 'c', pressureRoomIds: ['d'],
   }))
-  await writeFile(join(dir, 'channels.json'), JSON.stringify([
+  await writeFile(join(dir, 'channels.json'), bom + JSON.stringify([
     { channel: 'qq', sessionId: 'session-e' },
     { channel: 'tg', sessionId: '' },
   ]))
-  seedHerSessions(dir)
+  seedHerSessions(dir, { log: (line) => logs.push(line) })
   const her = join(dir, 'home')
   for (const id of ['a', 'b', 'c', 'd', 'e']) {
     assert.equal(
@@ -154,6 +158,7 @@ test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async
     )
   }
   assert.equal(isHerAgent({ session: { header: { id: 'session-zzz', cwd: her } } }, her), false)
+  assert.ok(logs.some((line) => line.includes('BOM')), '剥 BOM 时要留一行日志')
 
   // 台账文件坏了不能连累启动：读坏了等于没读
   const bad = await mkdtemp(join(tmpdir(), 'fish-seed-bad-'))
@@ -1470,6 +1475,66 @@ test('旧话被压成摘要了去哪儿翻：宿主真给了 search_context 才�
   assert.match(both, /search_context/)
   assert.match(both, /decompress/)
   assert.match(both, /搜不到不等于没发生过/, '别让她把「搜不到」当成「没发生过」')
+
+  // context_search + context_query 组合引导（Retrieval is Reasoning）
+  const ledgerOnly = foldedRecallNote(agentWith(['context_search', 'context_query']))
+  assert.match(ledgerOnly, /context_search/)
+  assert.match(ledgerOnly, /aroundRef/)
+  assert.match(ledgerOnly, /context_query/)
+  assert.match(ledgerOnly, /SELECT/)
+  assert.match(ledgerOnly, /多步组合/)
+  assert.match(ledgerOnly, /搜不到不等于没发生过/)
+  assert.doesNotMatch(ledgerOnly, /search_context/, '没有 search_context 时不要提它')
+
+  const mixed = foldedRecallNote(agentWith(['context_search', 'context_query', 'search_context', 'decompress']))
+  assert.match(mixed, /context_search/)
+  assert.match(mixed, /context_query/)
+  assert.match(mixed, /search_context/)
+  assert.match(mixed, /decompress/)
+  assert.match(ledgerOnly, /旧摘要或旧印象若与带日子的原话对不上，以原话和最新情况为准/)
+
+  // 独立 her_archive 分支：既无 search_context 也无 context_search/context_query 时给出独立引导 + GEPA 优先级
+  const archiveOnly = foldedRecallNote(agentWith(['her_archive']))
+  assert.match(archiveOnly, /her_archive/)
+  assert.match(archiveOnly, /旧摘要或旧印象若与带日子的原话对不上，以原话和最新情况为准/)
+  assert.doesNotMatch(archiveOnly, /context_search|search_context/)
+})
+
+test('OPTIONAL_LEDGER_TOOLS：宿主上有就自动放行并进工具面和守卫，没有时静默且不污染 HER_TOOLS', () => {
+  assert.deepEqual(OPTIONAL_LEDGER_TOOLS, ['context_search', 'context_query', 'context_aggregate'])
+  assert.equal(HER_TOOLS.includes('context_search'), false, 'HER_TOOLS 常量保持不变')
+
+  const makeHost = (cwd, hostTools) => {
+    const a = fakeAgent(cwd)
+    a.agent.ctx.tools.view = () => ({
+      restrictableNames: new Set(hostTools),
+      visible: new Map(hostTools.map((n) => [n, {}])),
+    })
+    return a
+  }
+
+  const logsAbsent = []
+  const ctxAbsent = fakeCtx()
+  registerToolRestrict(ctxAbsent, { herDir: 'C:\\h-opt-absent', log: (m) => logsAbsent.push(m) })
+  const aAbsent = makeHost('C:\\h-opt-absent', [...HER_TOOLS])
+  ctxAbsent.emit('agent/created', { agent: aAbsent.agent })
+  assert.equal(logsAbsent.some((m) => /这几个名字这台机器上没有/.test(m)), false, '宿主没有可选账本工具时零 skipped 日志噪音')
+  assert.equal(readRestrictState().skipped.length, 0)
+  assert.equal(aAbsent.calls[0].allow.includes('context_search'), false)
+  const deniedAbsent = aAbsent.guards[0]({ name: 'context_search', agent: aAbsent.agent })
+  assert.match(String(deniedAbsent), /这件事我做不到/)
+
+  const logsPresent = []
+  const ctxPresent = fakeCtx()
+  registerToolRestrict(ctxPresent, { herDir: 'C:\\h-opt-present', log: (m) => logsPresent.push(m) })
+  const aPresent = makeHost('C:\\h-opt-present', [...HER_TOOLS, ...OPTIONAL_LEDGER_TOOLS])
+  ctxPresent.emit('agent/created', { agent: aPresent.agent })
+  assert.equal(logsPresent.some((m) => /这几个名字这台机器上没有/.test(m)), false)
+  for (const name of OPTIONAL_LEDGER_TOOLS) {
+    assert.ok(aPresent.calls[0].allow.includes(name), `forRestrict 应自动收入 ${name}`)
+    assert.equal(aPresent.guards[0]({ name, agent: aPresent.agent }), undefined, `guard 应放行 ${name}`)
+    assert.ok(toolSurfaceFor(aPresent.agent, { herDir: 'C:\\h-opt-present' }).includes(name), `toolSurfaceFor 应列出 ${name}`)
+  }
 })
 
 // 2026-12-06 复核：出门 / 请神那条会话不是「家里那条」，但它是她——

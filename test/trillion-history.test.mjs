@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildExpandRequest,
   buildSearchRequest,
   formatExpandedMessages,
   normalizeSearchResponse,
@@ -152,4 +153,87 @@ test('formatExpandedMessages：角色标签和缺失段', () => {
   assert.equal(text.includes('你：她：'), false)
   assert.match(text, /\[m00003\] 工具：调用工具/)
   assert.match(text, /缺：m00010–m00012（compacted_overwrote）/)
+})
+
+test('formatExpandedMessages：真 1.1.0 截断时明确标出来', () => {
+  const text = formatExpandedMessages([{ role: 'user', ref: 'm00001', text: '很长的一段' }], [], { truncated: true })
+  assert.match(text, /原文后面还有/)
+})
+
+test('formatExpandedMessages：R6 剥除 acp/路由头/user_message 信封/im_send 与过滤折叠摘要行', () => {
+  const out = formatExpandedMessages([
+    {
+      role: 'user',
+      ref: 'm00010',
+      text: '<acp tokens="12" type="text">m00010</acp>\n（小树 · qq:private:10000012）<user_message nickname="阿树" qq="10000012" mid="20000012">明天去天文台吗</user_message>',
+    },
+    {
+      role: 'assistant',
+      ref: 'm00011',
+      text: '[tool call: im_send] {"chat":"qq:private:10000012","text":"去呀，记得带外套"}',
+    },
+    {
+      role: 'tool',
+      ref: 'm00012',
+      text: '[tool result: im_send] {"ok":true,"mid":"30000012"}',
+    },
+    {
+      role: 'assistant',
+      ref: 'm00013',
+      text: '[Compressed conversation section]\n早先对话折叠摘要',
+    },
+    {
+      role: 'user',
+      ref: 'm00014',
+      text: '（群友乙 · qq:group:30000012）顺便带份点心 qq="30000015" mid="30000016" 987654321',
+    },
+  ], [], { ownerLabel: '阿树', slotName: '阿树', ownerIds: ['10000012'], includeGroup: false })
+
+  assert.match(out, /\[m00010\] 阿树：明天去天文台吗/)
+  assert.match(out, /\[m00011\] 她：去呀，记得带外套/)
+  assert.match(out, /\[m00014\] 阿树：顺便带份点心/)
+  assert.equal(out.includes('<acp'), false)
+  assert.equal(out.includes('<user_message'), false)
+  assert.equal(out.includes('qq:private:'), false)
+  assert.equal(out.includes('qq:group:'), false)
+  assert.equal(out.includes('10000012'), false)
+  assert.equal(out.includes('20000012'), false)
+  assert.equal(out.includes('30000012'), false)
+  assert.equal(out.includes('987654321'), false)
+  assert.equal(out.includes('qq='), false)
+  assert.equal(out.includes('mid='), false)
+  assert.equal(out.includes('im_send'), false)
+  assert.equal(out.includes('[Compressed conversation section]'), false)
+
+  // 未配 slotName 时，owner 信封映射到「主人」
+  const noSlot = formatExpandedMessages([
+    {
+      role: 'user',
+      ref: 'm00020',
+      text: '<user_message nickname="小明" qq="10000012" mid="20000012">晚上好</user_message>',
+    },
+  ], [], { ownerLabel: '主人', ownerIds: ['10000012'], includeGroup: false })
+  assert.equal(noSlot, '[m00020] 主人：晚上好')
+})
+
+test('normalizeSearchResponse：透传 tooBroad=true', () => {
+  const out = normalizeSearchResponse({
+    v: 1,
+    results: [],
+    tooBroad: true,
+    perConversation: [{ conversationId: 'room-1', undated: 0, state: 'ready' }],
+  })
+  assert.equal(out.tooBroad, true)
+})
+
+test('buildExpandRequest：__tail__ 传 blockId 且 >2000 ref 区间钳制到最新 2000 条', () => {
+  const tailReq = buildExpandRequest({ sessionId: 's1', blockId: '__tail__', ref: { start: 'm00001', end: 'm02500' } })
+  assert.deepEqual(tailReq, { conversationId: 's1', audience: 'owner', excludeGroup: true, blockId: '__tail__' })
+  assert.equal('ref' in tailReq, false)
+
+  const clampedReq = buildExpandRequest({ sessionId: 's1', blockId: 'b1', ref: { start: 'm00001', end: 'm02500' } })
+  assert.deepEqual(clampedReq, { conversationId: 's1', audience: 'owner', excludeGroup: true, ref: { start: 'm00501', end: 'm02500' } })
+
+  const normalReq = buildExpandRequest({ sessionId: 's1', blockId: 'b1', ref: { start: 'm00010', end: 'm00050' } }, { includeGroup: true })
+  assert.deepEqual(normalReq, { conversationId: 's1', audience: 'owner', ref: { start: 'm00010', end: 'm00050' } })
 })

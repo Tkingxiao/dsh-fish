@@ -6,9 +6,35 @@
 
 - 新增可选记忆后端契约（`dsh.memory-integration` v1）：迁移按 `prepared → backed-up → staged → source-removed → activated → complete` 推进，失败保持暂停并留可恢复备份；设置页可切回自带记忆或放弃未完成的迁移。只带关键词的 `her_recall`、共用会话的受众判定、后端声明的工具名都按 fish 自己的规矩收口，不交给插件自说自话。
 - 记忆迁移改成「插件只能申请、主人在设置页确认」：请求里写明目标、备份目录和要放行的工具，确认后才迁移；后端工具按确认时的快照生效，之后新增的不会自动放行。迁移失败可按阶段放弃，也可以「只解除暂停、不恢复数据」。群聊/外客的 /say 不再登记成主人可信，日常记忆按词匹配，暂停时召回仍翻成长账本。
-- 宿主接线集中到 `lib/host-compat/`：分开服务发现、HTTP 准入、会话恢复与注册句柄清理。新版鉴权识别 `connection.admit` 和 WebServer 已认证 Peer，保留旧版接口兼容；会话接公开 Typert lookup，保留仍存在的 `resolveAgent`。
-- 修复手动收尾漏掉作品工具数组、`her_say` 注销句柄，以及无 WebServer 时会话监听未清理的问题。设置页集中处理凭据，明确登录失效和来源被拒，不自动重放写请求。
-- 新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)及本地宿主契约烟测。对照 `0.2.3-alpha.4`，整版本兼容状态仍为 unknown；适用 profile 移除缺少必需服务的默认 headless。
+
+## 1.3.2 — 2026-12-10
+
+- **单会话外客/群聊落盘与受众隔离补齐（P0）。** `growth_commit` 在单会话模式下不再只看 `channels.json`：同时核对 `sceneOf(root, sessionId)` 与 `audienceVerdict`；群聊轮稳定落成 `scene: 'group'`，非主人/外客私聊轮落成 `scene: 'private', guest: true`，且外客或群聊轮绝不写入 `seen:`，防止冷落检测被群聊或外客误清零。
+- **记忆演进、立场与人物归因更准。**
+  - `revise` 带 `verdict: 'confirmed'` 时只叠加被指认旧判断的 `verified` 次数与已检验标记，保持旧判断 `active` 不被顶掉，回执也标出「原话照旧站着」，原事件继续留在事件流供 `her_recall` 翻阅。
+  - `her_stance` 聚合成组时按活跃成员分支取 `Math.max(m.verified, ...shadows)` 后跨成员相加，避免 `refined` 链把同一份 `carried + 1` 重复累加；真实 `deriveSelf` 产物按 `mentionHitIds` 去重计数，旧式测试夹具仍保持原有累加语义。
+  - 人物判断的 `changedFrom` 优先按 `c.supersededBy === j.id` 精确对接旧句，仅在缺少 `supersededBy` 的旧夹具上退回时间序；`her_note` 的 `update` 说明引导优先在换计划或改约时走 `done/drop + supersededBy` 留出脉络，便条超期 14 天且至少提过 2 次未动会自动静默（`dormant`），并校验 `supersededBy` 目标必须存在且仍为 `open`。
+- **独立检索与提示抗劫持升级（不依赖外挂账本也可单独生效）。**
+  - `cue.js` 在词面打分前先剥掉代码块、URL 与多行 `>` 引用，避免长粘贴把无关旧话撞进提示词；新增指代识别（`ANAPHORA_CUE_RE`），在非群聊/非外客轮词面未命中但明确指代前情时，最多摆出 1 条最近未静默的 `open` 便条或 `model.beliefs[0]` 活跃锚。
+  - 本机 `her_archive` 主人非群聊按词检索末尾追加最多 3 行 `关联便条与当前判断：`，`her_recall` 的便条命中附带 `→ 已接续至 <supersededBy>`；`foldedRecallNote` 新增独立 `her_archive` 引导，并在 `her_archive` 与 `context_search/context_query` 分支补充「旧摘要或旧印象若与带日子的原话对不上，以原话和最新情况为准」的优先规则。
+  - `growth_commit` / `her_recall` / `her_note` / `her_people` / `her_stance` 补齐结构化输出契约（`items`），`her_archive` 在接入可选 `trillion` 远端账本时补齐脱敏、`tooBroad` 提示与折叠摘要过滤，宿主上存在 `context_search` / `context_query` / `context_aggregate` 时自动放行而不污染 `HER_TOOLS`。
+- **宿主接线与收尾修复（合并自上游 `main`）。** 宿主接线集中到 `lib/host-compat/`：分开服务发现、HTTP 准入、会话恢复与注册句柄清理。新版鉴权识别 `connection.admit` 和 WebServer 已认证 Peer，保留旧版接口兼容；会话接公开 Typert lookup，保留仍存在的 `resolveAgent`。修复 `her_say` 注销句柄、无 WebServer 时会话监听未清理，以及手动收尾漏掉作品工具数组的问题。设置页集中处理凭据，明确登录失效和来源被拒，不自动重放写请求。新增 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)及本地宿主契约烟测。对照 `0.2.3-alpha.4`，整版本兼容状态仍为 unknown；适用 profile 移除缺少必需服务的默认 headless。
+- **约定和留话有了「后来」。** 醒来时她可以说一句后来怎么样了：约定兑现了、取消了、过了五分钟没等到；留话一周多还没被看到。最多一句、四十字以内、一周最多两次；不催、不质问，也不额外增加主动说话的动力。状态第一次变化记一条小账，提过的不再重复。原来只在 72 小时内回一句的「留话来过了」并进这一句，不再另起一段。
+- **身份文档的导出不再冒充「这一轮」。** 标题改成「此刻」，多印事件游标和配置指纹，并说明这是导出时按当前事件与配置重算的，不是某一轮留下的快照。
+- **每次醒来记一笔「摆了几样」。** 便条条数 + 旧句子一张 + 「后来」一句，写进 `decisions.jsonl` 的 `code=materials`，只做观察，不参与判醒，也不设开关。
+- **设了 `TRILLION_HOME` 的机器，不再连错代理。** trillion 1.1.0 把运行状态放在 `$TRILLION_HOME/state`；1.3.1 直接去 `$TRILLION_HOME` 根下找，找不到就静默回落到 XDG 里的旧目录，可能连到另一台代理。现在先找 `state`，并保留根目录兼容旧用法。
+- **只有 `instances/*.json` 时也能找到代理。** 新版本把运行中的代理写在 `state/instances/<id>.json` 里；现在会挑 pid 还活着、同 lane 最新的一条，旧 `proxy-origin` 仍然优先。多开 claude / codex / DSH 时不会随手连到别的 lane。
+- **trillion 关了历史入口时，回执说得出来。** `history.enabled=false` 时它不写 `history-token`；以前只会说「没找到代理状态」，现在会说明是历史入口没开、要去 trillion 设置里打开再重启。
+- **说明书补了 trillion 1.1.0 的默认时间行。** `compress.messageTimestamps` 默认是 `"inbound"`，消息前会多一行时间；不想要时间行设为 `false`，每条都要设为 `true`。只影响显示，不影响 `her_archive` 的检索。
+- **原文太长被截断时会说。** 真实 1.1.0 的 `expand` 有 `maxChars` 上限，超过时只回前一段；回执现在会写「原文后面还有」，不把截断当成全文。
+- **固定群房视角不能从 `sessionId` / 房间名漏出去。** `includeGroup` 关着时，即使调用方带着群房 id、或用房间名指到群房，也会被拒绝并提示先开「群聊房也存原文」；书房里的跨房查不受影响。
+- **迁移旧档案的尾巴和「最后记录」都修干净了。** `archive-migrate --unwrap` 现在按行首认尾行：旧格式把 `先把话回给…` 和 `growth_commit` 说明拼在同一行，也能整段截掉；`只写你自己说的话…`、`哪件小事…`、`回一句给…` 这些写作提示也一起剥。`--apply` 结束会多报 `remainingWrapped`（还剩多少帧带已知包装），方便判断迁移是否干净；`state.lastAt` 改成取全档最大帧时间，即使这一轮没改帧，也会把「最后记录」修正到实际最新。
+- **开档案之前的那段当前房，现在可以补了。** 设置页「对话原文」多一颗「补当前这间房」：先数还差几轮，确认后只补当前这一间，已经实时写过的轮次按宿主 seq 跳过，不会重复；另有「打开档案时自动补当前这间房」开关，默认关。群房仍受「群聊房也存原文」拦，别的房不碰。`her_archive` 的说明也写清了：当前这间房直接看上下文，换过房、上下文被压缩、或想翻别的房再用它。
+- **她回评论时不会再填错楼。** 「有人回她了」每一行末尾带上 `[reply=… parent=…]`，段首写清 `rootRpid` 填 `parent=`、`parentRpid` 填 `reply=`；`bili_speak` 的 `parentRpid` 说明也改成 `kind=reply` 时必填。照那一行填，回的就是那一楼那一条（issue #220）。
+- **同一毫秒里记两个人，不会再少一个。** `her_person add` 生成的人物 id 只有 1296 种尾巴，同一毫秒撞上时后一个会静默顶掉前一个：名单少一个人，前一个人名下的判断还会挂到后一个人身上。现在写入前先查历史里用过的 id，撞了就换一个再写（issue #222）。
+- **`bili_watch` 遇到 403 会换镜像重试。** 播放地址接口拒了主地址时，按回包里的 `backupUrl` 依次换镜像（最多 4 条），一条都打不开才报错；写请求不重放，日志只记域名、不记整条地址（issue #228）。
+
+测试 4291 条（4291 条 / 306 个测试文件），`node --test` 全绿，`doc-check` 4291/306，`pack-check` 320 个文件。
 
 ## 1.3.1 — 2026-12-09
 

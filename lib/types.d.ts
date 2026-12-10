@@ -95,6 +95,7 @@ export interface FishEventBase {
   source: EventSource
   sessionId?: string
   scene?: EventScene
+  guest?: boolean
   who?: { id: string; name: string }
   re?: string
   topic?: string

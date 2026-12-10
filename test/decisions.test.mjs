@@ -17,7 +17,7 @@ import {
 const tempRoot = () => mkdtemp(join(tmpdir(), 'fish-decisions-'))
 
 test('原因码：中文原因压成稳定码，改了文案也不散', () => {
-  assert.deepEqual(DECISION_KINDS, ['human', 'continuation', 'proactive'])
+  assert.deepEqual(DECISION_KINDS, ['human', 'continuation', 'proactive', 'wake'])
   assert.equal(decisionCodeOf('主动性关着'), 'off')
   assert.equal(decisionCodeOf('这半天没有新东西（七天没为它起过）'), 'no_new')
   assert.equal(decisionCodeOf('你还在说话（3 分钟前）'), 'hot')

@@ -33,7 +33,9 @@ test('pressure summary handles 150000 samples and distinguishes missing scores f
 test('composite history replays the exact completed round and saves versioned diagnostics', async t => {
   const root = await mkdtemp(join(tmpdir(), 'fish-pressure-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  await writeFile(join(root, 'home.json'), JSON.stringify({
+  // 2026-12-10（外部报告）：Windows 工具写出的 JSON 可能带 BOM；裸 parse 会让
+  // /session-pressure 直接 500（Unexpected token '\uFEFF'）。这两个文件都从 BOM 起步。
+  await writeFile(join(root, 'home.json'), '\uFEFF' + JSON.stringify({
     sessionId: 'active', wsId: 'fish', pressureRoomIds: ['active', 'longer', 'short', 'no-meter'],
   }))
   const turns = inputs => inputs.flatMap((inputTokens, index) => {
@@ -52,7 +54,7 @@ test('composite history replays the exact completed round and saves versioned di
   }))
   const dir = join(root, 'logs', 'session-pressure')
   await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, 'samples.json'), JSON.stringify({
+  await writeFile(join(dir, 'samples.json'), '\uFEFF' + JSON.stringify({
     observedSince: 0, records: { active: meterRows([100, 150]), longer: meterRows([200, 400, 900]) },
   }))
   const services = {

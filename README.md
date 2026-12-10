@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.1**（2026-12-09）。这一版先修一个要紧的：她按词翻原文时，那个词以前根本没被送到检索，每次退回「最近几条」，**1.3.0 的用户请升级**。档案也更好用了：设置页多了「旧房检索」，隔着房间找一句话、按房继续翻；换房时旧房自动补进档案，不用再手动导；导入旧会话不再把她自己的任务包装当成她说过的话。完整说明见 **[1.3.1 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.1.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
+> **当前版本 1.3.2**（2026-12-10）。这一版修齐单会话外客/群聊写盘隔离、`revise` `confirmed` 保持原判断 `active`、立场去重计数与人物 `changedFrom` 精确对接；同时升级独立可用检索与防提示劫持（`cue.js` 剥除代码块/引用/URL 并支持指代唤醒，本机 `her_archive` 与 `her_recall` 互参便条与判断演进，`foldedRecallNote` 补齐独立 `her_archive` 指引），并合入宿主适配层。完整说明见 **[1.3.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.2.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -146,7 +146,7 @@
 
 ### 3. 检查更新与平滑升级
 
-  - 打开 **设置 → 大肥鱼 → 插件**，点 **检查更新**。默认以 npm 官方源为准，连不上才用 npmmirror 与 GitHub 正式 Release 兜底，排除草稿、预发布、普通 tag 和主分支提交。只在点击检查/下载时联网。
+- 打开 **设置 → 大肥鱼 → 插件 → 检查更新**（仅在点击按钮那一刻并发查询 npm / npmmirror / GitHub 版本源，平时绝不后台联网）。
 - 查到新版后点 **「下载 vX」→「现在重启并安装」**，经两次确认后由后台静默脚本（`wscript //B`，不弹黑框）等待宿主退出、换包校验、失败自动回滚并重拉起应用，日志保存在 `~/.dsh-fish/updates/last.log`。`link:` / `file:` 开发版与非桌面版会自动拒绝覆盖以保护源码。
 
 <details>
@@ -156,7 +156,7 @@
 
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
-  | npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 检查更新 → 下载 → 重启安装 | 安装正式发布对应的 npm 包；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
+| npm / GitHub（0.9.0+） | 设置 → 大肥鱼 → 插件 → 检查更新 → 下载 → 重启安装 | 自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
 | `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
@@ -377,13 +377,11 @@
 
 ## 🧩 仓库结构、测试与插件扩展
 
-日常记忆可在设置中切换到已识别的 MemU；只能在 fish 设置页确认一次，确认后才迁移。连接迁入、断开迁回都先保存并校验备份，再校验目标，最后删除源端日常记忆，只保留一份活动记忆。成长事件账本、身份行为和原文档案继续独立保留；迁移失败时暂停记忆服务并支持重试。其他记忆插件可按 [记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 注册完整能力，不需要照插件名逐个适配。
-
 ```text
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       307 个测试文件，node --test 直接跑，全量 4269 条
+test/       306 个测试文件，node --test 直接跑，全量 4291 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
