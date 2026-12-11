@@ -2,6 +2,8 @@
 
 给要动这份代码的人（或 AI）。机器查得了的规矩都在测试和 CI 里：`node --test`（CI 在 Node 20 / 22 / 24 和 Windows 上跑，另有零依赖、`npm pack` 白名单、文档基线数字、`scripts/build-client.mjs --check`、`scripts/build-map-html.mjs --check`、`tsc --noEmit`）。红了照失败信息改；**不许为了变绿删断言、改快照断言**。
 
+当前全量基线 4354 条（309 个测试文件）；数字对不上时先跑 `node .github/doc-check.mjs`。
+
 下面只留测试查不出来的判断。违背任何一条，测试全绿也算改坏了。
 
 1. **人格只能从事件长出来。** 不加任何让用户直接指定「她是什么样的人」的入口：性格、好感度、亲密度、人设、情绪，界面上和配置里都不行。称呼类配置（`owner.pronoun`、`self.pronoun` 这类）只换一个字，不算。导入别人养过的那一位：只写 `seed`、只在还没有 `seed` 的一局生效、不带成长结果。
