@@ -214,7 +214,7 @@ test('growth_commit：同话题写第二句时，回执先摆原话、再报已�
 
     const second = await tool.execute({
       type: 'utterance',
-      text: '晚上比白天安静。',
+      text: '晚上比白天要安静。',
       topic: '夜里的判断',
     })
     assert.equal(second.ok, true)
@@ -226,11 +226,48 @@ test('growth_commit：同话题写第二句时，回执先摆原话、再报已�
     const blocks = tool.output.render({}, second)
     assert.equal(blocks.length, 3)
     assert.match(blocks[0].text, /^\[同一话题\]/)
-    assert.match(blocks[0].text, /你说过：「晚上比白天安静。」/)
+    assert.match(blocks[0].text, /你写过一条/)
+    assert.match(blocks[0].text, new RegExp(first.id))
+    assert.match(blocks[0].text, /type=revise/)
+    assert.doesNotMatch(blocks[0].text, /晚上比白天安静。/, '新写时不重复旧话原文')
     assert.match(blocks[1].text, /^\[工具结果\] 近来你自己说过的话：/)
     assert.match(blocks[1].text, new RegExp(first.id))
+    assert.doesNotMatch(blocks[1].text, /晚上比白天安静。/, '新写时最近三条也只给编号，不能从这儿把旧话塞回去')
     assert.match(blocks[2].text, /^\[工具结果\] 已记下/)
     assert.match(blocks[2].text, /不必回复这条/)
+  })
+})
+
+test('growth_commit：revise 时才摆出被改的那句原文', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const first = await tool.execute({
+      type: 'utterance',
+      text: '晚上比白天安静。',
+      topic: '夜里的判断',
+    })
+    assert.equal(first.ok, true)
+
+    const changed = await tool.execute({
+      type: 'revise',
+      text: '晚上比白天更安静。',
+      topic: '夜里的判断',
+      refs: [first.id],
+      verdict: 'refined',
+    })
+    assert.equal(changed.ok, true)
+    assert.equal(changed.reviseEcho, true)
+    assert.equal(changed.sameTopic.id, first.id)
+    assert.equal(changed.sameTopic.text, '晚上比白天安静。')
+    assert.equal(changed.sameTopic.relation, 'revised')
+
+    const blocks = tool.output.render({}, changed)
+    assert.match(blocks[0].text, /^\[同一话题\]/)
+    assert.match(blocks[0].text, /你说过：「晚上比白天安静。」/)
+    assert.match(blocks[0].text, /可以再改/)
   })
 })
 
@@ -291,12 +328,15 @@ test('growth_commit：回执带最近三条自己认下来的 utterance，未认
   })
 })
 
-test('工具说明不再说「不会回显」，并写清同话题会摆原话', () => {
+test('工具说明不再说「不会回显」，并写清同话题只给编号、revise 才摆原话', () => {
   const ctx = fakeCtx()
   registerCapture(ctx, { root: 'unused' })
   const tool = ctx.regs.get('growth_commit')
   const text = JSON.stringify(tool.parameters)
   assert.match(tool.description, /同一个标签下已经有过判断时/)
+  assert.match(tool.description, /只给你那条的编号/)
+  assert.match(tool.description, /只有你提交 revise 时/)
   assert.doesNotMatch(text, /不会回显给你/)
-  assert.match(text, /回执里会摆出你上一次说的那句原话和日期/)
+  assert.doesNotMatch(text, /回执里会摆出你上一次说的那句原话和日期/)
+  assert.match(text, /回执只给那条的编号/)
 })
