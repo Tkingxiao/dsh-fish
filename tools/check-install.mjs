@@ -12,13 +12,14 @@
 // 退出码：0 = 看着没问题；1 = 查到不对劲；2 = 参数/环境问题。
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 
 export const PKG_NAME = '@ssamurias/dsh-fish'
 // 改名（0.8.10）之前的裸名。老 profile 里留下的还是它，认它只为把「装的是哪条鱼」查清楚。
 const LEGACY_NAMES = ['dsh-fish']
 const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies']
+const SYSTEM_USERNAME = (() => { try { return userInfo().username } catch { return '' } })()
 
 /** 这个脚本自己所属的包名：跟着 package.json 走，以后再改名不用回来改这里。 */
 export function ownName() {
@@ -225,6 +226,101 @@ export function findProfiles(home = join(homedir(), '.dsh')) {
   return out
 }
 
+function readJsonFile(file) {
+  try { return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) } catch { return null }
+}
+
+export function redactDiagnosticText(value, roots = []) {
+  let text = String(value ?? '')
+  if (SYSTEM_USERNAME.length > 1) {
+    const escapedUser = SYSTEM_USERNAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    text = text.replace(new RegExp(escapedUser, 'gi'), '<USER>')
+  }
+  const uniqueRoots = [...new Set(roots.map((root) => String(root ?? '').trim()).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+  for (const root of uniqueRoots) {
+    for (const variant of new Set([root, root.replace(/\\/g, '/'), root.replace(/\//g, '\\')])) {
+      if (!variant) continue
+      const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      text = text.replace(new RegExp(escaped, 'gi'), '<LOCAL_PATH>')
+    }
+  }
+  text = text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s"'<>]+@/gi, '$1<REDACTED>@')
+    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, '<REDACTED>')
+    .replace(/(?:github_pat_|ghp_|npm_|sk-)[A-Za-z0-9_-]{8,}/gi, '<REDACTED>')
+    .replace(/(\b[A-Za-z0-9_.-]*(?:token|secret|password|passwd|pwd|api[_-]?key|pat|credential)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,\r\n;}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:cookie|set-cookie)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|client[_-]?secret|credential)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,\r\n;}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:username|user|profile)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^,;\r\n}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+\\[A-Za-z0-9_$.-]+/g, '<USER>')
+  const localPath = /(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+[\\/]|(?<!:)\/\/[^/\s]+\/[^/\s]+(?:\/|(?=\s|$))|\bfile:\/\/\/?(?:[A-Za-z]:)?[\\/]|(?<![\w.])\/(?:home|Users|root|Volumes|tmp|private|mnt|opt|var|workspace|workspaces|etc|srv|media|run|proc|dev)\//i
+  text = text.split(/\r?\n/).map(line => localPath.test(line) ? '[log line omitted because it contains a local path]' : line).join('\n')
+  text = text.split(/\r?\n/).map((line) =>
+    /\b[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|(?:^|[\s=:"'(])\/(?:home|Users|tmp|private|mnt|opt|var)\//i.test(line)
+      ? '[log line omitted because it contains a local path]'
+      : line,
+  ).join('\n')
+  return text
+    .replace(/([A-Za-z]:[\\/]Users[\\/])[^\\/\s"']+/gi, '$1<USER>')
+    .replace(/([\\]{2}[^\\]+[\\][^\\]+[\\]Users[\\])[^\\/\s"']+/gi, '$1<USER>')
+    .replace(/\/(?:Users|home)\/[^/\s"']+/g, '/<USER>')
+    .replace(/\b(?:user(name)?|profile)\s*[=:]\s*[^\s,;]+/gi, (match) => `${match.split(/[=:]/)[0]}=<REDACTED>`)
+}
+
+export function collectUpdateDiagnostics(dataDir = process.env.DSH_FISH_HOME || join(homedir(), '.dsh-fish'), { maxLines = 60, profileDirs = [] } = {}) {
+  const updates = join(dataDir, 'updates')
+  if (!existsSync(updates)) return { found: false, logs: [], target: null, backups: [] }
+  const roots = [dataDir, homedir(), ...profileDirs]
+  const logs = []
+  const logFile = join(updates, 'last.log')
+  if (existsSync(logFile)) {
+    try {
+      const lines = readFileSync(logFile, 'utf8').split(/\r?\n/).filter((line) => line.trim())
+      logs.push(...lines.slice(-Math.max(1, Math.min(120, Number(maxLines) || 60))).map((line) => redactDiagnosticText(line, roots)))
+    } catch { logs.push('[last.log unreadable]') }
+  }
+
+  const rawTarget = readJsonFile(join(updates, 'verified-target.json'))
+  const target = rawTarget && typeof rawTarget === 'object'
+    ? Object.fromEntries(['version', 'channel', 'commit', 'source', 'checkedAt', 'at', 'integrity', 'shasum']
+      .filter((key) => rawTarget[key] !== undefined && ['string', 'number'].includes(typeof rawTarget[key]))
+      .map((key) => [key, typeof rawTarget[key] === 'string' ? redactDiagnosticText(rawTarget[key], roots) : rawTarget[key]]))
+    : null
+
+  let entries = []
+  try { entries = readdirSync(updates, { withFileTypes: true }) } catch { /* directory disappeared */ }
+  const backups = entries
+    .filter((entry) => entry.isDirectory() && /^backup-v/i.test(entry.name))
+    .map((entry) => {
+      const dir = join(updates, entry.name)
+      const marker = readJsonFile(join(dir, 'pkg', '.dsh-update.json'))
+      return {
+        name: redactDiagnosticText(entry.name, roots),
+        hasProfileManifest: existsSync(join(dir, 'package.json')),
+        hasLock: existsSync(join(dir, 'pnpm-lock.yaml')),
+        hasPackage: existsSync(join(dir, 'pkg', 'package.json')),
+        version: redactDiagnosticText(versionOf(join(dir, 'pkg')) || '', roots),
+        channel: marker?.channel === 'beta' ? 'beta' : marker ? 'release' : '',
+        commit: marker?.channel === 'beta' ? redactDiagnosticText(marker.commit ?? '', roots) : '',
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  return { found: true, logs, target, backups }
+}
+
+export function formatUpdateDiagnostics(dataDir, diagnostics = collectUpdateDiagnostics(dataDir)) {
+  if (!diagnostics.found) return '更新诊断：未找到 updates 目录。'
+  const lines = ['更新诊断（路径与用户名已脱敏）', '', '最近安装日志：']
+  lines.push(...(diagnostics.logs.length ? diagnostics.logs : ['（没有 last.log）']))
+  lines.push('', '最近检查目标：', diagnostics.target ? JSON.stringify(diagnostics.target) : '（没有有效的 verified-target.json）')
+  lines.push('', '更新备份：')
+  if (!diagnostics.backups.length) lines.push('（没有 backup-v* 目录）')
+  else for (const backup of diagnostics.backups) lines.push(JSON.stringify(backup))
+  return lines.join('\n')
+}
+
 const LABEL = {
   ok: '正常',
   linked: '软链安装（不需要比对副本）',
@@ -240,8 +336,16 @@ export function main(argv = process.argv.slice(2)) {
     return i >= 0 && argv[i + 1] ? argv[i + 1] : dflt
   }
   const home = arg('home', join(homedir(), '.dsh'))
+  const dataDir = arg('data-dir', process.env.DSH_FISH_HOME || join(homedir(), '.dsh-fish'))
+  const includeUpdates = argv.includes('--updates')
   const only = arg('profile', '').toLowerCase()
   const names = pkgNames().join(' 或 ')
+  if (includeUpdates) {
+    const dirs = findProfiles(home)
+    const diagnostics = collectUpdateDiagnostics(dataDir, { profileDirs: dirs })
+    console.log(formatUpdateDiagnostics(dataDir, diagnostics))
+    return diagnostics.found ? 0 : 2
+  }
   let dirs = findProfiles(home)
   if (only) {
     dirs = dirs.filter((d) => d.split(/[\\/]/).pop().toLowerCase() === only)

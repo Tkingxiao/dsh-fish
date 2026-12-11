@@ -46,7 +46,9 @@ const REQUIRED = [
   'lib/webui/ui/settings-schema.js',
   'media/',
   'scripts/',
+  'scripts/recover-update.mjs',
   'tools/',
+  'tools/check-install.mjs',
   // 1.0.2 起文档随包发出：README 里教人打开 docs/，装到本机的人就得真有这几篇。
   'docs/',
   'docs/宿主适配与接线.md',

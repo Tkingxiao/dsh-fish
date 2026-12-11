@@ -140,6 +140,7 @@
    ```bash
    node tools/check-install.mjs                 # 扫描全部 profile
    node tools/check-install.mjs --profile desktop
+   node tools/check-install.mjs --updates --data-dir <数据目录>  # 单独导出脱敏升级诊断
    ```
 
    - **手机窄屏也能用（1.1.6）**：设置页在 ≤600px 时页签横滑不折行、单页单列、输入框不再顶出卡片；星图把常驻信息收进底部抽屉（见第八节）。
@@ -147,7 +148,7 @@
 ### 3. 检查更新与平滑升级
 
 - 打开 **设置 → 大肥鱼 → 插件**，选择更新通道后点 **检查更新**。默认 `release` 以 npm 官方源为准，连不上才用 npmmirror 镜像和 GitHub 最新正式 Release 兜底，排除草稿、预发布、普通 tag 和主分支提交；`beta` 只跟随 main 上 CI 成功的提交，以完整 SHA 判断更新，即使包版本号没变也能更新。通道可随时切换，切回 `release` 后可重装正式版本（界面写「切回」而不是「升级」）；切换会作废旧通道已准备的下载与检查目标，检查结果 24 小时内有效。只在点击检查/下载时联网。
-- 查到新版后点 **「下载 vX」→「现在重启并安装」**，经两次确认后由后台静默脚本（`wscript //B`，不弹黑框）等待宿主退出、换包校验、失败自动回滚并重拉起应用，日志保存在 `~/.dsh-fish/updates/last.log`。`link:` / `file:` 开发版与非桌面版会自动拒绝覆盖以保护源码。
+- 查到新版后点 **「下载 vX」→「现在重启并安装」**，经两次确认后由后台静默脚本（`wscript //B`，不弹黑框）等待宿主退出、换包校验、失败自动回滚并重拉起应用，日志保存在 `~/.dsh-fish/updates/last.log`。更新中断且插件无法加载时，可在 Windows 双击 `updates/recover-last.cmd`，或运行数据目录里的 `updates/recover-update.mjs --profile <profile目录> --data-dir <数据目录> --dry-run` 先预览备份；确认后去掉 `--dry-run` 执行。仓库源码版也可用 `node scripts/recover-update.mjs`。`--to-release` 仅支持当前 scoped 包，清理该插件的 codeload 锁定并切到离线缓存中的正式包；如果缓存缺失会失败，不会联网。`link:` / `file:` 开发版与非桌面版会自动拒绝覆盖以保护源码。
 
 <details>
 <summary>🔧 <b>从 0.8.x 旧版（裸包名 <code>dsh-fish</code>）升级到 0.9.x+ 的迁移说明</b></summary>
@@ -156,7 +157,7 @@
 
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
-| npm / GitHub（含旧裸包名） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 仅在档案声明 scoped 依赖时先移除旧解析，旧裸包安装直接添加正式包；beta 锁定完整 commit。两通道安装后按内容核对每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底并先备份 `package.json` |
+| npm / GitHub（含旧裸包名） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 仅在档案声明 scoped 依赖时先移除旧解析，旧裸包安装直接添加正式包；beta 锁定完整 commit。两通道安装后按内容核对每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底。升级前备份 profile 与插件包；中断且插件无法加载时，可通过 `updates/recover-last.cmd` 从本机备份离线恢复。|
 | `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
@@ -388,7 +389,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       309 个测试文件，node --test 直接跑，全量 4365 条
+test/       310 个测试文件，node --test 直接跑，全量 4393 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

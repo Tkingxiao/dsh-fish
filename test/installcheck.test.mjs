@@ -15,6 +15,10 @@ import {
   countJs,
   versionOf,
   PKG_NAME,
+  collectUpdateDiagnostics,
+  formatUpdateDiagnostics,
+  redactDiagnosticText,
+  main,
 } from '../tools/check-install.mjs'
 
 // 2026-10-30（m02961）：房客那次「升级失败」的真因是 node_modules 里落了空副本——
@@ -177,4 +181,99 @@ test('findProfiles：装的是 @ssamurias/dsh-fish 也能被找到（不再一�
 
   const found = findProfiles(home).map((d) => d.split(/[\\/]/).pop())
   assert.deepEqual(found.sort(), ['desktop', 'whale'])
+})
+
+test('更新诊断导出包含日志、检查目标与备份清单，且脱敏本机路径和用户名', () => {
+  const root = tmp('fish-update-diagnostics-')
+  const dataDir = join(root, 'fish-data')
+  const updates = join(dataDir, 'updates')
+  const backup = join(updates, 'backup-v1.3.2-beta0-test')
+  mkdirSync(join(backup, 'pkg'), { recursive: true })
+  writeFileSync(join(updates, 'last.log'), [
+    '==== install ====',
+    'C:\\Users\\Alice Example\\AppData\\DSH\\node.exe pnpm install',
+    `data root ${dataDir} failed to verify`,
+  ].join('\n'))
+  writeFileSync(join(updates, 'verified-target.json'), JSON.stringify({ version: '1.3.2', channel: 'beta', source: 'npm', commit: 'a'.repeat(40),
+    checkedAt: '2026-12-11T00:00:00.000Z', at: 123, integrity: 'sha512-abc' }))
+  writePkg(join(backup, 'pkg'), { name: PKG, version: '1.3.1' })
+  writeFileSync(join(backup, 'package.json'), '{}')
+  writeFileSync(join(backup, 'pnpm-lock.yaml'), 'lockfileVersion: 9')
+  writeFileSync(join(backup, 'pkg', '.dsh-update.json'), JSON.stringify({ channel: 'beta', commit: 'b'.repeat(40) }))
+
+  const diagnostics = collectUpdateDiagnostics(dataDir)
+  const output = formatUpdateDiagnostics(dataDir, diagnostics)
+  assert.equal(diagnostics.found, true)
+  assert.equal(diagnostics.target.version, '1.3.2')
+  assert.equal(diagnostics.backups[0].version, '1.3.1')
+  assert.match(output, /last\.log|install/)
+  assert.match(output, /verified-target|1\.3\.2/)
+  assert.match(output, /backup-v1\.3\.2-beta0-test/)
+  assert.doesNotMatch(output, /Alice Example/)
+  assert.doesNotMatch(output, /C:\\Users\\Alice/)
+  assert.equal(output.includes(dataDir), false)
+})
+
+test('更新诊断的路径脱敏覆盖 Windows 与 POSIX 用户目录', () => {
+  const text = redactDiagnosticText('C:\\Users\\Mika\\AppData\\Local\\DSH\\node.exe /home/mika/.dsh-fish/updates/last.log')
+  assert.doesNotMatch(text, /Mika|mika/)
+  assert.doesNotMatch(text, /C:\\Users\\/)
+  assert.doesNotMatch(text, /\/home\//)
+  assert.match(redactDiagnosticText('path=/tmp/local-build/dsh-fish'), /log line omitted/)
+})
+
+test('更新诊断脱敏覆盖凭据、域账户、file URL、UNC 与常见本机路径', () => {
+  const text = redactDiagnosticText([
+    'Authorization: Bearer ghp_1234567890abcdefghijklmnop',
+    'Authorization: Basic U2VjcmV0UGFzc3dvcmQ=',
+    'token=github_pat_1234567890abcdefghijklmnop',
+    'NPM_TOKEN=npm_1234567890abcdefghijklmnop',
+    'url=https://alice:SuperSecretPass99@proxy.corp.local:8080/pkg',
+    'source: "https://alice:ProxySecret@registry.internal.corp/npm"',
+    'Cookie: SESSDATA=secret-cookie; sid=another-secret',
+    'secret=SecretValue password=Password Value with spaces; api_key=ApiKeyValue',
+    'username=Alice Example',
+    'account DESKTOP-MYPC\\Alice connected',
+    'file:///home/alice/secret-workspace/foo.js',
+    'file:///Users/Alice Example/private/file.txt',
+    'prefix_C:\\Users\\Alice Example\\secret\\file.txt',
+    '//fileserver01/shared/Users/Alice/backup',
+    '/root/private/file /Volumes/Private/secret',
+  ].join('\n'))
+  for (const secret of ['ghp_123', 'U2VjcmV0UGFzc3dvcmQ=', 'github_pat_', 'npm_123', 'SuperSecretPass99', 'ProxySecret', 'SESSDATA=secret-cookie', 'another-secret',
+    'SecretValue', 'Password Value with spaces', 'ApiKeyValue', 'Alice Example', 'DESKTOP-MYPC\\Alice', 'fileserver01', '/root/private', '/Volumes/Private']) {
+    assert.equal(text.includes(secret), false, `leaked ${secret}: ${text}`)
+  }
+  assert.equal((text.match(/log line omitted because it contains a local path/g) || []).length, 5)
+})
+
+test('更新诊断会脱敏 backup.version 中意外混入的本机路径', () => {
+  const root = tmp('fish-update-sensitive-version-')
+  const dataDir = join(root, 'data')
+  const backup = join(dataDir, 'updates', 'backup-v1.3.2-private')
+  mkdirSync(join(backup, 'pkg'), { recursive: true })
+  writePkg(join(backup, 'pkg'), { name: PKG, version: '1.3.2-C:\\Users\\Alice\\secret' })
+  const diagnostics = collectUpdateDiagnostics(dataDir)
+  assert.match(diagnostics.backups[0].version, /log line omitted/)
+  assert.doesNotMatch(JSON.stringify(diagnostics), /Alice|C:\\\\Users/)
+})
+
+test('--updates 只输出脱敏诊断，不把常规安装检查中的本机路径混入报告', () => {
+  const root = tmp('fish-update-cli-')
+  const dataDir = join(root, 'private-data')
+  const updates = join(dataDir, 'updates')
+  const home = join(root, 'dsh-home')
+  writePkg(join(home, 'profiles', 'desktop'), { dependencies: { [PKG]: 'file:D:/private/source' } })
+  mkdirSync(updates, { recursive: true })
+  writeFileSync(join(updates, 'last.log'), `failed at ${dataDir}\\updates\\install.cmd\n`)
+  const originalLog = console.log
+  const output = []
+  try {
+    console.log = (value) => output.push(String(value))
+    assert.equal(main(['--updates', '--home', home, '--data-dir', dataDir]), 0)
+  } finally { console.log = originalLog }
+  assert.equal(output.length, 1)
+  assert.match(output[0], /更新诊断/)
+  assert.doesNotMatch(output[0], /private-data|dsh-home|D:\\private\\source/)
+  assert.doesNotMatch(output[0], /正常|没有找到任何装过/)
 })
