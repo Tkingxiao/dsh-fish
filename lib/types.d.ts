@@ -367,6 +367,11 @@ export interface DerivedSelf {
 export interface HttpRequest {
   /** 宿主把已认证连接作为第三参数传进来时，路由可以据此判断 principal。 */
   admittedPeer?: any
+  /**
+   * 没有 Peer 的旧宿主（0.2.2 的 requestRejection、过渡版 WebServer）已经由
+   * 宿主放行时记这个标记；ownerDenied 据此把「宿主放行」与「调用方自带的 Peer」分开。
+   */
+  hostAdmission?: 'host-verified'
   method?: string
   url?: string
   headers?: Record<string, string | string[] | undefined>

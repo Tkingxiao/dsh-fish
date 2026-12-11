@@ -46,11 +46,15 @@ test('legacy and transitional HTTP adapters remain usable', () => {
   assert.equal(refused.message, 'legacy')
 })
 
-test('legacy HTTP request cannot retain a prefilled owner identity', async () => {
+test('legacy Host admission counts as the owner browser, but cannot retain a prefilled peer', async () => {
   const { makeGuarded, ownerDenied } = await import('../lib/observe-http.js')
   const req = { admittedPeer: { principal: { kind: 'owner' } } }
   let denied
   await makeGuarded(context({ connection: { requestRejection: () => null } }), '')(request => { denied = ownerDenied(request) })(req, {})
   assert.equal(req.admittedPeer, undefined)
-  assert.equal(denied.code, 403)
+  assert.equal(req.hostAdmission, 'host-verified')
+  assert.equal(denied, null)
+  // 没经过宿主准入的请求、或明确不是主人的 Peer，仍然按非主人拒绝。
+  assert.equal(ownerDenied({}).code, 403)
+  assert.equal(ownerDenied({ admittedPeer: { principal: { kind: 'guest' } } }).code, 403)
 })
