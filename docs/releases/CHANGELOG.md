@@ -1,13 +1,16 @@
-## 1.3.2 — 2026-12-10
+## 1.3.2 — 2026-12-11
 
-- **接上 trillion-context 1.1.0 的真实例。** 1.1.0 把运行状态放在 `$TRILLION_HOME/state`，活着的代理写在 `state/instances/*.json`；1.3.1 只认根目录和 `proxy-origin`，设了 `TRILLION_HOME` 的机器会静默连到 XDG 里的旧代理。现在先找 `state`，只认 pid 还活着、同 lane 最新的一条，旧 `proxy-origin` 仍优先。
+- **同一话题再说一句时，回执不再把上一次的原话摆出来。** 新写只给旧条编号；只有明确 `revise` 时才摆被改的那句，减少顺着旧话复述。
+- **同一标签下和已认下判断几乎逐字重复（相似度 ≥0.85）时不再写第二条。** 回执指向旧编号，教她用 `revise` 改那条；换说法补一句仍会放行。
+- **`her_stance` 回看同一件事的多条来路时按真实时间排成时间线。** 不再按内部显著性顺序，跨年也不会把 12 月排到 1 月后面。
+- **接上 trillion-context 1.1.x 的真实例。** 1.1.x 把运行状态放在 `$TRILLION_HOME/state`，活着的代理写在 `state/instances/*.json`；1.3.1 只认根目录和 `proxy-origin`，设了 `TRILLION_HOME` 的机器会静默连到 XDG 里的旧代理。现在先找 `state`，按 1.1.1 的顺序先读 `instances`、只认同 lane 且 `portReleasedAt` 未置位的活实例，`proxy-origin` 只作回落。
 - **`TRILLION_HOME` 独占。** 设了它却还没有 state 时，不再回落到 XDG / `~/.local/state` 的旧代理；找不到就说找不到。
 - **开档案之前的那段当前房，现在可以补了。** 设置页「对话原文」多一颗「补当前这间房」：先数还差几轮，确认后只补当前这一间，已经实时写过的轮次按宿主 seq 跳过，不会重复；另有「打开档案时自动补当前这间房」开关，默认关。群房仍受「群聊房也存原文」拦，别的房不碰。`her_archive` 的说明也写清了：当前这间房直接看上下文，换过房、上下文被压缩、或想翻别的房再用它。
-- **真实代理验过 `search` / `expand`。** 用真实 1.1.0 起临时状态目录，确认 `roles`、`occurredAt/seenAt`、空房间、未知会话、`ref` 字符串、8 间上限和 `maxChars` 截断；回执会明说「原文后面还有」。
+- **真实代理验过 `search` / `expand`。** 用真实 1.1.0 起临时状态目录，确认 `roles`、`occurredAt/seenAt`、空房间、未知会话、`ref` 字符串、8 间上限和 `maxChars` 截断；回执会明说「原文后面还有」。1.1.1 的 `includeUnfolded`、`__tail__`、`aggregate`、`tooBroad` 是加法，按新契约补齐。
 - **手动 DSH 会话验过。** 在临时 DSH profile 里把原文来源设为 `trillion`，`her_archive` 跑通会话 id 映射；账本为空时回执说「确实没有」，不冒充没发生。
 - **固定群房视角不漏原文。** `includeGroup` 关着时，即使调用方带着群房 `sessionId`、或用房间名指到群房，也会被拒绝并提示先开「群聊房也存原文」；书房里的跨房查不受影响。
 - **迁移旧档案的尾巴和「最后记录」都修干净了。** `archive-migrate --unwrap` 按行首认尾行，旧格式把 `先把话回给…` 和 `growth_commit` 说明拼在同一行也能整段截掉；`只写你自己说的话…`、`哪件小事…`、`回一句给…` 这些写作提示一起剥。`--apply` 结束多报 `remainingWrapped`；`state.lastAt` 取全档最大帧时间，这一轮没改帧也会修正。
-- **说明书补时间行。** 1.1.0 的 `compress.messageTimestamps` 默认 `"inbound"`；不想要时间行设为 `false`，连自己的回话也要设为 `true`。只影响显示，不影响 `her_archive`。
+- **说明书补时间行。** 1.1.x 的 `compress.messageTimestamps` 默认 `"inbound"`；不想要时间行设为 `false`，连自己的回话也要设为 `true`。只影响显示，不影响 `her_archive`。
 
 ## 1.3.1 — 2026-12-09
 

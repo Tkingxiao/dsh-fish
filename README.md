@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.2**（2026-12-10）。这一版修齐单会话外客/群聊写盘隔离、`revise` `confirmed` 保持原判断 `active`、立场去重计数与人物 `changedFrom` 精确对接；同时升级独立可用检索与防提示劫持（`cue.js` 剥除代码块/引用/URL 并支持指代唤醒，本机 `her_archive` 与 `her_recall` 互参便条与判断演进，`foldedRecallNote` 补齐独立 `her_archive` 指引），并合入宿主适配层。完整说明见 **[1.3.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.2.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
+> **当前版本 1.3.2**（2026-12-11）。这一版修齐单会话外客/群聊写盘隔离、`revise` `confirmed` 保持原判断 `active`、立场去重计数与人物 `changedFrom` 精确对接；同时升级独立可用检索与防提示劫持（`cue.js` 剥除代码块/引用/URL 并支持指代唤醒，本机 `her_archive` 与 `her_recall` 互参便条与判断演进，`foldedRecallNote` 补齐独立 `her_archive` 指引），并合入宿主适配层。完整说明见 **[1.3.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.2.md)**；全部版本与更新摘要见 **[发布记录](https://github.com/mochi-fish/dsh-fish/tree/main/docs/releases)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -213,6 +213,9 @@
 - **心情与画面是两条只读的记录**（1.2.0，默认关）：写日记时可以顺手记一句心情（怕 / 想要 / 气 / 羞 / 松 / 说不清），或者记下这一刻看见、听见的画面；两个都不写分数、不进判断、不进身份段，翻回忆时按 `kind: "mood"` / `kind: "scene"` 才看得到。
 - **翻回忆找不到就空着回来**（1.2.0）：以前「红烧肉的糖色怎么炒」这种问句会借「什么 / 怎么 / 说过」凑出分，翻一堆同一天的旧话；现在按整题看覆盖度，一条都够不着就不返回。带上「前天」这类日子时先在那一天里找，那天没有就退回整本账再找一次，并在回执里写清。
 - 判断的 `why` 默认不摆出来，翻的时候要一句才给一句（最多三条）。
+
+- **同一件事再说一遍，她不会顺着旧话复述（1.3.2）**：回执只给旧条编号，不把上一次的原话再摆一遍；只有明确说「改那条」时才摆出来。同一标签下和已经认下的判断几乎逐字重复时，也不会再写第二条，回执会指向旧编号让她去改。
+- **回看同一件事的来路按真实时间排（1.3.2）**：跨年也不会把 12 月排到 1 月后面。
 
 - **她能翻到自己当时说过的话（1.3.0，默认关）**：打开「记下对话原文」后，每轮说过的话与工具动作在本机留一份原文（凭据、路径先抹掉）；新工具 `her_archive` 按词、按日期、按会话找回当时那几句，能看出是谁说的、在哪儿说的。它只回答「发生过什么」，不是第二套记忆——认下什么、为什么，仍然在 `her_recall` 那边；档案不进判断、不进身份段。
 - **隔着房间找一句话（1.3.1）**：设置 →「对话原文」里可以直接搜一句话，看它出现在哪几间旧房、每间多少条，再按房继续翻；房间默认按场景和日期起名，可以改名，名字只存在档案里、不动宿主会话标题。
@@ -383,7 +386,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       309 个测试文件，node --test 直接跑，全量 4354 条
+test/       309 个测试文件，node --test 直接跑，全量 4356 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
