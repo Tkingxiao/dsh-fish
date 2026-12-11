@@ -402,7 +402,7 @@ node --test
   接第三方桥、素材工具或记忆后端之前，先看 [插件扩展与接入](https://github.com/mochi-fish/dsh-fish/blob/main/docs/插件扩展与接入.md)、[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 与 [外接扩展插件适配规则](https://github.com/mochi-fish/dsh-fish/blob/main/docs/外接扩展插件适配规则.md)；记忆后端的连接只能由你在 fish 设置页确认。
 - **白名单不会被人一次请求整份换掉（1.1.7）**：外部脚本提交的名单少了盘上原有的工具时默认挡下（409），只在设置页里由你亲手删、亲手保存才生效；真删掉的那次会在日志里留下少了哪几个。「装了但没放行」那一块还多了「补齐 N / 全部补齐 N」，只往框里加、不替你去掉。
 - **放行的工具可以各写一句「什么时候想起它」（1.1.9）**：设置页白名单下面，一行一条「工具名=什么时候用」，最多念 8 条；只写处境、不写参数。另修好「新建或换房之后她的工具面被宿主默认 preset 吃空」——留空一律按 `standard` 建，宿主不认时回落并在日志里写明。
-- **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；想接入她的记忆与引用流可按 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)** 返回 `dshFishMaterial`。
+- **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；结构化素材形状见 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)**。目前通用第三方工具返回值不会自动进入素材流，须有具体来源接线。
 - **卸载与歇息**：卸载执行 `dsh plugin --profile <profile> remove @ssamurias/dsh-fish`（`~/.dsh-fish/` 记忆原样保留）；只想让她暂时歇着，把「每天醒几次」设为 `0` 即进入零后台活动状态。
 
 ### 想把她接到 QQ / 微信 / 别的聊天软件（桥接）
