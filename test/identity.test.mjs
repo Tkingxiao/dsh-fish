@@ -1421,6 +1421,10 @@ test('issue #234：同一轮里改本子或身份，section 文本不变；下�
   assert.equal(rules.text(), '', '先读一次，这一轮的便条尾巴就定了')
 
   fs.writeFileSync(selfDocPath(root), '第二版', 'utf8')
+  // Windows CI 的文件时间戳粒度可能粗到一次写入里看不出变化；`identityText`
+  // 按 mtime/size 缓存，这里显式把 mtime 推后，保证下一轮读到的是新内容。
+  const later = new Date(Date.now() + 2_000)
+  fs.utimesSync(selfDocPath(root), later, later)
   fs.writeFileSync(
     notesPath(root),
     JSON.stringify([{ id: 'n1', text: '买猫粮', created: new Date().toISOString(), status: 'open' }]),
