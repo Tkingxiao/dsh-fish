@@ -8,6 +8,7 @@ import os from 'node:os'
 import { join } from 'node:path'
 import {
   TrillionError,
+  TRILLION_DEFAULT_ORIGIN,
   makeTrillionClient,
   readTrillionEndpoint,
   trillionStateDirs,
@@ -163,7 +164,7 @@ test('instances：死 pid 跳过，同 lane 最新胜出', async () => {
   assert.equal(ep.discovered, true)
 })
 
-test('proxy-origin 仍优先于 instances', async () => {
+test('instances 优先于 proxy-origin；proxy-origin 只作回落', async () => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
   const instances = join(dir, 'instances')
   await fsp.mkdir(instances, { recursive: true })
@@ -173,8 +174,56 @@ test('proxy-origin 仍优先于 instances', async () => {
   await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({ origin: 'http://127.0.0.1:6666/' }))
   await fsp.writeFile(join(dir, 'history-token'), 'tok\n')
   const ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
-  assert.equal(ep.origin, 'http://127.0.0.1:6666')
-  assert.equal(ep.source, 'proxy-origin')
+  assert.equal(ep.origin, 'http://127.0.0.1:5555')
+  assert.equal(ep.source, 'instance')
+})
+
+test('proxy-origin 的 pid 已死、lane 不对或端口已释放时不采用', async () => {
+  const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({
+    origin: 'http://127.0.0.1:6666', pid: 2147483647, lane: 'dsh',
+  }))
+  await fsp.writeFile(join(dir, 'history-token'), 'tok\n')
+  let ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
+  assert.equal(ep.discovered, false)
+  assert.equal(ep.origin, TRILLION_DEFAULT_ORIGIN)
+
+  await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({
+    origin: 'http://127.0.0.1:6666', pid: process.pid, lane: 'claude',
+  }))
+  ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
+  assert.equal(ep.discovered, false)
+
+  await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({
+    origin: 'http://127.0.0.1:6666', pid: process.pid, lane: 'dsh', portReleasedAt: 1,
+  }))
+  ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
+  assert.equal(ep.discovered, false)
+})
+
+test('instances：portReleasedAt 跳过；没有 dsh 时不用 claude 实例', async () => {
+  const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  const instances = join(dir, 'instances')
+  await fsp.mkdir(instances, { recursive: true })
+  const write = (name, body) => fsp.writeFile(join(instances, name), JSON.stringify(body))
+  await write('dsh-old.json', {
+    origin: 'http://127.0.0.1:2222', pid: process.pid, startedAt: 200, lane: 'dsh',
+  })
+  await write('dsh-draining.json', {
+    origin: 'http://127.0.0.1:3333', pid: process.pid, startedAt: 300, lane: 'dsh', portReleasedAt: 1,
+  })
+  await write('claude.json', {
+    origin: 'http://127.0.0.1:4444', pid: process.pid, startedAt: 400, lane: 'claude',
+  })
+  await fsp.writeFile(join(dir, 'history-token'), 'tok\n')
+  let ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
+  assert.equal(ep.origin, 'http://127.0.0.1:2222')
+  assert.equal(ep.source, 'instance')
+
+  await fsp.rm(join(instances, 'dsh-old.json'))
+  ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
+  assert.equal(ep.discovered, false)
+  assert.equal(ep.origin, TRILLION_DEFAULT_ORIGIN)
 })
 
 test('instances 有入口但没有 token：originFound 真、discovered 假', async () => {
