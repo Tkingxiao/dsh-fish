@@ -18,8 +18,9 @@ import crypto from 'node:crypto'
 
 import { appendEvent, paths, readJson, readEvents } from '../lib/store.js'
 import { updateConfig, loadConfig } from '../lib/settings.js'
-import { rememberHerSession, FISH_TOOLS, registerToolRestrict } from '../lib/restrict.js'
-import { markBridgeSession } from '../lib/claim.js'
+import { rememberHerSession, forgetHerSession, FISH_TOOLS, registerToolRestrict } from '../lib/restrict.js'
+import { markBridgeSession, setRetiredSessions } from '../lib/claim.js'
+import { declareSource } from '../lib/turns.js'
 import { registerRecall } from '../lib/recall.js'
 import { registerMemoryTools, integrationTools, memoryToolNames, trustHumanRequest } from '../lib/memory-events.js'
 import {
@@ -427,6 +428,62 @@ test('日常记忆按词匹配：单个汉字重合不算命中', async () => wi
     const hit = await recallMemory(root, { query: '作业' }, { agent: { session: { header: { id: 'fish-desk' } } } })
     assert.equal(hit?.found, true)
   } finally { await dispose?.() }
+}))
+
+test('原生客户端只在已登记的主人桌面进入记忆，来源与撤权仍须核对', async () => withRoot(async root => {
+  await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+  const ids = ['native-desk', 'native-before', 'native-after', 'native-group', 'native-guest', 'native-unknown']
+  await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: ids[0], rotatedFrom: ids[1], rotatedTo: ids[2] }))
+  await writeFile(join(root, 'channels.json'), JSON.stringify({ list: [
+    { scene: 'group', channelId: 'room', sessionId: ids[3] },
+    { scene: 'private', channelId: 'guest', sessionId: ids[4] },
+  ] }))
+  const counters = {}
+  const service = fakeService({ counters })
+  let dispose, untrust
+  try {
+    for (const id of ids) rememberHerSession(id, paths(root).herDir)
+    dispose = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+    assert.equal(memoryProviderStatus(root).compatible, true)
+    const { descriptor } = counters
+    const message = { id: 'native-human', role: 'user', source: { kind: 'user', rpcId: 'native-human-rpc', clientTimeZone: 'Asia/Shanghai' },
+      content: [{ type: 'text', text: 'Where is the telescope?' }] }
+    for (const id of ids.slice(0, 3)) {
+      assert.equal(descriptor.acceptHuman(message, id), true, id)
+      assert.equal(descriptor.acceptHuman(message, `session-${id}`), true, `session-${id}`)
+    }
+    for (const id of [...ids.slice(3), '', 'unregistered']) assert.equal(descriptor.acceptHuman(message, id), false, id)
+    const rejected = [
+      { kind: 'user', rpcId: 'native-human-rpc' },
+      { ...message.source, scene: 'group', owner: false },
+      { ...message.source, guest: true },
+      { ...message.source, kind: 'retry' },
+      { ...message.source, kind: 'plugin:other' },
+      { ...message.source, kind: 'plugin:dsh-fish-memory' },
+      { ...message.source, fish: 'note' },
+      { ...message.source, rpcId: 'wake-native-human' },
+    ]
+    for (const source of rejected) assert.equal(descriptor.acceptHuman({ ...message, source }, ids[0]), false, JSON.stringify(source))
+    assert.equal(descriptor.acceptHuman({ ...message, role: 'assistant' }, ids[0]), false)
+    declareSource({ rpcId: 'native-declared-group', scene: 'group', owner: false })
+    declareSource({ rpcId: 'native-declared-machine', machine: true })
+    for (const rpcId of ['native-declared-group', 'native-declared-machine']) {
+      assert.equal(descriptor.acceptHuman({ ...message, source: { ...message.source, rpcId } }, ids[0]), false, rpcId)
+    }
+    untrust = trustHumanRequest(root, 'native-trusted-group', { channelId: 'group:room' })
+    assert.equal(descriptor.acceptHuman({ ...message, source: { ...message.source, rpcId: 'native-trusted-group' } }, ids[0]), false)
+    forgetHerSession(ids[0], paths(root).herDir)
+    assert.equal(descriptor.acceptHuman(message, ids[0]), false, 'released desktop loses native access')
+    setRetiredSessions([ids[1]])
+    assert.equal(descriptor.acceptHuman(message, ids[1]), false, 'retired desktop loses native access')
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'new-desktop' }))
+    assert.equal(descriptor.acceptHuman(message, ids[2]), false, 'unlisted desktop loses owner scope')
+  } finally {
+    untrust?.()
+    setRetiredSessions([])
+    await dispose?.()
+    for (const id of ids) forgetHerSession(id, paths(root).herDir)
+  }
 }))
 
 test('群聊里的可信标记不算主人：群友原话仍按分类过滤', async () => withRoot(async root => {

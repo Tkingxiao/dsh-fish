@@ -382,11 +382,13 @@
 
 日常记忆可在设置中切换到已识别的 MemU。连接只能由你在 fish 设置页确认，工具按弹窗展示并随请求提交的清单快照放行；插件只能申请连接。连接迁入、断开迁回都先保存并校验备份，再校验目标，最后删除源端日常记忆，只保留一份活动记忆。成长事件账本、身份行为和原文档案继续独立保留；迁移失败时暂停记忆服务并支持重试。其他记忆插件可按 [记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 注册完整能力，不需要照插件名逐个适配。
 
+原生网页在已登记的主人桌面输入时，也可触发外部后端自动召回并留下整理证据。后端须向真人判据传真实会话编号；群聊、外客、已释放和上一局的会话不能据此读取主人桌面的记忆。
+
 ```text
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       309 个测试文件，node --test 直接跑，全量 4356 条
+test/       309 个测试文件，node --test 直接跑，全量 4357 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

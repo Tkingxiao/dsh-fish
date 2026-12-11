@@ -15,6 +15,12 @@ node tools/check-install.mjs --profile desktop
 
 ---
 
+## 已连接记忆后端，原生网页却没有自动召回
+
+记忆工具可见或回合完成只证明插件在运行，不能证明记忆送到了模型。后端必须调用 `acceptHuman(message, sessionId)` 并传真实会话编号；原生 `kind: 'user'`、带客户端时区的输入只在已登记的主人桌面放行。旧实现只认 `/say` 与桥来源，会把原生网页输入排除在自动召回和整理证据之外。
+
+核对正在运行的 fish 包是否含原生桌面判据、会话是否仍在 `home.json` 与运行期归属台账里。群房、访客房、上一局或已释放的会话继续拒绝。端到端验证应检查模型实际请求中的记忆编号，以及后端保存的该条主人输入证据；不要手改消息来源或把群聊标为主人桌面来绕过授权。
+
 ## 升级了却没变化？先看设置页顶上那张卡（0.8.0）
 
 profile 里写 `"@ssamurias/dsh-fish": "file:D:/DSH/plugins-src/dsh-fish"` 时，pnpm 会往 `node_modules\@ssamurias\dsh-fish` 落一份**独立副本**，而 DSH 加载的就是副本。只把新版本覆盖到源目录、然后重启——跑起来的还是旧代码，界面没有报错，日志也不会多一行（新代码压根没执行）。0.8.9 之前装的 profile 里依赖键还是裸名 `dsh-fish`，那时的副本在 `node_modules\dsh-fish`；下面凡是这个路径的，老装法照旧，新装法换成 `node_modules\@ssamurias\dsh-fish`。
