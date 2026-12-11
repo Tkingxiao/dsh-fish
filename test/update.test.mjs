@@ -91,15 +91,61 @@ test('已经最新：hasUpdate 为 false', async () => {
   assert.equal(r.hasUpdate, false)
 })
 
-test('多源都有结果时取版本号最大的（镜像有缓存会滞后）', async () => {
+test('npm 官方源能连上就以它为准：镜像报更高的假版本也不采信', async () => {
   const fetchImpl = fakeFetch({
-    'ghfast.top': () => resp({ version: '0.2.0' }),
-    'ghproxy.net': () => resp({ version: '0.3.0' }),
-    'releases/latest': () => resp({ tag_name: 'v0.4.0' }),
+    'registry.npmjs.org': () => resp({ version: '0.3.0' }),
+    'registry.npmmirror.com': () => resp({ version: '9.9.9' }),
+    'releases/latest': () => resp({ tag_name: 'v9.9.9' }),
   })
-  const r = await checkUpdate({ current: '0.2.0', fetchImpl, timeoutMs: 2000 })
-  assert.equal(r.latest, '0.4.0')
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
+  assert.equal(r.latest, '0.3.0')
+  assert.equal(r.source, 'npm')
+  assert.equal(r.hasUpdate, false)
+})
+
+test('npm 官方源不可达时镜像兜底：取镜像里最高的稳定版', async () => {
+  const fetchImpl = fakeFetch({
+    'registry.npmmirror.com': () => resp({ version: '0.4.0' }),
+    'releases/latest': () => resp({ tag_name: 'v0.3.0' }),
+  })
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
+  // 镜像不能用高于 GitHub 正式 Release 的版本抬高结果。
+  assert.equal(r.latest, '0.3.0')
   assert.equal(r.source, 'GitHub API')
+  assert.equal(r.hasUpdate, false)
+})
+
+test('npm metadata carries dist integrity into the update result', async () => {
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl: fakeFetch({
+    'registry.npmjs.org': () => resp({ version: '0.4.0', dist: { integrity: 'sha512-abc', shasum: 'deadbeef' } }),
+  }) })
+  assert.equal(r.integrity, 'sha512-abc')
+  assert.equal(r.shasum, 'deadbeef')
+})
+
+test('官方源 503：镜像平手、独自兜底或 GitHub 返回摘要均不成为权威摘要', async () => {
+  for (const githubAvailable of [true, false]) {
+    const fetchImpl = fakeFetch({
+      'registry.npmjs.org': () => resp({}, { ok: false, status: 503 }),
+      'registry.npmmirror.com': () => resp({ version: '1.3.2', dist: { integrity: 'sha512-mirror', shasum: 'mirror' } }),
+      'releases/latest': () => githubAvailable ? resp({ tag_name: 'v1.3.2', dist: { integrity: 'sha512-github', shasum: 'github' } }) : resp({}, { ok: false, status: 503 }),
+    })
+    const result = await checkUpdate({ current: '1.3.1', fetchImpl })
+    assert.equal(result.ok, true)
+    assert.equal(result.latest, '1.3.2')
+    assert.equal(result.integrity, '')
+    assert.equal(result.shasum, '')
+  }
+})
+
+test('GitHub 被重置时，npm 官方源仍能给出结论（多源不是摆设）', async () => {
+  const fetchImpl = fakeFetch({
+    'registry.npmjs.org': () => resp({ version: '0.4.0' }),
+  })
+  const r = await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
+  assert.equal(r.ok, true)
+  assert.equal(r.latest, '0.4.0')
+  assert.equal(r.source, 'npm')
   assert.equal(r.hasUpdate, true)
 })
 
@@ -205,8 +251,47 @@ test('每个请求都带 user-agent（GitHub API 没有 UA 直接 403）', async
     return resp({ tag_name: 'v0.3.0' })
   }
   await checkUpdate({ current: '0.3.0', fetchImpl, timeoutMs: 2000 })
-  assert.ok(calls.length >= 6, '六个源都要发出去')
+  assert.deepEqual(calls.map(call => call.url).sort(), [
+    `https://api.github.com/repos/${REPO}/releases/latest`,
+    'https://registry.npmjs.org/@ssamurias%2Fdsh-fish/latest',
+    'https://registry.npmmirror.com/@ssamurias%2Fdsh-fish/latest',
+  ].sort(), 'release 并发查三个稳定源，不读取主分支或任意 tag')
   for (const c of calls) {
     assert.equal(c.init.headers['user-agent'], 'dsh-fish-update-check')
   }
+})
+
+test('release refuses prerelease, draft and beta version tags even if their number is larger', async () => {
+  for (const payload of [{ tag_name: 'v9.0.0-beta.1' }, { tag_name: 'v9.0.0', prerelease: true }, { tag_name: 'v9.0.0', draft: true }]) {
+    const result = await checkUpdate({ current: '1.3.1', fetchImpl: async () => resp(payload) })
+    assert.equal(result.ok, false)
+    assert.equal(result.hasUpdate, undefined)
+  }
+})
+
+test('beta compares full commit identity and fetches the package at that exact commit', async () => {
+  const commit = 'a'.repeat(40), requests = []
+  const fetchImpl = async url => { requests.push(url); return resp(url.includes('actions/workflows') ? { workflow_runs: [{ head_sha: commit }] } : { name: '@ssamurias/dsh-fish', version: '1.3.1' }) }
+  const newer = await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit: 'b'.repeat(40) }, fetchImpl })
+  assert.equal(newer.hasUpdate, true)
+  assert.equal(newer.latest, '1.3.1')
+  assert.equal(newer.commit, commit)
+  assert.equal(requests[1], 'https://raw.githubusercontent.com/' + REPO + '/' + commit + '/package.json')
+  assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'beta', commit }, fetchImpl })).hasUpdate, false)
+  assert.equal((await checkUpdate({ current: '1.3.1', channel: 'beta', installed: { channel: 'release' }, fetchImpl })).hasUpdate, true)
+})
+
+test('switching from beta to release offers the stable release at the same or lower package version', async () => {
+  const result = await checkUpdate({ current: '1.4.0', channel: 'release', installed: { channel: 'beta', commit: 'c'.repeat(40) }, fetchImpl: async () => resp({ tag_name: 'v1.3.1' }) })
+  assert.equal(result.hasUpdate, true)
+  assert.equal(result.latest, '1.3.1')
+})
+
+test('结果带上已装通道：从 beta 切回 release 是「切通道」，不是「有新版」', async () => {
+  const fetchImpl = fakeFetch({ 'releases/latest': () => resp({ tag_name: 'v1.3.1' }) })
+  const r = await checkUpdate({ current: '1.3.2', channel: 'release', installed: { channel: 'beta', commit: 'c'.repeat(40) }, fetchImpl })
+  assert.equal(r.installedChannel, 'beta')
+  assert.equal(r.channel, 'release')
+  assert.equal(r.hasUpdate, true, '允许切回正式版')
+  assert.equal(r.latest, '1.3.1', '目标版本可能比当前低：界面要按「切通道」写')
 })

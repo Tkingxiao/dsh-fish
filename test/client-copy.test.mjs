@@ -45,6 +45,21 @@ function stateIndex(src) {
 }
 const IDX = stateIndex(SRC)
 
+test('更新结果按真实来源显示，切回 release 不捏造已锁定提交', async () => {
+  for (const source of ['npm', 'npmmirror 镜像', 'GitHub API']) {
+    for (const flags of [{ hasUpdate: true }, { hasUpdate: true, local: true }, { hasUpdate: false, known: false }]) {
+      const app = await mount({ state: stateWith(), tab: 'env', upd: { ok: true, current: '1.3.1', latest: '1.3.2', source, ...flags } })
+      const copy = text(app.render())
+      const expected = source === 'GitHub API' ? 'GitHub 上' : source === 'npm' ? 'npm 上' : 'npmmirror 镜像上'
+      assert.ok(copy.includes(`${expected}${flags.known === false ? '最新是' : '已经是'} 1.3.2`), copy)
+    }
+  }
+  const app = await mount({ state: stateWith(), tab: 'env', upd: { ok: true, hasUpdate: true, installedChannel: 'beta', channel: 'release', latest: '1.3.2' } })
+  const copy = text(app.render())
+  assert.match(copy, /现在装的是 beta；正式版是 v1\.3\.2/)
+  assert.ok(!copy.includes('已锁定提交'))
+})
+
 function liveReact(seed = {}) {
   const vals = new Map()
   for (const [name, v] of Object.entries(seed)) {

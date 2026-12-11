@@ -32,13 +32,30 @@ import {
   runtimeBins,
   profileDirOf,
   createSelfUpdater,
+  armInstall,
   vbsFor,
   vbsBytes,
+  updateTarget,
 } from '../lib/selfupdate.js'
 import { registerObserve } from '../lib/observe.js'
 import { readDependency } from '../lib/selfupdate.js'
 
 // ---------------------------------------------------------------- tar 工具
+
+test('beta pins full commits, verifies archive identity and preserves installer rollback', () => {
+  const commit = 'a'.repeat(40)
+  assert.throws(() => updateTarget('1.3.1', { channel: 'beta', commit: 'main' }), /目标无效/)
+  assert.throws(() => updateTarget('1.3.1-beta.1'), /目标无效/)
+  assert.equal(specFor('1.3.1', { channel: 'beta', commit }), `github:mochi-fish/dsh-fish#${commit}`)
+  assert.equal(sourcesFor('1.3.1', { channel: 'beta', commit })[0].url, `https://codeload.github.com/mochi-fish/dsh-fish/tar.gz/${commit}`)
+  const bytes = zlib.gzipSync(makeTar({ [`dsh-fish-${commit}/package.json`]: JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }), [`dsh-fish-${commit}/lib/index.js`]: 'export const name = "fish"' }))
+  assert.equal(inspectPackage(bytes, { version: '1.3.1', channel: 'beta', commit }).version, '1.3.1')
+  assert.throws(() => inspectPackage(bytes, { version: '1.3.1', channel: 'beta', commit: 'b'.repeat(40) }), /commit/)
+  const script = scriptFor({ version: '1.3.1', channel: 'beta', commit, profileDir: 'PROFILE', exe: 'APP/dsh.exe', nodeBin: 'NODE/node.exe' })
+  assert.match(script, new RegExp(`github:mochi-fish/dsh-fish#${commit}`))
+  assert.match(script, /\.dsh-update\.json/)
+  assert.match(script, /goto rollback/)
+})
 
 function tarHeader(name, size) {
   const buf = Buffer.alloc(512)
@@ -386,7 +403,55 @@ test('没有自带 pnpm 时退回 PATH 上的 pnpm，而不是拼一个不存在
   const script = scriptFor({
     version: '0.6.14', profileDir: 'C:\\p', exe: 'C:\\App.exe', logFile: 'C:\\l.log', backupDir: 'C:\\b', hostName: 'App.exe',
   })
-  assert.ok(/\r?\npnpm add "@ssamurias\/dsh-fish@/.test(script), '要用 PATH 上的 pnpm')
+  assert.ok(/\r?\ncall pnpm add "@ssamurias\/dsh-fish@/.test(script), '要用 PATH 上的 pnpm.cmd，并返回安装脚本继续校验')
+})
+
+test('release 安装只移除档案已声明的 scoped 包，旧裸包继续安装', async () => {
+  const script = scriptFor({ version: '1.3.2', profileDir: 'PROFILE', exe: 'APP.exe', nodeBin: process.execPath })
+  const check = script.split('\r\n').find(line => line.includes('Object.hasOwn'))
+  const code = check.match(/ -e "(.*)" >>/)[1]
+  const root = await tmp('legacy-guard')
+  try {
+    for (const [manifest, expected] of [
+      [{ dependencies: { 'dsh-fish': '0.8.9' } }, 1],
+      [{ dependencies: { '@ssamurias/dsh-fish': 'github:mochi-fish/dsh-fish#' + 'a'.repeat(40) } }, 0],
+      [{ devDependencies: { '@ssamurias/dsh-fish': '1.3.1' } }, 0],
+      [{ optionalDependencies: { '@ssamurias/dsh-fish': '1.3.1' } }, 0],
+    ]) {
+      await writeFile(join(root, 'package.json'), '\uFEFF' + JSON.stringify(manifest))
+      const result = spawnSync(process.execPath, ['-e', code], { cwd: root, encoding: 'utf8' })
+      assert.equal(result.status, expected, result.stderr)
+    }
+    assert.ok(script.indexOf(check) < script.indexOf('if errorlevel 1 goto installtarget'))
+    assert.ok(script.indexOf('if errorlevel 1 goto installtarget') < script.indexOf('remove "@ssamurias/dsh-fish"'))
+    assert.ok(script.indexOf('remove "@ssamurias/dsh-fish"') < script.indexOf(':installtarget'))
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('安装脚本路径使用单分隔符，回滚在 pnpm install 后恢复通道标记', () => {
+  const script = scriptFor({ version: '1.3.2', profileDir: 'PROFILE', exe: 'APP.exe', backupDir: 'BACKUP', verifyPath: 'VERIFY', tarball: 'PACKAGE' })
+  assert.ok(!script.includes('\\\\'))
+  const rollback = script.slice(script.indexOf(':rollback\r\n'))
+  assert.match(script, /call pnpm add/, 'PATH 上的 pnpm.cmd 执行后要返回当前安装脚本')
+  assert.match(script, /copy \/Y "%PROFILE%\\package\.json"[^\r\n]*\r\nif errorlevel 1 goto backupfailed/)
+  assert.ok(rollback.indexOf('pnpm install') < rollback.indexOf('copy /Y "%BK%\\pkg\\.dsh-update.json"'))
+})
+
+test('重复安装相同版本也隔离备份，只有官方摘要能写入检查目标', async () => {
+  const root = await tmp('backup-isolation')
+  try {
+    const args = { root, version: '1.3.2', profileDir: root, exe: 'APP.exe', spawnImpl: () => ({ unref() {} }) }
+    const first = await armInstall(args)
+    const second = await armInstall(args)
+    assert.notEqual(first.backupDir, second.backupDir)
+    const updater = createSelfUpdater({ root })
+    for (const source of ['npmmirror 镜像', 'GitHub API', 'npm']) {
+      await updater.remember({ version: '1.3.2', source, integrity: 'sha512-abc', shasum: 'abcd' })
+      const target = await updater.verified()
+      assert.equal(target.integrity, source === 'npm' ? 'sha512-abc' : '')
+      assert.equal(target.shasum, source === 'npm' ? 'abcd' : '')
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 // ---------------------------------------------------------------- 状态机
@@ -679,6 +744,11 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
       start: async (v) => { calls.push(['start', v]); return { ok: true, phase: 'downloading', version: v } },
       install: async (v) => { calls.push(['install', v]); return { ok: false, error: '还没下载好这一版，先下载再装。' } },
     }
+    // 2026-12-10（复核 6）：检查目标落盘后，下载要按它校验。测试里的假实例照这个契约来。
+    let target = null
+    fake.remember = async entry => { target = { version: entry.version, channel: entry.channel, commit: entry.commit || null }; return target }
+    fake.verified = async () => target
+    fake.reset = () => { target = null }
     const routes = []
     const ctx = {
       get: (k) => (k === 'connection'
@@ -692,11 +762,11 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
     const route = routes.find((r) => String(r.path || '').endsWith('/update'))
     assert.ok(route, '必须有 /update 路由')
 
-    const call = async (method, url, body) => {
+    const call = async (method, url, body, options = {}) => {
       let status = 0
       let text = ''
       const req = {
-        method, url, headers: {},
+        method, url, headers: options.headers || (method === 'POST' ? { 'content-type': 'application/json', 'x-fish-webui': '1' } : {}),
         [Symbol.asyncIterator]: async function* () { if (body) yield Buffer.from(body) },
         on: (ev, fn) => { if (ev === 'data' && body) fn(Buffer.from(body)); if (ev === 'end') fn(); return req },
         destroy: () => {},
@@ -706,7 +776,7 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
         writeHead: (s) => { status = s },
         end: (s) => { text = String(s ?? ''); res.writableEnded = true },
       }
-      await route.handler(req, res)
+      await route.handler(req, res, options.peer || { principal: { kind: 'owner' }, signal: { aborted: false } })
       return { status, json: JSON.parse(text || '{}') }
     }
 
@@ -715,8 +785,33 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
     assert.equal(st.json.phase, 'idle')
     assert.equal(st.json.managed, false)
 
+    for (const action of ['channel', 'download', 'install']) {
+      const url = '/dsh-fish/update/' + action
+      const body = JSON.stringify({ channel: 'beta', version: '0.6.14' })
+      assert.equal((await call('POST', url, body, { peer: { principal: { kind: 'guest' }, signal: { aborted: false } } })).status, 403)
+      assert.equal((await call('POST', url, body, { peer: { signal: { aborted: false } } })).status, 403)
+      assert.equal((await call('POST', url, body, { headers: { 'content-type': 'text/plain' } })).status, 415)
+      assert.equal((await call('POST', url, body, { headers: { 'content-type': 'application/json', 'x-fish-webui': '1', 'sec-fetch-site': 'cross-site' } })).status, 403)
+    }
+    assert.equal(calls.length, 0, '未授权写请求不触发下载或安装')
+
+    const defaultChannel = await call('GET', '/dsh-fish/update/channel')
+    assert.equal(defaultChannel.json.channel, 'release')
+    const changed = await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'beta' }))
+    assert.equal(changed.json.channel, 'beta')
+    const uncheckedBeta = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14', commit: 'a'.repeat(40) }))
+    assert.equal(uncheckedBeta.status, 400)
+    assert.equal(calls.length, 0)
+    assert.equal((await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'unknown' }))).status, 400)
+    await call('POST', '/dsh-fish/update/channel', JSON.stringify({ channel: 'release' }))
+
     const getDl = await call('GET', '/dsh-fish/update/download')
     assert.equal(getDl.status, 405, 'GET 不能下载：那等于点了链接就下')
+
+    const uncheckedRelease = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14' }))
+    assert.equal(uncheckedRelease.status, 400, '没检查过就下载：重启后也不能放行')
+    assert.equal(calls.length, 0)
+    await fake.remember({ version: '0.6.14', channel: 'release', source: 'npm' })
 
     const dl = await call('POST', '/dsh-fish/update/download', JSON.stringify({ version: '0.6.14' }))
     assert.equal(dl.status, 202)
@@ -795,4 +890,219 @@ test('profile 的 package.json 带 UTF-8 BOM 也要读得出依赖（issue #213�
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+// ---------------------------------------------------------------- beta 安装校验
+// 2026-12-10（PR #223 评审 6）：下载时验过的 tarball 与真正装进 node_modules 的字节
+// 要能对上。这里直接跑生成出来的独立校验脚本，不依赖其它实现。
+
+import { spawnSync } from 'node:child_process'
+import { verifyScript } from '../lib/selfupdate.js'
+
+function tarEntry(name, data, type = '0') {
+  data = Buffer.isBuffer(data) ? data : Buffer.from(String(data))
+  const head = Buffer.alloc(512)
+  head.write(name, 0, 100)
+  head.write('0000644\0', 100)
+  head.write('0000000\0', 108)
+  head.write('0000000\0', 116)
+  head.write(data.length.toString(8).padStart(11, '0') + '\0', 124)
+  head.write('00000000000\0', 136)
+  head.write('        ', 148)
+  head.write(type, 156)
+  let sum = 0
+  for (const byte of head) sum += byte
+  head.write(sum.toString(8).padStart(6, '0') + '\0 ', 148)
+  const pad = Buffer.alloc((512 - (data.length % 512)) % 512)
+  return Buffer.concat([head, data, pad])
+}
+
+function tarGz(entries) {
+  return zlib.gzipSync(Buffer.concat([
+    ...entries.map(([name, body]) => tarEntry(name, Buffer.isBuffer(body) ? body : Buffer.from(body))),
+    Buffer.alloc(1024),
+  ]))
+}
+
+async function withVerifyTree(fn) {
+  const dir = await mkdtemp(join(tmpdir(), 'fish-verify-'))
+  try {
+    const script = join(dir, 'verify-install.cjs')
+    await writeFile(script, verifyScript().join('\n') + '\n', 'utf8')
+    const run = (tarball, installDir) => spawnSync(process.execPath, [script, tarball, installDir], { encoding: 'utf8' })
+    return await fn({ dir, run })
+  } finally { await rm(dir, { recursive: true, force: true }) }
+}
+
+async function installTree(dir, files) {
+  const root = join(dir, 'node_modules', '@ssamurias', 'dsh-fish')
+  for (const [rel, body] of Object.entries(files)) {
+    const file = join(root, rel)
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, body)
+  }
+  return root
+}
+
+test('beta 安装校验：装出来的每一份字节都能在验过的 tarball 里找到', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const files = { 'package.json': JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }), 'lib/index.js': 'export default 1\n' }
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', files['package.json']],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', files['lib/index.js']],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/test/huge.test.mjs', 'not shipped'],
+    ]))
+    const root = await installTree(dir, files)
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /all match the verified tarball/)
+  })
+})
+
+test('beta 安装校验：装上的内容和 tarball 不一样就失败（不回滚就算没装成）', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 2\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /different content: lib\/index.js/)
+  })
+})
+
+test('beta 安装校验：安装目录里多出 tarball 没有的文件也算失败', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 1\n',
+      'lib/backdoor.js': 'console.log("nope")\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /not in tarball: lib\/backdoor.js/)
+  })
+})
+
+function paxRecord(key, value) {
+  const base = ` ${key}=${value}
+`
+  let len = base.length + String(base.length).length
+  while (String(len).length + base.length !== len) len = String(len).length + base.length
+  return `${len}${base}`
+}
+
+test('beta 安装校验：PAX 长文件名也要认得出来', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const sha = 'a'.repeat(40)
+    const longRel = 'lib/' + 'b'.repeat(120) + '.js'
+    const full = `dsh-fish-${sha}/${longRel}`
+    const body = Buffer.concat([
+      tarEntry(`dsh-fish-${sha}/package.json`, JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' })),
+      tarEntry(`dsh-fish-${sha}/lib/index.js`, 'export default 1\n'),
+      tarEntry('PaxHeaders/long', paxRecord('path', full), 'x'),
+      tarEntry(full.slice(0, 99), 'export default 2\n'),
+      Buffer.alloc(1024),
+    ])
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, zlib.gzipSync(body))
+    const root = await installTree(dir, {
+      'package.json': JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' }),
+      'lib/index.js': 'export default 1\n',
+      [longRel]: 'export default 2\n',
+    })
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
+  })
+})
+
+test('beta 安装校验：包管理器写入 package.json 的元数据（gitHead）不算篡改', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      // pnpm 从 git 打包时会加 gitHead：内容不同但版本没变，属于合法差异。
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1","gitHead":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
+      'lib/index.js': 'export default 1\n',
+    })
+    const ok = run(tarball, root)
+    assert.equal(ok.status, 0, ok.stderr)
+  })
+})
+
+test('beta 安装校验：清理 gitHead 后仍逐项核对包清单的运行字段', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const manifest = { name: '@ssamurias/dsh-fish', version: '1.3.1', type: 'module', main: 'lib/index.js',
+      exports: { '.': './lib/index.js', './client': './lib/client.js' }, dependencies: {}, scripts: {} }
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['package/package.json', JSON.stringify(manifest)],
+      ['package/lib/index.js', 'export default 1\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': JSON.stringify({ scripts: {}, dependencies: {}, exports: { './client': './lib/client.js', '.': './lib/index.js' },
+        main: 'lib/index.js', type: 'module', version: '1.3.1', name: '@ssamurias/dsh-fish', gitHead: 'a'.repeat(40) }, null, 2),
+      'lib/index.js': 'export default 1\n',
+    })
+    const reordered = run(tarball, root)
+    assert.equal(reordered.status, 0, reordered.stderr)
+
+    for (const [field, value] of [
+      ['name', 'another-package'], ['version', '1.3.2'], ['type', 'commonjs'], ['main', 'missing.js'],
+      ['exports', { '.': './missing.js' }], ['dependencies', { unexpected: '1.0.0' }], ['scripts', { postinstall: 'node unexpected.js' }],
+    ]) {
+      await writeFile(join(root, 'package.json'), JSON.stringify({ ...manifest, [field]: value, gitHead: 'a'.repeat(40) }))
+      const changed = run(tarball, root)
+      assert.equal(changed.status, 3, `changed ${field}: ${changed.stderr}`)
+      assert.match(changed.stderr, /different content: package\.json/)
+    }
+  })
+})
+
+test('inspectPackage：PAX 长文件名不影响下载侧校验', async () => {
+  const { inspectPackage } = await import('../lib/selfupdate.js')
+  const sha = 'a'.repeat(40)
+  const longRel = 'lib/' + 'c'.repeat(120) + '.js'
+  const full = 'dsh-fish-' + sha + '/' + longRel
+  const body = Buffer.concat([
+    tarEntry('dsh-fish-' + sha + '/package.json', JSON.stringify({ name: '@ssamurias/dsh-fish', version: '1.3.1' })),
+    tarEntry('dsh-fish-' + sha + '/lib/index.js', 'export default 1\n'),
+    tarEntry('PaxHeaders/long', paxRecord('path', full), 'x'),
+    tarEntry(full.slice(0, 99), 'export default 2\n'),
+    Buffer.alloc(1024),
+  ])
+  const info = inspectPackage(zlib.gzipSync(body), { channel: 'beta', commit: sha, version: '1.3.1' })
+  assert.equal(info.name, '@ssamurias/dsh-fish')
+})
+
+test('beta 安装校验：归档里有、安装目录缺必需文件要失败', async () => {
+  await withVerifyTree(async ({ dir, run }) => {
+    const tarball = join(dir, 'pkg.tgz')
+    await writeFile(tarball, tarGz([
+      ['dsh-fish-' + 'a'.repeat(40) + '/package.json', '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}'],
+      ['dsh-fish-' + 'a'.repeat(40) + '/lib/index.js', 'export default 1\n'],
+      ['dsh-fish-' + 'a'.repeat(40) + '/cordis.patch.yml', 'plugins: []\n'],
+    ]))
+    const root = await installTree(dir, {
+      'package.json': '{"name":"@ssamurias/dsh-fish","version":"1.3.1"}',
+      'lib/index.js': 'export default 1\n',
+    })
+    const bad = run(tarball, root)
+    assert.equal(bad.status, 3)
+    assert.match(bad.stderr, /missing cordis\.patch\.yml/)
+  })
 })

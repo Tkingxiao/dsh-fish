@@ -234,3 +234,10 @@ test('工具分组：全部展开/全部收起不会把外层那一块也收起�
   const body = src.slice(at, at + 400)
   assert.ok(body.includes('...prev'), '要基于上一份状态改，别整个覆盖（否则外层 __other 被清掉，点一次反而整块收起）')
 })
+
+test('从 beta 切回 release：按钮和说明写「切回」，不写成升级（2026-12-10 复核 7）', async () => {
+  const src = await readFile(CLIENT, 'utf8')
+  assert.ok(src.includes("upd.installedChannel === 'beta' && upd.channel === 'release'"), '要能分辨切通道')
+  assert.ok(src.includes('下载并切回'), '按钮文案要区分')
+  assert.ok(src.includes('切回正式版，数据不动'), '说明要讲清楚不是升级')
+})
