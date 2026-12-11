@@ -13,6 +13,23 @@ node tools/check-install.mjs --profile desktop
 
 零依赖，插件没加载也能跑，会说出是「正常 / 装的是旧副本 / 副本空的或装了一半」，后两种直接给修法。npm 装的话脚本在 `node_modules/@ssamurias/dsh-fish/tools/check-install.mjs`。
 
+更新安装失败或中断时，可把升级现场一并导出给排查者：
+
+```
+node tools/check-install.mjs --updates --data-dir <数据目录>
+```
+
+该模式只输出 `updates/last.log` 尾部、`verified-target.json` 的受限字段与 `backup-v*` 清单，不混入安装自检中的本机路径；报告会脱敏 profile、数据目录和用户路径。数据目录搬过位置时要显式传 `--data-dir`。
+
+Windows 自更新失败且插件无法加载时，双击数据目录 `updates/recover-last.cmd`，或手动预览/恢复：
+
+```
+node <数据目录>/updates/recover-update.mjs --profile <profile目录> --data-dir <数据目录> --dry-run
+node <数据目录>/updates/recover-update.mjs --profile <profile目录> --data-dir <数据目录>
+```
+
+恢复前会校验备份位置与包入口，并用 `pnpm install --offline --ignore-scripts` 重建 profile；普通回退还会逐文件核对恢复包与备份一致。确认后去掉 `--dry-run`。要回到正式通道可加 `--to-release`，它会将依赖改成备份包版本并删除鱼包对应的 codeload 锁定条目；此模式以离线缓存解析到的正式包为准，即使同版本内容与 beta 备份不同也可切回。该选项仅支持当前 scoped 包及对应 profile 依赖。pnpm 本地缓存不完整时命令会失败，不会改用网络下载。
+
 ---
 
 ## 已连接记忆后端，原生网页却没有自动召回

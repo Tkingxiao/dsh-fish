@@ -28,6 +28,7 @@ import {
   inspectPackage,
   downloadTarball,
   scriptFor,
+  recoverLastCmd,
   normalizeScript,
   runtimeBins,
   profileDirOf,
@@ -451,6 +452,31 @@ test('重复安装相同版本也隔离备份，只有官方摘要能写入检�
       assert.equal(target.integrity, source === 'npm' ? 'sha512-abc' : '')
       assert.equal(target.shasum, source === 'npm' ? 'abcd' : '')
     }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('armInstall 为 Windows 更新事务落一份离线恢复器与预填 recover-last.cmd', async () => {
+  const root = await tmp('arm-recovery')
+  try {
+    const profileDir = join(root, 'profile')
+    await mkdir(profileDir, { recursive: true })
+    const armed = await armInstall({
+      root,
+      version: '1.3.2',
+      profileDir,
+      exe: 'D:\\DSH\\App.exe',
+      nodeBin: 'D:\\DSH\\runtime\\node.exe',
+      pnpmScript: 'D:\\DSH\\runtime\\pnpm\\bin\\pnpm.mjs',
+      spawnImpl: () => ({ unref() {} }),
+      platform: 'win32',
+    })
+    assert.equal(armed.recoveryCmdPath, join(root, 'updates', 'recover-last.cmd'))
+    assert.equal(armed.recoveryScriptPath, join(root, 'updates', 'recover-update.mjs'))
+    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /--profile/)
+    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /--backup-dir/)
+    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /pnpm\\bin\\pnpm\.mjs/)
+    assert.match(await readFile(armed.recoveryScriptPath, 'utf8'), /--to-release/)
+    assert.equal(typeof recoverLastCmd, 'function')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
