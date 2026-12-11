@@ -175,7 +175,7 @@ test('近似重复不把已被她推翻的那句算作说过了', () => {
   )
 })
 
-test('回显行：日期、原话、关系、允许改口，且不出现次数', () => {
+test('回显原话：日期、原话、关系、允许改口，且不出现次数', () => {
   const line = sameTopicLine({
     text: '晚上比白天安静',
     at: at(2),
@@ -229,6 +229,7 @@ test('growth_commit：同话题写第二句时，回执先摆原话、再报已�
     assert.equal(second.ok, true)
     assert.equal(second.sameTopic.id, first.id)
     assert.equal(second.sameTopic.relation, 'same')
+    assert.equal(second.nth, 2, '这是本话题第 2 条')
     assert.deepEqual(Object.keys(second.sameTopic).sort(), ['at', 'id', 'relation', 'text'])
     assert.ok(!JSON.stringify(second.sameTopic).toLowerCase().includes('stage'))
 
@@ -238,6 +239,9 @@ test('growth_commit：同话题写第二句时，回执先摆原话、再报已�
     assert.match(blocks[0].text, /你写过一条/)
     assert.match(blocks[0].text, new RegExp(first.id))
     assert.match(blocks[0].text, /type=revise/)
+    assert.match(blocks[0].text, /本话题第 2 条/)
+    assert.match(blocks[0].text, /并存/)
+    assert.doesNotMatch(blocks[0].text, /要改就用/, '放行时不能一上来就劝她改口')
     assert.doesNotMatch(blocks[0].text, /晚上比白天安静。/, '新写时不重复旧话原文')
     assert.match(blocks[1].text, /^\[工具结果\] 近来你自己说过的话：/)
     assert.match(blocks[1].text, new RegExp(first.id))
@@ -269,6 +273,9 @@ test('growth_commit：同一标签下几乎逐字重复时不再写第二条，�
     assert.match(twin.note, new RegExp(first.id))
     assert.match(twin.note, /type=revise/)
     assert.match(twin.note, /refs=\["/)
+    assert.match(twin.note, /如果是推翻\/改口/)
+    assert.match(twin.note, /如果是补充或换角度/)
+    assert.doesNotMatch(twin.note, /如果这确实是另一件事/)
     const blocks = tool.output.render({}, twin)
     assert.equal(blocks.length, 1)
     assert.match(blocks[0].text, /^\[工具结果\] 没记下：/)
