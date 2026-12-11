@@ -44,6 +44,22 @@ function inside(parent, target) {
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
+function samePath(left, right) {
+  const a = path.resolve(left)
+  const b = path.resolve(right)
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+async function readOptionalRegularFile(file, label) {
+  let stat
+  try { stat = await fs.lstat(file) } catch (error) {
+    if (error?.code === 'ENOENT') return null
+    throw error
+  }
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`${label} 必须是普通文件`)
+  return fs.readFile(file)
+}
+
 function parseJson(text, label) {
   try { return JSON.parse(text.replace(/^\uFEFF/, '')) } catch { throw new Error(`${label} 不是合法 JSON`) }
 }
@@ -113,6 +129,26 @@ function removeFishLockEntries(lines, sectionStart, sectionEnd) {
   return { lines: [...lines.slice(0, sectionStart + 1), ...output, ...lines.slice(sectionEnd)], removed }
 }
 
+function removeFishImporterEntries(lines, sectionStart, sectionEnd) {
+  const output = []
+  for (let i = sectionStart + 1; i < sectionEnd;) {
+    const mapping = lockMapping(lines[i])
+    if (!mapping || mapping.indent < 6 || !PACKAGE_NAMES.includes(mapping.key)) {
+      output.push(lines[i++])
+      continue
+    }
+    let end = i + 1
+    while (end < sectionEnd) {
+      if (!lines[end].trim()) { end += 1; continue }
+      const next = lockMapping(lines[end])
+      if (next && next.indent <= mapping.indent) break
+      end += 1
+    }
+    i = end
+  }
+  return [...lines.slice(0, sectionStart + 1), ...output, ...lines.slice(sectionEnd)]
+}
+
 export function cleanCodeloadLock(lockText, version) {
   const eol = lockText.includes('\r\n') ? '\r\n' : '\n'
   let lines = lockText.split(/\r?\n/)
@@ -131,21 +167,7 @@ export function cleanCodeloadLock(lockText, version) {
   const importers = starts.get('importers')
   if (importers !== undefined) {
     const next = [...starts.values()].filter(index => index > importers).sort((a, b) => a - b)[0] ?? lines.length
-    for (let i = importers + 1; i < next; i += 1) {
-      const mapping = lockMapping(lines[i])
-      if (!mapping || mapping.indent < 4 || !PACKAGE_NAMES.includes(mapping.key)) continue
-      for (let j = i + 1; j < next; j += 1) {
-        if (!lines[j].trim()) continue
-        const child = lockMapping(lines[j])
-        const childIndent = child?.indent ?? /^\s*/.exec(lines[j])[0].length
-        if (childIndent <= mapping.indent) break
-        if (childIndent > mapping.indent && /^\s*specifier:\s*/.test(lines[j])) {
-          lines[j] = lines[j].replace(/specifier:\s*.*/, `specifier: ${version}`)
-        } else if (childIndent > mapping.indent && /^\s*version:\s*/.test(lines[j])) {
-          lines[j] = lines[j].replace(/version:\s*.*/, `version: ${version}`)
-        }
-      }
-    }
+    lines = removeFishImporterEntries(lines, importers, next)
   }
   const result = lines.join(eol)
   return { text: result, removed: [...new Set(removed)] }
@@ -160,22 +182,33 @@ async function noSymlinks(root) {
     const entries = await fs.readdir(current, { withFileTypes: true })
     for (const entry of entries) {
       if (entry.isSymbolicLink()) throw new Error(`备份包含链接项，拒绝恢复：${entry.name}`)
-      if (entry.isDirectory()) stack.push(path.join(current, entry.name))
+      if (entry.isDirectory()) {
+        if (entry.name.toLowerCase() === 'node_modules') throw new Error('备份包包含嵌套 node_modules，拒绝恢复')
+        stack.push(path.join(current, entry.name))
+      }
     }
   }
 }
 
 async function packageDigests(root) {
+  const rootStat = await fs.lstat(root)
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error('恢复后的插件包目录无效或包含链接')
   const files = new Map()
   const stack = [{ dir: root, prefix: '' }]
   while (stack.length) {
     const { dir, prefix } = stack.pop()
     for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name
-      if (relative === '.dsh-update.json') continue
       const absolute = path.join(dir, entry.name)
       if (entry.isSymbolicLink()) throw new Error('恢复后的插件包包含链接项')
-      if (entry.isDirectory()) stack.push({ dir: absolute, prefix: relative })
+      if (relative === '.dsh-update.json') {
+        if (!entry.isFile()) throw new Error('恢复后的通道标记必须是普通文件')
+        continue
+      }
+      if (entry.isDirectory()) {
+        if (entry.name.toLowerCase() === 'node_modules') throw new Error('插件包包含嵌套 node_modules，拒绝恢复')
+        stack.push({ dir: absolute, prefix: relative })
+      }
       else if (entry.isFile()) {
         const digest = crypto.createHash('sha256').update(await fs.readFile(absolute)).digest('hex')
         files.set(relative, digest)
@@ -185,8 +218,8 @@ async function packageDigests(root) {
   return files
 }
 
-async function packageMatchesBackup(backupDir, installedDir) {
-  const [backup, installed] = await Promise.all([packageDigests(backupDir), packageDigests(installedDir)])
+async function packageMatchesBackup(backupDir, installed) {
+  const backup = await packageDigests(backupDir)
   if (backup.size !== installed.size) return false
   for (const [file, digest] of backup) if (installed.get(file) !== digest) return false
   return true
@@ -196,6 +229,7 @@ async function assertInstalledTargetInProfile(profileDir, targetPackageDir) {
   const modulesDir = await fs.realpath(path.join(profileDir, 'node_modules'))
   const installedDir = await fs.realpath(targetPackageDir)
   if (!inside(modulesDir, installedDir)) throw new Error('pnpm 安装后的插件路径不在 profile node_modules 中')
+  return installedDir
 }
 
 async function assertSafeParents(root, target) {
@@ -213,15 +247,15 @@ async function assertSafeParents(root, target) {
 }
 
 async function atomicWrite(file, text) {
-  const temp = `${file}.recover-${process.pid}.tmp`
-  await fs.writeFile(temp, text, 'utf8')
+  const temp = `${file}.recover-${process.pid}-${crypto.randomUUID()}.tmp`
+  await fs.writeFile(temp, text)
   await fs.rename(temp, file)
 }
 
 async function selectBackup(dataDir, explicit) {
   const updatesDir = path.resolve(dataDir, 'updates')
   if (explicit) {
-    if (!inside(updatesDir, explicit) || path.dirname(explicit) !== updatesDir) throw new Error('备份目录必须是 --data-dir/updates 下的直接子目录')
+    if (!inside(updatesDir, explicit) || !samePath(path.dirname(explicit), updatesDir)) throw new Error('备份目录必须是 --data-dir/updates 下的直接子目录')
     return explicit
   }
   let entries
@@ -247,20 +281,24 @@ export async function buildRecoveryPlan(options) {
   const dataDir = path.resolve(options.dataDir)
   const profileDir = path.resolve(options.profileDir)
   const backupDir = await selectBackup(dataDir, options.backupDir || '')
-  if (!inside(path.resolve(dataDir, 'updates'), backupDir) || path.dirname(backupDir) !== path.resolve(dataDir, 'updates')) {
+  if (!inside(path.resolve(dataDir, 'updates'), backupDir) || !samePath(path.dirname(backupDir), path.resolve(dataDir, 'updates'))) {
     throw new Error('备份目录必须位于数据目录 updates 下')
   }
   const backupStat = await fs.lstat(backupDir)
   if (!backupStat.isDirectory() || backupStat.isSymbolicLink()) throw new Error('备份目录无效')
   const profileStat = await fs.stat(profileDir).catch(() => null)
   if (!profileStat?.isDirectory()) throw new Error('profile 目录不存在')
-  const savedProfile = parseJson(await fs.readFile(path.join(backupDir, 'package.json'), 'utf8'), '备份 package.json')
-  const savedFish = parseJson(await fs.readFile(path.join(backupDir, 'pkg', 'package.json'), 'utf8'), '备份插件 package.json')
+  await noSymlinks(path.join(backupDir, 'pkg'))
+  const savedProfileBytes = await readOptionalRegularFile(path.join(backupDir, 'package.json'), '备份 package.json')
+  if (!savedProfileBytes) throw new Error('备份缺少 package.json')
+  const savedProfile = parseJson(savedProfileBytes.toString('utf8'), '备份 package.json')
+  const savedFishBytes = await readOptionalRegularFile(path.join(backupDir, 'pkg', 'package.json'), '备份插件 package.json')
+  if (!savedFishBytes) throw new Error('备份缺少插件 package.json')
+  const savedFish = parseJson(savedFishBytes.toString('utf8'), '备份插件 package.json')
   const packageName = packageNameOf(savedFish)
   const version = String(savedFish.version ?? '')
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error('备份插件版本无效')
   if (options.toRelease && !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('备份包不是正式版本，不能用 --to-release 标记为正式版')
-  await noSymlinks(path.join(backupDir, 'pkg'))
   await fs.access(path.join(backupDir, 'pkg', 'lib', 'index.js'))
 
   const originalMeta = await fs.readFile(path.join(backupDir, 'pkg', '.dsh-update.json'), 'utf8').then(text => parseJson(text, '备份通道标记')).catch(error => {
@@ -281,7 +319,8 @@ export async function buildRecoveryPlan(options) {
   if (options.toRelease) profileJson = releaseProfile(profileJson, version)
   const lockPath = path.join(backupDir, 'pnpm-lock.yaml')
   let lockText = ''
-  try { lockText = await fs.readFile(lockPath, 'utf8') } catch (error) { if (error?.code !== 'ENOENT') throw error }
+  const lockBytes = await readOptionalRegularFile(lockPath, '备份 pnpm-lock.yaml')
+  if (lockBytes) lockText = lockBytes.toString('utf8')
   let cleanedEntries = []
   if (options.toRelease && lockText) {
     const cleaned = cleanCodeloadLock(lockText, version)
@@ -294,7 +333,7 @@ export async function buildRecoveryPlan(options) {
 }
 
 function runPnpm(plan, options) {
-  const args = ['install', '--offline', '--ignore-scripts', '--config.minimumReleaseAge=0']
+  const args = ['install', '--offline', '--ignore-scripts']
   if (options.pnpmNode && options.pnpmScript) {
     return spawnSync(options.pnpmNode, [options.pnpmScript, ...args], { cwd: plan.profileDir, stdio: 'inherit', windowsHide: true })
   }
@@ -308,36 +347,120 @@ export async function recoverUpdate(options, { install = runPnpm } = {}) {
   const plan = await buildRecoveryPlan(options)
   if (options.dryRun) return { ...plan, dryRun: true }
 
-  await fs.mkdir(path.dirname(plan.targetPackageDir), { recursive: true })
-  const stagedPackage = path.join(path.dirname(plan.targetPackageDir), `.${path.basename(plan.targetPackageDir)}-recover-${process.pid}`)
-  await fs.rm(stagedPackage, { recursive: true, force: true })
+  const profileManifest = path.join(plan.profileDir, 'package.json')
+  const profileLock = path.join(plan.profileDir, 'pnpm-lock.yaml')
+  const previousManifest = await readOptionalRegularFile(profileManifest, 'profile package.json')
+  const previousLock = await readOptionalRegularFile(profileLock, 'profile pnpm-lock.yaml')
+  const previousTarget = await fs.lstat(plan.targetPackageDir).then(() => true).catch(error => {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  })
+  const nodeModulesDir = path.join(plan.profileDir, 'node_modules')
+  const realNodeModulesDir = await fs.realpath(nodeModulesDir).catch(error => {
+    if (error?.code === 'ENOENT' && !previousTarget) return ''
+    throw error
+  })
+  if (previousTarget) {
+    const realPreviousTarget = await fs.realpath(plan.targetPackageDir)
+    if (!inside(realNodeModulesDir, realPreviousTarget)) throw new Error('现有插件目录的真实路径不在 profile node_modules 中，拒绝快照')
+  }
+  const ignoredTarget = path.join(nodeModulesDir, '.ignored', ...plan.packageName.split('/'))
+  await assertSafeParents(plan.profileDir, ignoredTarget)
+  const previousIgnored = await fs.lstat(ignoredTarget).then(() => true).catch(error => {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  })
+  const transactionDir = path.join(plan.profileDir, `.dsh-recovery-${process.pid}-${crypto.randomUUID()}`)
+  const savedTarget = path.join(transactionDir, 'previous-package')
+  const savedIgnored = path.join(transactionDir, 'previous-ignored')
+  const stagedPackage = path.join(path.dirname(plan.targetPackageDir), `.${path.basename(plan.targetPackageDir)}-recover-${crypto.randomUUID()}`)
+  let targetTouched = false
+  let targetMoved = false
+  let ignoredMoved = false
+  let ignoredPrepared = false
+  await fs.mkdir(transactionDir)
+  const restoreIgnored = async () => {
+    if (!ignoredPrepared) return
+    await fs.rm(ignoredTarget, { recursive: true, force: true })
+    if (ignoredMoved) {
+      await fs.mkdir(path.dirname(ignoredTarget), { recursive: true })
+      await fs.rename(savedIgnored, ignoredTarget)
+      ignoredMoved = false
+      ignoredPrepared = false
+      return
+    }
+    let current = path.dirname(ignoredTarget)
+    while (inside(nodeModulesDir, current)) {
+      await fs.rmdir(current).catch(() => {})
+      current = path.dirname(current)
+    }
+    ignoredPrepared = false
+  }
   try {
+    await fs.mkdir(path.dirname(plan.targetPackageDir), { recursive: true })
+    if (previousIgnored) {
+      await fs.mkdir(path.dirname(savedIgnored), { recursive: true })
+      await fs.rename(ignoredTarget, savedIgnored)
+      ignoredMoved = true
+      ignoredPrepared = true
+    }
+    if (previousTarget) {
+      await fs.rename(plan.targetPackageDir, savedTarget)
+      targetMoved = true
+    }
+    await fs.rm(stagedPackage, { recursive: true, force: true })
     await fs.cp(path.join(plan.backupDir, 'pkg'), stagedPackage, { recursive: true, verbatimSymlinks: false })
     await fs.rm(path.join(stagedPackage, '.dsh-update.json'), { force: true })
-    await atomicWrite(path.join(plan.profileDir, 'package.json'), `${JSON.stringify(plan.profileJson, null, 2)}\n`)
-    const profileLock = path.join(plan.profileDir, 'pnpm-lock.yaml')
+    await fs.rename(stagedPackage, plan.targetPackageDir)
+    targetTouched = true
+    await atomicWrite(profileManifest, Buffer.from(`${JSON.stringify(plan.profileJson, null, 2)}\n`))
     if (plan.hasLock) await atomicWrite(profileLock, plan.lockText)
     else await fs.rm(profileLock, { force: true })
-    await fs.rm(plan.targetPackageDir, { recursive: true, force: true })
-    await fs.rename(stagedPackage, plan.targetPackageDir)
+    ignoredPrepared = true
+    const result = await install(plan, options)
+    if (result?.error || (Number.isInteger(result?.status) && result.status !== 0) || result?.signal) {
+      throw new Error(`pnpm install --offline 失败（${result.error || result.signal || result.status}）`)
+    }
+    const installedDir = await assertInstalledTargetInProfile(plan.profileDir, plan.targetPackageDir)
+    const installedFiles = await packageDigests(installedDir)
+    const installedManifest = parseJson(await fs.readFile(path.join(installedDir, 'package.json'), 'utf8'), '恢复后的插件 package.json')
+    if (installedManifest.name !== plan.packageName || String(installedManifest.version) !== plan.version) {
+      throw new Error('pnpm install 后的插件包与恢复备份不一致')
+    }
+    await fs.access(path.join(installedDir, 'lib', 'index.js'))
+    if (!plan.toRelease && !await packageMatchesBackup(path.join(plan.backupDir, 'pkg'), installedFiles)) {
+      throw new Error('pnpm install 后的插件文件与恢复备份不一致')
+    }
+    if (!installedFiles.size) throw new Error('pnpm install 后的插件包为空')
+    await restoreIgnored()
+    await atomicWrite(path.join(plan.targetPackageDir, '.dsh-update.json'), `${JSON.stringify(plan.meta)}\n`)
   } catch (error) {
-    await fs.rm(stagedPackage, { recursive: true, force: true }).catch(() => {})
-    throw error
+    const rollbackErrors = []
+    await fs.rm(stagedPackage, { recursive: true, force: true }).catch(rollbackError => rollbackErrors.push(rollbackError))
+    if (targetMoved || targetTouched || !previousTarget) {
+      await fs.rm(plan.targetPackageDir, { recursive: true, force: true }).catch(rollbackError => rollbackErrors.push(rollbackError))
+    }
+    if (targetMoved) {
+      await fs.mkdir(path.dirname(plan.targetPackageDir), { recursive: true }).catch(rollbackError => rollbackErrors.push(rollbackError))
+      await fs.rename(savedTarget, plan.targetPackageDir).catch(rollbackError => rollbackErrors.push(rollbackError))
+    }
+    await restoreIgnored().catch(rollbackError => rollbackErrors.push(rollbackError))
+    const restoreFile = async (file, bytes) => {
+      if (bytes === null) await fs.rm(file, { force: true })
+      else await atomicWrite(file, bytes)
+    }
+    await restoreFile(profileManifest, previousManifest).catch(rollbackError => rollbackErrors.push(rollbackError))
+    await restoreFile(profileLock, previousLock).catch(rollbackError => rollbackErrors.push(rollbackError))
+    if (!rollbackErrors.length) {
+      await fs.rm(transactionDir, { recursive: true, force: true }).catch(rollbackError => rollbackErrors.push(rollbackError))
+    }
+    if (rollbackErrors.length) {
+      const details = rollbackErrors.map(item => item?.message ?? String(item)).join('; ')
+      throw new Error(`${error?.message ?? error}；回滚未能完整恢复（${details}），现场快照保留于 ${transactionDir}`)
+    }
+    throw new Error(`${error?.message ?? error}；已回滚到恢复前状态`)
   }
-
-  const result = await install(plan, options)
-  if (result?.error || (Number.isInteger(result?.status) && result.status !== 0) || result?.signal) {
-    throw new Error(`pnpm install --offline 失败（${result.error || result.signal || result.status}）；备份文件已恢复，但通道标记尚未写回`)
-  }
-  await assertInstalledTargetInProfile(plan.profileDir, plan.targetPackageDir)
-  const installedManifest = parseJson(await fs.readFile(path.join(plan.targetPackageDir, 'package.json'), 'utf8'), '恢复后的插件 package.json')
-  if (installedManifest.name !== plan.packageName || String(installedManifest.version) !== plan.version) {
-    throw new Error('pnpm install 后的插件包与恢复备份不一致，通道标记未写回')
-  }
-  if (!plan.toRelease && !await packageMatchesBackup(path.join(plan.backupDir, 'pkg'), plan.targetPackageDir)) {
-    throw new Error('pnpm install 后的插件文件与恢复备份不一致，通道标记未写回')
-  }
-  await atomicWrite(path.join(plan.targetPackageDir, '.dsh-update.json'), `${JSON.stringify(plan.meta)}\n`)
+  await fs.rm(transactionDir, { recursive: true, force: true }).catch(() => {})
   return { ...plan, dryRun: false }
 }
 

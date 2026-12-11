@@ -12,13 +12,14 @@
 // 退出码：0 = 看着没问题；1 = 查到不对劲；2 = 参数/环境问题。
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 
 export const PKG_NAME = '@ssamurias/dsh-fish'
 // 改名（0.8.10）之前的裸名。老 profile 里留下的还是它，认它只为把「装的是哪条鱼」查清楚。
 const LEGACY_NAMES = ['dsh-fish']
 const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies']
+const SYSTEM_USERNAME = (() => { try { return userInfo().username } catch { return '' } })()
 
 /** 这个脚本自己所属的包名：跟着 package.json 走，以后再改名不用回来改这里。 */
 export function ownName() {
@@ -231,6 +232,10 @@ function readJsonFile(file) {
 
 export function redactDiagnosticText(value, roots = []) {
   let text = String(value ?? '')
+  if (SYSTEM_USERNAME.length > 1) {
+    const escapedUser = SYSTEM_USERNAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    text = text.replace(new RegExp(escapedUser, 'gi'), '<USER>')
+  }
   const uniqueRoots = [...new Set(roots.map((root) => String(root ?? '').trim()).filter(Boolean))]
     .sort((a, b) => b.length - a.length)
   for (const root of uniqueRoots) {
@@ -240,6 +245,17 @@ export function redactDiagnosticText(value, roots = []) {
       text = text.replace(new RegExp(escaped, 'gi'), '<LOCAL_PATH>')
     }
   }
+  text = text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s"'<>]+@/gi, '$1<REDACTED>@')
+    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, '<REDACTED>')
+    .replace(/(?:github_pat_|ghp_|npm_|sk-)[A-Za-z0-9_-]{8,}/gi, '<REDACTED>')
+    .replace(/(\b[A-Za-z0-9_.-]*(?:token|secret|password|passwd|pwd|api[_-]?key|pat|credential)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,\r\n;}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:cookie|set-cookie)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\r\n]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|pwd|token|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|client[_-]?secret|credential)\b\s*["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,\r\n;}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(\b(?:username|user|profile)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^,;\r\n}\]]+)/gi, '$1<REDACTED>')
+    .replace(/(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+\\[A-Za-z0-9_$.-]+/g, '<USER>')
+  const localPath = /(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/][^\\/\s]+[\\/]|(?<!:)\/\/[^/\s]+\/[^/\s]+(?:\/|(?=\s|$))|\bfile:\/\/\/?(?:[A-Za-z]:)?[\\/]|(?<![\w.])\/(?:home|Users|root|Volumes|tmp|private|mnt|opt|var|workspace|workspaces|etc|srv|media|run|proc|dev)\//i
+  text = text.split(/\r?\n/).map(line => localPath.test(line) ? '[log line omitted because it contains a local path]' : line).join('\n')
   text = text.split(/\r?\n/).map((line) =>
     /\b[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|(?:^|[\s=:"'(])\/(?:home|Users|tmp|private|mnt|opt|var)\//i.test(line)
       ? '[log line omitted because it contains a local path]'
@@ -284,7 +300,7 @@ export function collectUpdateDiagnostics(dataDir = process.env.DSH_FISH_HOME || 
         hasProfileManifest: existsSync(join(dir, 'package.json')),
         hasLock: existsSync(join(dir, 'pnpm-lock.yaml')),
         hasPackage: existsSync(join(dir, 'pkg', 'package.json')),
-        version: versionOf(join(dir, 'pkg')) || '',
+        version: redactDiagnosticText(versionOf(join(dir, 'pkg')) || '', roots),
         channel: marker?.channel === 'beta' ? 'beta' : marker ? 'release' : '',
         commit: marker?.channel === 'beta' ? redactDiagnosticText(marker.commit ?? '', roots) : '',
       }

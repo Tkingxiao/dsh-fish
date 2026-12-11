@@ -122,9 +122,10 @@ async function run(proactive, turn) {
   await s.tick()
   assert.equal(h.followups.length, 1, '这一拍应该投递一次')
   playTurn(h, turn)
-  await until(() => logs.length > 0)
-  // 日志先落、记账后写：留一点余量，别在账本还没落盘时就读（并行时机器一忙就偶发）
-  await sleep(200)
+  await until(async () => {
+    const rows = await metas(root)
+    return logs.length > 0 && rows.some((text) => /^(?:proactive-turn|proactive-silent|proactive-fail|proactive-tool)$/.test(text))
+  })
   const out = { meta: await metas(root), folded: h.appended.length, section: h.followups[0].section, logs, utts: await utts(root) }
   s.dispose()
   clearWakeSection()

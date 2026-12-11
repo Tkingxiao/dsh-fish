@@ -455,11 +455,14 @@ test('重复安装相同版本也隔离备份，只有官方摘要能写入检�
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('armInstall 为 Windows 更新事务落一份离线恢复器与预填 recover-last.cmd', async () => {
+test('armInstall 只在备份成功后让安装事务更新 recover-last.cmd', async () => {
   const root = await tmp('arm-recovery')
   try {
     const profileDir = join(root, 'profile')
     await mkdir(profileDir, { recursive: true })
+    await mkdir(join(root, 'updates'), { recursive: true })
+    const oldEntry = 'previous recovery entry\r\n'
+    await writeFile(join(root, 'updates', 'recover-last.cmd'), oldEntry)
     const armed = await armInstall({
       root,
       version: '1.3.2',
@@ -471,12 +474,35 @@ test('armInstall 为 Windows 更新事务落一份离线恢复器与预填 recov
       platform: 'win32',
     })
     assert.equal(armed.recoveryCmdPath, join(root, 'updates', 'recover-last.cmd'))
+    assert.ok(armed.recoveryCmdSource)
     assert.equal(armed.recoveryScriptPath, join(root, 'updates', 'recover-update.mjs'))
-    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /--profile/)
-    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /--backup-dir/)
-    assert.match(await readFile(armed.recoveryCmdPath, 'utf8'), /pnpm\\bin\\pnpm\.mjs/)
+    assert.match(await readFile(armed.recoveryCmdSource, 'utf8'), /--profile/)
+    assert.match(await readFile(armed.recoveryCmdSource, 'utf8'), /--backup-dir/)
+    assert.match(await readFile(armed.recoveryCmdSource, 'utf8'), /pnpm\\bin\\pnpm\.mjs/)
+    assert.equal(await readFile(armed.recoveryCmdPath, 'utf8'), oldEntry)
+    const script = await readFile(armed.scriptPath, 'utf8')
+    assert.ok(script.indexOf('xcopy /E /I /H /Y') < script.indexOf('move /Y'))
+    assert.match(script, /if exist "%BK%\\pkg\\package\.json" if exist "%BK%\\pkg\\lib\\index\.js" move \/Y/)
     assert.match(await readFile(armed.recoveryScriptPath, 'utf8'), /--to-release/)
     assert.equal(typeof recoverLastCmd, 'function')
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('armInstall 不会在守卫或启动失败时覆盖现有 recover-last.cmd', async () => {
+  const root = await tmp('arm-recovery-guard')
+  try {
+    const profileDir = join(root, 'profile')
+    await mkdir(profileDir, { recursive: true })
+    await mkdir(join(root, 'updates'), { recursive: true })
+    const entryPath = join(root, 'updates', 'recover-last.cmd')
+    const oldEntry = 'known-good recovery entry\r\n'
+    await writeFile(entryPath, oldEntry)
+    await assert.rejects(armInstall({ root, version: '1.3.2', channel: 'beta', commit: 'a'.repeat(40), profileDir, exe: 'APP.exe',
+      spawnImpl: () => ({ unref() {} }), platform: 'win32' }), /缺少已校验的归档/)
+    assert.equal(await readFile(entryPath, 'utf8'), oldEntry)
+    await assert.rejects(armInstall({ root, version: '1.3.2', profileDir, exe: 'APP.exe',
+      spawnImpl: () => { throw new Error('spawn failed') }, platform: 'win32' }), /spawn failed/)
+    assert.equal(await readFile(entryPath, 'utf8'), oldEntry)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

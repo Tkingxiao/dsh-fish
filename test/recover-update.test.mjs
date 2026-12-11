@@ -67,21 +67,23 @@ test('--to-release removes fish codeload lock records and changes the importer s
   const result = cleanCodeloadLock(lock, '1.3.2')
   assert.doesNotMatch(result.text, /dsh-fish[^\n]*codeload\.github\.com/i)
   assert.doesNotMatch(result.text, /specifier: github:/)
-  assert.match(result.text, /specifier: 1\.3\.2/)
+  assert.doesNotMatch(result.text.split('packages:')[0], /@ssamurias\/dsh-fish/)
   assert.match(result.text, /other@1\.0\.0/)
   assert.match(result.text, /another-package@git\+https:\/\/codeload\.github\.com/)
   assert.match(result.text, /tarball: https:\/\/codeload\.github\.com\/example\/another-package/)
   assert.deepEqual(result.removed, ['@ssamurias/dsh-fish@1.3.2'])
 })
 
-test('--to-release also removes a codeload importer resolution without touching other packages', async () => {
+test('--to-release removes the fish importer lock entry to force cached release resolution', async () => {
   const f = await fixture()
   try {
     const lock = f.lock.replace('version: 1.3.2', 'version: https://codeload.github.com/mochi-fish/dsh-fish/tar.gz/abc')
     await fs.writeFile(path.join(f.backupDir, 'pnpm-lock.yaml'), lock)
     const plan = await buildRecoveryPlan({ ...f, dryRun: true, toRelease: true })
     assert.doesNotMatch(plan.lockText, /codeload\.github\.com\/mochi-fish\/dsh-fish/)
-    assert.match(plan.lockText, /version: 1\.3\.2/)
+    const importer = plan.lockText.split('packages:')[0]
+    assert.doesNotMatch(importer, /@ssamurias\/dsh-fish/)
+    assert.match(importer, /dependencies:/)
   } finally { await fs.rm(f.base, { recursive: true, force: true }) }
 })
 
@@ -119,6 +121,17 @@ test('offline recovery restores exact backup bytes and writes channel marker onl
   } finally { await fs.rm(f.base, { recursive: true, force: true }) }
 })
 
+test('offline restore uses the regular pnpm metadata cache without forcing minimumReleaseAge', async () => {
+  const f = await fixture()
+  try {
+    const probe = path.join(f.base, 'pnpm-probe.mjs')
+    await fs.writeFile(probe, "import fs from 'node:fs'; fs.writeFileSync('pnpm-args.json', JSON.stringify(process.argv.slice(2)))\n")
+    await recoverUpdate({ ...f, dryRun: false, toRelease: false, pnpmNode: process.execPath, pnpmScript: probe })
+    const args = JSON.parse(await fs.readFile(path.join(f.profileDir, 'pnpm-args.json'), 'utf8'))
+    assert.deepEqual(args, ['install', '--offline', '--ignore-scripts'])
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
 test('offline recovery refuses to mark a same-version package whose files changed during pnpm install', async () => {
   const f = await fixture()
   try {
@@ -135,9 +148,121 @@ test('offline recovery refuses to mark a same-version package whose files change
 test('offline pnpm failure leaves the channel marker unwritten', async () => {
   const f = await fixture()
   try {
+    const manifestBefore = await fs.readFile(path.join(f.profileDir, 'package.json'))
+    const lockBefore = await fs.readFile(path.join(f.profileDir, 'pnpm-lock.yaml'))
+    const previousPackage = await fs.readFile(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', 'broken'))
+    await assert.rejects(recoverUpdate({ ...f, dryRun: false, toRelease: false }, {
+      install: async (plan) => {
+        const ignored = path.join(plan.profileDir, 'node_modules', '.ignored', '@ssamurias', 'dsh-fish')
+        await fs.mkdir(path.dirname(ignored), { recursive: true })
+        await fs.rename(plan.targetPackageDir, ignored)
+        return { status: 1 }
+      },
+    }), /已回滚到恢复前状态/)
+    assert.deepEqual(await fs.readFile(path.join(f.profileDir, 'package.json')), manifestBefore)
+    assert.deepEqual(await fs.readFile(path.join(f.profileDir, 'pnpm-lock.yaml')), lockBefore)
+    assert.deepEqual(await fs.readFile(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', 'broken')), previousPackage)
+    await assert.rejects(fs.access(path.join(f.profileDir, 'node_modules', '.ignored', '@ssamurias', 'dsh-fish')))
+    await assert.rejects(fs.access(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', '.dsh-update.json')))
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('failed recovery restores the previous package links without dereferencing them', async (t) => {
+  const f = await fixture()
+  const outside = path.join(f.base, 'outside')
+  const link = path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', 'linked-dir')
+  try {
+    await fs.mkdir(outside)
+    await fs.writeFile(path.join(outside, 'outside-only'), 'keep link intact')
+    try { await fs.symlink(outside, link, 'junction') } catch (error) {
+      if (['EPERM', 'EACCES', 'UNKNOWN'].includes(error?.code)) { t.skip('directory links are unavailable'); return }
+      throw error
+    }
     await assert.rejects(recoverUpdate({ ...f, dryRun: false, toRelease: false }, {
       install: async () => ({ status: 1 }),
-    }), /通道标记尚未写回/)
+    }), /已回滚到恢复前状态/)
+    const restoredLink = await fs.lstat(link)
+    assert.equal(restoredLink.isSymbolicLink(), true)
+    assert.equal(await fs.readFile(path.join(link, 'outside-only'), 'utf8'), 'keep link intact')
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('recovery preserves pre-existing pnpm .ignored content when offline install fails', async () => {
+  const f = await fixture()
+  const ignored = path.join(f.profileDir, 'node_modules', '.ignored', '@ssamurias', 'dsh-fish')
+  try {
+    await fs.mkdir(ignored, { recursive: true })
+    await fs.writeFile(path.join(ignored, 'previous'), 'keep this ignored package')
+    await assert.rejects(recoverUpdate({ ...f, dryRun: false, toRelease: false }, {
+      install: async (plan) => {
+        const target = path.join(plan.profileDir, 'node_modules', '.ignored', '@ssamurias', 'dsh-fish')
+        await fs.mkdir(path.dirname(target), { recursive: true })
+        await fs.rename(plan.targetPackageDir, target)
+        return { status: 1 }
+      },
+    }), /已回滚到恢复前状态/)
+    assert.equal(await fs.readFile(path.join(ignored, 'previous'), 'utf8'), 'keep this ignored package')
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('recovery rejects nested node_modules in backup packages before touching the profile', async () => {
+  const f = await fixture()
+  try {
+    await fs.mkdir(path.join(f.pkgDir, 'lib', 'node_modules', 'nested'), { recursive: true })
+    await fs.writeFile(path.join(f.pkgDir, 'lib', 'node_modules', 'nested', 'index.js'), 'unexpected')
+    const before = await fs.readFile(path.join(f.profileDir, 'package.json'))
+    await assert.rejects(buildRecoveryPlan({ ...f, dryRun: true, toRelease: false }), /嵌套 node_modules/)
+    assert.deepEqual(await fs.readFile(path.join(f.profileDir, 'package.json')), before)
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('recovery refuses symlinked backup manifests and lockfiles', async (t) => {
+  const f = await fixture()
+  const external = path.join(f.base, 'external.json')
+  try {
+    await fs.writeFile(external, '{}')
+    await fs.rm(path.join(f.backupDir, 'package.json'))
+    try { await fs.symlink(external, path.join(f.backupDir, 'package.json'), 'file') } catch (error) {
+      if (['EPERM', 'EACCES', 'UNKNOWN'].includes(error?.code)) { t.skip('file symlinks are unavailable'); return }
+      throw error
+    }
+    await assert.rejects(buildRecoveryPlan({ ...f, dryRun: true, toRelease: false }), /备份 package\.json 必须是普通文件/)
+    await fs.rm(path.join(f.backupDir, 'package.json'))
+    await fs.writeFile(path.join(f.backupDir, 'package.json'), JSON.stringify({ dependencies: { '@ssamurias/dsh-fish': '1.3.2' } }))
+    await fs.rm(path.join(f.backupDir, 'pnpm-lock.yaml'))
+    await fs.symlink(external, path.join(f.backupDir, 'pnpm-lock.yaml'), 'file')
+    await assert.rejects(buildRecoveryPlan({ ...f, dryRun: true, toRelease: false }), /备份 pnpm-lock\.yaml 必须是普通文件/)
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('--to-release scans the installed package and rolls back nested node_modules', async () => {
+  const f = await fixture()
+  try {
+    await assert.rejects(recoverUpdate({ ...f, dryRun: false, toRelease: true }, {
+      install: async (plan) => {
+        await fs.mkdir(path.join(plan.targetPackageDir, 'node_modules', 'unexpected'), { recursive: true })
+        await fs.writeFile(path.join(plan.targetPackageDir, 'node_modules', 'unexpected', 'index.js'), 'unexpected')
+        return { status: 0 }
+      },
+    }), /嵌套 node_modules.*已回滚/)
+    assert.equal(await fs.readFile(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', 'broken'), 'utf8'), 'broken')
+    await assert.rejects(fs.access(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', '.dsh-update.json')))
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})
+
+test('--to-release scans the installed package for internal links before writing the marker', async () => {
+  const f = await fixture()
+  const outside = path.join(f.base, 'outside')
+  try {
+    await fs.mkdir(outside)
+    await fs.writeFile(path.join(outside, 'secret'), 'outside')
+    await assert.rejects(recoverUpdate({ ...f, dryRun: false, toRelease: true }, {
+      install: async (plan) => {
+        await fs.symlink(outside, path.join(plan.targetPackageDir, 'linked-dir'), 'junction')
+        return { status: 0 }
+      },
+    }), /包含链接项.*已回滚/)
+    assert.equal(await fs.readFile(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', 'broken'), 'utf8'), 'broken')
     await assert.rejects(fs.access(path.join(f.profileDir, 'node_modules', '@ssamurias', 'dsh-fish', '.dsh-update.json')))
   } finally { await fs.rm(f.base, { recursive: true, force: true }) }
 })
@@ -167,8 +292,8 @@ test('--to-release rewrites profile and lock offline, then records release metad
         assert.equal(manifest.dependencies['@ssamurias/dsh-fish'], '1.3.2')
         const lock = await fs.readFile(path.join(plan.profileDir, 'pnpm-lock.yaml'), 'utf8')
         assert.doesNotMatch(lock, /codeload\.github\.com/)
-        assert.match(lock, /specifier: 1\.3\.2/)
         assert.doesNotMatch(lock, /specifier: github:/)
+        assert.doesNotMatch(lock.split('packages:')[0], /@ssamurias\/dsh-fish/)
         return { status: 0 }
       },
     })
@@ -225,5 +350,17 @@ test('recover-last.cmd pins profile, backup, runtime node and pnpm paths', () =>
   assert.match(cmd, /--backup-dir "C:\\Users\\Ada Lovelace\\\.dsh-fish\\updates\\backup-v1\.3\.2-tx"/)
   assert.match(cmd, /--pnpm-node "D:\\DSH\\runtime\\node\.exe"/)
   assert.match(cmd, /--pnpm-script "D:\\DSH\\runtime\\pnpm\\bin\\pnpm\.mjs"/)
+  assert.match(cmd, /set "RC=%errorlevel%"[\s\S]*exit \/b %RC%/)
   assert.match(cmd, /pause/)
+  const trailingSlash = recoverLastCmd({ dataDir: 'C:\\', profileDir: 'D:\\Profiles\\desktop\\', backupDir: 'C:\\data\\updates\\backup\\' })
+  assert.ok(trailingSlash.includes('--data-dir "C:\\." --profile "D:\\Profiles\\desktop" --backup-dir "C:\\data\\updates\\backup"'))
+})
+
+test('explicit backup path comparison is case-insensitive for Windows drive letters', { skip: process.platform !== 'win32' }, async () => {
+  const f = await fixture()
+  try {
+    const explicit = f.backupDir.replace(/^([A-Z]):/, (_, drive) => `${drive.toLowerCase()}:`)
+    const plan = await buildRecoveryPlan({ ...f, backupDir: explicit, dryRun: true, toRelease: false })
+    assert.equal(plan.version, '1.3.2')
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
 })
