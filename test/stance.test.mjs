@@ -654,6 +654,25 @@ test('her_stance 的明细：每条列出哪几次、哪几天来的，超出 8 
   assert.ok(first.members[0].text.length > 0, '要带原话')
 })
 
+test('her_stance 明细把同一件事的多条按时间排成时间线', () => {
+  const m = model({
+    beliefs: [
+      belief('我不做讨好人的事', { id: 'b1', since: '2026-10-03T10:00:00Z', topic: '做人' }),
+      belief('我不替自己签', { id: 'b2', since: '2026-10-01T10:00:00Z', topic: '做人' }),
+      belief('我不拿这个当承诺', { id: 'b3', since: '2026-10-02T10:00:00Z', topic: '做人' }),
+    ],
+  })
+  const rows = stanceDetail(m)
+  assert.equal(rows.length, 1, '三条同一话题应归成一条立场')
+  assert.equal(rows[0].members.length, 3)
+  const text = renderDetail(rows)
+  assert.match(text, /这条是怎么来的（按时间）/)
+  assert.ok(text.indexOf('10-01') < text.indexOf('10-02'), '按时间正序，不按 derive 的显著性顺序')
+  assert.ok(text.indexOf('10-02') < text.indexOf('10-03'))
+  assert.match(text, /├─/)
+  assert.match(text, /└─/)
+})
+
 // 2026-11-20（用户反馈）：清单空着时不能说一句「还没有站住过的地方」就完——
 // 她记过的话原样摆出来。阈值、次数、四道门一个字都不进去（她不能读自己的设定）。
 test('her_stance 空着时：把她记过的话原样摆出来，不写阈值与阶段', () => {
