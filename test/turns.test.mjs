@@ -788,6 +788,8 @@ test('她撤称呼 → 结账时落一条 owner-name-clear', async () => {
         const { events } = await readEvents(root)
         return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('owner-name-clear:'))
       })
+      // 结账还有后续（heard、派生、写盘）；等它跑完再拆根目录，别把尾巴带进下一个用例。
+      await settled()
     } finally {
       off()
     }
