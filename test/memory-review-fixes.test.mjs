@@ -77,7 +77,12 @@ function fakeService({ failStage = false, counters = {}, backend = 'example.memo
     let staged = null
     return { manifest, status: () => ({ connected: counters.connected }), bindSession: async () => {}, releaseSession() {},
       read: async () => ({}), write: async () => ({}), update: async () => ({}),
-      ingest: async payload => { (counters.ingested ||= []).push(...(payload.messages || []).map(m => m.content?.[0]?.text || '')) },
+      ingest: async payload => {
+        counters.ingestedPayloads ||= []
+        counters.ingestedPayloads.push(structuredClone(payload))
+        counters.ingested ||= []
+        counters.ingested.push(...(payload.messages || []).map(m => m.content?.[0]?.text || ''))
+      },
       consolidate: async () => ({}),
       recall: async () => { counters.recallCalls = (counters.recallCalls || 0) + 1
         if (counters.recallResult) return counters.recallResult
@@ -248,8 +253,8 @@ test('群友的原话不往外部后端送，只送主人自己的话', async ()
         { id: 'm1', role: 'user', source: { kind: 'plugin:qq-bridge', scene: 'group', owner: false }, content: [{ type: 'text', text: '群友插的一句话' }] },
         { id: 'm2', role: 'user', source: { kind: 'plugin:qq-bridge', scene: 'group', owner: true }, content: [{ type: 'text', text: '主人自己说的话' }] },
       ]
-      assert.equal(descriptor.acceptHuman(messages[0]), false)
-      assert.equal(descriptor.acceptHuman(messages[1]), true)
+      assert.equal(descriptor.acceptHuman(messages[0], 'fish-desk'), false)
+      assert.equal(descriptor.acceptHuman(messages[1], 'fish-desk'), true)
       await descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages } })
       assert.deepEqual(counters.ingested || [], ['主人自己说的话'], '群友的话不进外部后端')
     } finally { await disposeService?.() }
@@ -457,6 +462,11 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
       { kind: 'user', rpcId: 'native-human-rpc' },
       { ...message.source, scene: 'group', owner: false },
       { ...message.source, guest: true },
+      { ...message.source, owner: false },
+      { ...message.source, speakerId: 'guest' },
+      { ...message.source, speakerName: 'A guest' },
+      { ...message.source, clientTimeZone: '   ' },
+      { ...message.source, clientTimeZone: true },
       { ...message.source, kind: 'retry' },
       { ...message.source, kind: 'plugin:other' },
       { ...message.source, kind: 'plugin:dsh-fish-memory' },
@@ -464,7 +474,11 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
       { ...message.source, rpcId: 'wake-native-human' },
     ]
     for (const source of rejected) assert.equal(descriptor.acceptHuman({ ...message, source }, ids[0]), false, JSON.stringify(source))
+    assert.equal(descriptor.acceptHuman({ ...message, source: { ...message.source, owner: true, speakerId: 'owner' } }, ids[0]), true)
     assert.equal(descriptor.acceptHuman({ ...message, role: 'assistant' }, ids[0]), false)
+    for (const source of [{ kind: 'user', bridge: true }, { kind: 'user', scene: 'group', owner: true }]) {
+      for (const id of ['', 'not-her-session']) assert.equal(descriptor.acceptHuman({ ...message, source }, id), false)
+    }
     declareSource({ rpcId: 'native-declared-group', scene: 'group', owner: false })
     declareSource({ rpcId: 'native-declared-machine', machine: true })
     for (const rpcId of ['native-declared-group', 'native-declared-machine']) {
@@ -486,6 +500,99 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
   }
 }))
 
+test('beforeMemoryStep 摄入原生主人输入，桥认领不是原生桌面的前置条件', async () => withRoot(async root => {
+  await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+  await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'native-ingest-desk' }))
+  rememberHerSession('native-ingest-desk', paths(root).herDir)
+  const counters = {}, service = fakeService({ counters })
+  const off = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: ['example_recall'] })
+    const { descriptor } = counters
+    const input = { id: 'native-before-claim', role: 'user', source: { kind: 'user', clientTimeZone: 'Asia/Shanghai' },
+      content: [{ type: 'text', text: 'The brass telescope is beside the window.' }] }
+    const step = messages => descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'native-ingest-desk' } } }, decision: { messages } })
+    await step([input,
+      { ...input, id: 'guest-input', source: { ...input.source, guest: true } },
+      { ...input, id: 'group-input', source: { ...input.source, scene: 'group', owner: false } },
+      { ...input, id: 'non-owner-input', source: { ...input.source, owner: false } },
+      { ...input, id: 'speaker-input', source: { ...input.source, speakerId: 'guest' } },
+      { ...input, id: 'plugin-input', source: { kind: 'plugin:dsh-memu-memory' } },
+      { ...input, id: 'secret-input', content: [{ type: 'text', text: 'api_key=private-value' }] },
+    ])
+    assert.deepEqual(counters.ingested, ['The brass telescope is beside the window.'])
+    assert.equal(counters.ingestedPayloads[0].messages[0].id, input.id)
+    assert.equal(counters.ingestedPayloads[0].context.channelId, 'owner:desk')
+    markBridgeSession('native-ingest-desk', 'user')
+    await step([{ ...input, id: 'native-after-claim', content: [{ type: 'text', text: 'The next native owner input.' }] }])
+    assert.deepEqual(counters.ingested, ['The brass telescope is beside the window.', 'The next native owner input.'])
+    assert.equal(counters.ingestedPayloads[1].messages[0].id, 'native-after-claim')
+  } finally { await off(); forgetHerSession('native-ingest-desk', paths(root).herDir) }
+}))
+
+test('共享态显式开启与桥配置或 QQ 事件自动锁存都拒绝原生桌面摄入，撤权当场生效', async () => {
+  for (const reason of ['explicit', 'bridge-config', 'qq-heard', 'group-only']) await withRoot(async root => {
+    await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+    const sessionId = `shared-native-${reason}`
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId }))
+    rememberHerSession(sessionId, paths(root).herDir)
+    const counters = {}, service = fakeService({ counters })
+    const off = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+    try {
+      await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: ['example_recall'] })
+      const { descriptor } = counters
+      const input = { id: `input-${reason}`, role: 'user', source: { kind: 'user', clientTimeZone: 'Asia/Shanghai' },
+        content: [{ type: 'text', text: 'Private owner input.' }] }
+      const step = () => descriptor.beforeMemoryStep({ agent: { session: { header: { id: sessionId } } }, decision: { messages: [input] } })
+      assert.equal(descriptor.acceptHuman(input, sessionId), true, reason)
+      await step()
+      assert.equal(counters.ingestedPayloads.length, 1, reason)
+      if (reason === 'explicit') await updateConfig({ privacy: { sharedSession: true } }, root)
+      if (reason === 'bridge-config') await updateConfig({ bridge: { claim: true } }, root)
+      if (reason === 'qq-heard') await appendEvent({ type: 'heard', text: 'A bridge has been used.', who: { id: 'owner', name: 'Owner' }, via: 'qq', scene: 'desk', sessionId }, { source: 'system' }, root)
+      if (reason === 'group-only') await updateConfig({ privacy: { sharedSession: true, hideOnlyInGroup: true } }, root)
+      for (const claimed of [false, true]) {
+        if (claimed) markBridgeSession(sessionId, 'user')
+        assert.equal(descriptor.acceptHuman(input, sessionId), false, `${reason}, claimed=${claimed}`)
+        await step()
+        assert.equal(counters.ingestedPayloads.length, 1, `${reason}: shared input must not reach ingest`)
+      }
+      await updateConfig({ privacy: { sharedSession: false } }, root)
+      assert.equal(descriptor.acceptHuman(input, sessionId), true, `${reason}: explicit owner override`)
+      await step()
+      assert.equal(counters.ingestedPayloads.length, 2, reason)
+    } finally { await off(); forgetHerSession(sessionId, paths(root).herDir) }
+  })
+})
+
+test('BOM 与三种频道台账均保持频道优先，坏台账与归档桌面不能继承 owner:desk', async () => withRoot(async root => {
+  await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+  const sessionId = 'native-ledger-room'
+  await writeFile(join(root, 'home.json'), '\ufeff' + JSON.stringify({ sessionId }))
+  rememberHerSession(sessionId, paths(root).herDir)
+  const counters = {}, service = fakeService({ counters })
+  const off = await start({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    const input = { role: 'user', source: { kind: 'user', clientTimeZone: 'Asia/Shanghai' } }
+    const { descriptor } = counters
+    assert.equal(descriptor.acceptHuman(input, sessionId), true, 'BOM home is readable')
+    for (const scene of ['group', 'private']) for (const wrapper of ['array', 'list', 'channels']) for (const bom of ['', '\ufeff']) {
+      const rows = [{ sessionId, scene, channelId: 'external-room' }]
+      const ledger = wrapper === 'array' ? rows : { [wrapper]: rows }
+      await writeFile(join(root, 'channels.json'), bom + JSON.stringify(ledger))
+      assert.equal(descriptor.acceptHuman(input, sessionId), false, `${scene}/${wrapper}/${Boolean(bom)}`)
+      assert.equal(counters.descriptor.sessionContext(sessionId).channelId, `${scene === 'group' ? 'group' : 'private'}:external-room`)
+    }
+    for (const ledger of ['{broken', '{"list":{}}', '{"list":[null]}']) {
+      await writeFile(join(root, 'channels.json'), ledger)
+      assert.equal(descriptor.acceptHuman(input, sessionId), false, ledger)
+    }
+    await writeFile(join(root, 'channels.json'), '[]')
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId, status: 'archived' }))
+    assert.equal(descriptor.acceptHuman(input, sessionId), false, 'archived home')
+  } finally { await off(); forgetHerSession(sessionId, paths(root).herDir) }
+}))
+
 test('群聊里的可信标记不算主人：群友原话仍按分类过滤', async () => withRoot(async root => {
   const counters = {}
   const { dispose } = await boot(root)
@@ -497,7 +604,7 @@ test('群聊里的可信标记不算主人：群友原话仍按分类过滤', as
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'user')
       trustHumanRequest(root, 'r-group', { channelId: 'group:g', speakerId: 'guest' })
-      assert.equal(counters.descriptor.acceptHuman({ role: 'user', source: { kind: 'user', rpcId: 'r-group' } }), false)
+      assert.equal(counters.descriptor.acceptHuman({ role: 'user', source: { kind: 'user', rpcId: 'r-group' } }, 'fish-desk'), false)
       await counters.descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [
         { id: 'g1', role: 'user', source: { kind: 'user', rpcId: 'r-group' }, content: [{ type: 'text', text: '群友说的话' }] },
       ] } })
