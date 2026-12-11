@@ -45,3 +45,12 @@ test('legacy and transitional HTTP adapters remain usable', () => {
   assert.equal(refused.status, 418)
   assert.equal(refused.message, 'legacy')
 })
+
+test('legacy HTTP request cannot retain a prefilled owner identity', async () => {
+  const { makeGuarded, ownerDenied } = await import('../lib/observe-http.js')
+  const req = { admittedPeer: { principal: { kind: 'owner' } } }
+  let denied
+  await makeGuarded(context({ connection: { requestRejection: () => null } }), '')(request => { denied = ownerDenied(request) })(req, {})
+  assert.equal(req.admittedPeer, undefined)
+  assert.equal(denied.code, 403)
+})

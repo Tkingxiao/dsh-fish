@@ -6,9 +6,9 @@ import vm from 'node:vm'
 const source = await readFile(new URL('../lib/webui/ui/app.js', import.meta.url), 'utf8')
 
 // 在启动前暴露真实应用闭包，使用宿主桩验证请求与保存行为。
-function app(fetch) {
+function app(fetch, confirm = () => true) {
   const injected = source.replace(';(function init() {', `
-    globalThis.fixture = { state, api, buildPatch, doSave, confirmModal,
+    globalThis.fixture = { state, api, buildPatch, doSave, confirmModal, changeMemoryProvider,
       clearCache: function () { cache = {} },
       cached: function (key) { return cache[key] && cache[key].value } };
     return;
@@ -16,12 +16,35 @@ function app(fetch) {
   const context = vm.createContext({
     location: { protocol: 'http:', pathname: '/prefix/dsh-fish-webui/', search: '' },
     URLSearchParams, fetch, console, setTimeout, clearTimeout,
-    window: { addEventListener() {} },
+    window: { addEventListener() {}, confirm },
     document: { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
   })
   vm.runInContext(injected, context)
   return context.fixture
 }
+
+test('独立网页确认绑定展示的工具快照，取消时不提交', async () => {
+  let request, confirmed = false, shown
+  const fixture = app(async (_, options) => {
+    request = JSON.parse(options.body)
+    return { ok: true, json: async () => ({ backend: 'memu' }) }
+  }, text => {
+    shown = text
+    fixture.state.memoryProvider.providers[0].tools.push('memu_later')
+    return confirmed
+  })
+  const reset = () => { fixture.state.memoryProvider = { backend: 'native', providers: [{ id: 'memu', tools: ['memu_search'] }] } }
+  reset()
+  fixture.changeMemoryProvider('memu')
+  assert.equal(request, undefined)
+  reset()
+  confirmed = true
+  fixture.changeMemoryProvider('memu')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(shown, /memu_search/)
+  assert.ok(!shown.includes('memu_later'))
+  assert.deepEqual(request, { backend: 'memu', confirmed: true, approvedTools: ['memu_search'] })
+})
 
 function settings(fixture) {
   fixture.state.settings = {

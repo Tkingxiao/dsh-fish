@@ -17,7 +17,11 @@ async function start(ctx, options = {}) {
   if (dispose?.owner) owners.set(String(options.root), dispose.owner)
   return dispose
 }
-const setMemoryProvider = (root, options = {}) => owners.get(String(root)).set(options)
+const setMemoryProvider = (root, options = {}) => {
+  const owner = owners.get(String(root))
+  const tools = owner.status().providers.find(row => row.id === options.backend)?.tools || []
+  return owner.set({ approvedTools: [...tools], ...options })
+}
 const abandonMemoryProvider = root => owners.get(String(root)).abandon()
 const confirmMemoryRequest = (root, id) => owners.get(String(root)).confirm(id)
 const denyMemoryRequest = (root, id) => owners.get(String(root)).deny(id)
