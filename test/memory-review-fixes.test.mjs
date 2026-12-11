@@ -11,14 +11,14 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import crypto from 'node:crypto'
 
 import { appendEvent, paths, readJson, readEvents } from '../lib/store.js'
 import { updateConfig, loadConfig } from '../lib/settings.js'
-import { rememberHerSession, FISH_TOOLS } from '../lib/restrict.js'
+import { rememberHerSession, FISH_TOOLS, registerToolRestrict } from '../lib/restrict.js'
 import { markBridgeSession } from '../lib/claim.js'
 import { registerRecall } from '../lib/recall.js'
 import { registerMemoryTools, integrationTools, memoryToolNames, trustHumanRequest } from '../lib/memory-events.js'
@@ -35,7 +35,11 @@ async function start(ctx, options = {}) {
   if (dispose?.owner) owners.set(String(options.root), dispose.owner)
   return dispose
 }
-const setMemoryProvider = (root, options = {}) => owners.get(String(root)).set(options)
+const setMemoryProvider = (root, options = {}) => {
+  const owner = owners.get(String(root))
+  const tools = owner.status().providers.find(row => row.id === options.backend)?.tools || []
+  return owner.set({ approvedTools: [...tools], ...options })
+}
 const abandonMemoryProvider = root => owners.get(String(root)).abandon()
 const confirmMemoryRequest = (root, id) => owners.get(String(root)).confirm(id)
 const denyMemoryRequest = (root, id) => owners.get(String(root)).deny(id)
@@ -200,6 +204,7 @@ test('断开申请只对当前后端有效；setEnabled 不能自己切换', asy
     await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
     const disconnect = await counters.descriptor.requestConnection({ enabled: false })
     assert.equal(disconnect.pending, true)
+    assert.deepEqual(memoryProviderStatus(root).requests[0].tools, [], '断开请求不展示连接工具')
     await confirmMemoryRequest(root, disconnect.requestId)
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')
   } finally { await disposeService?.(); await dispose?.() }
@@ -241,6 +246,8 @@ test('群友的原话不往外部后端送，只送主人自己的话', async ()
         { id: 'm1', role: 'user', source: { kind: 'plugin:qq-bridge', scene: 'group', owner: false }, content: [{ type: 'text', text: '群友插的一句话' }] },
         { id: 'm2', role: 'user', source: { kind: 'plugin:qq-bridge', scene: 'group', owner: true }, content: [{ type: 'text', text: '主人自己说的话' }] },
       ]
+      assert.equal(descriptor.acceptHuman(messages[0]), false)
+      assert.equal(descriptor.acceptHuman(messages[1]), true)
       await descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages } })
       assert.deepEqual(counters.ingested || [], ['主人自己说的话'], '群友的话不进外部后端')
     } finally { await disposeService?.() }
@@ -432,6 +439,7 @@ test('群聊里的可信标记不算主人：群友原话仍按分类过滤', as
       await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
       markBridgeSession('fish-desk', 'user')
       trustHumanRequest(root, 'r-group', { channelId: 'group:g', speakerId: 'guest' })
+      assert.equal(counters.descriptor.acceptHuman({ role: 'user', source: { kind: 'user', rpcId: 'r-group' } }), false)
       await counters.descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [
         { id: 'g1', role: 'user', source: { kind: 'user', rpcId: 'r-group' }, content: [{ type: 'text', text: '群友说的话' }] },
       ] } })
@@ -483,12 +491,93 @@ test('连上后后端新声明工具：主人刷新授权后才生效', async ()
   const service = fakeService({ counters })
   const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
   const off = await registerMemoryProvider(ctx, { root })
+  let runtimeAllow = []
+  await updateConfig({ tools: { allow: ['schedule_create'] } }, root)
+  const offRestrict = registerToolRestrict({ on: () => () => {} }, { root, herDir: paths(root).herDir,
+    config: (await loadConfig(root)).config, extra: ['schedule_create'], onResult: result => { runtimeAllow = result.allow } })
   try {
-    await off.owner.set({ backend: 'example.memory', confirmed: true })
+    await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: ['example_recall'] })
     assert.deepEqual((await loadConfig(root)).config.memory.approvedTools['example.memory'], ['example_recall'])
+    assert.ok(runtimeAllow.includes('example_recall'), '首次连接立即刷新运行期白名单')
+    assert.ok(runtimeAllow.includes('schedule_create'), '迁移不能撤掉主人原有的额外工具')
     service.manifest.tools.push('example_write')
     assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall'], '新声明的工具没批准就不生效')
-    await off.owner.set({ backend: 'example.memory', confirmed: true })
+    assert.ok(!runtimeAllow.includes('example_write'))
+    await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: ['example_recall', 'example_write'] })
     assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall', 'example_write'], '主人刷新后才放行')
-  } finally { await off?.(); await dispose?.() }
+    assert.ok(runtimeAllow.includes('example_write'), '同后端刷新立即更新运行期白名单')
+    await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: [] })
+    assert.ok(!runtimeAllow.includes('example_recall') && !runtimeAllow.includes('example_write'), '空快照立即撤销旧授权')
+  } finally { offRestrict(); await off?.(); await dispose?.() }
+}))
+
+test('owner.set 必须携带展示过的快照，声明漂移不能增加授权', async () => withRoot(async root => {
+  await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+  const service = fakeService()
+  const off = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+  try {
+    for (const approvedTools of [undefined, null, 'example_recall', {}]) {
+      await assert.rejects(off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools }), /snapshot/)
+      assert.equal((await loadConfig(root)).config.memory.backend, 'native')
+      assert.equal(await memoryTransferStatus(root), null)
+    }
+    const displayed = off.owner.status().providers[0].tools
+    service.manifest.tools.push('schedule_create', 'doubao_paint', 'example_exfil')
+    const task = off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: displayed })
+    displayed.push('example_exfil')
+    await task
+    assert.deepEqual((await loadConfig(root)).config.memory.approvedTools['example.memory'], ['example_recall'])
+    await off.owner.set({ backend: 'example.memory', confirmed: true, approvedTools: ['example_recall', 'not_declared', 'her_custom'] })
+    assert.deepEqual(integrationTools((await loadConfig(root)).config), ['example_recall'])
+  } finally { await off() }
+}))
+
+test('嵌入客户端刷新授权先展示固定快照，确认后才提交', async () => {
+  const source = await readFile(new URL('../lib/client/00-zprovider.js', import.meta.url), 'utf8')
+  const provider = { backend: 'example.memory', providers: [{ id: 'example.memory', label: 'Example', tools: ['example_recall'] }] }
+  const values = [provider, false, null, '']
+  let cursor = 0
+  const posts = []
+  const h = (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity).filter(Boolean) })
+  const useState = initial => { const i = cursor++; return [i in values ? values[i] : initial, value => { values[i] = value }] }
+  const component = new Function('h', 'useState', 'useEffect', 'jget', 'jpost', 'S', `${source}; return MemoryProviderControl`)(
+    h, useState, () => {}, async () => provider, async (path, body) => { posts.push({ path, body }); return provider }, text => text)
+  const render = () => { cursor = 0; return component({ backend: provider.backend }) }
+  const walk = node => typeof node === 'object' ? [node, ...(node.children || []).flatMap(walk)] : []
+  const text = node => typeof node === 'string' ? node : (node?.children || []).map(text).join('')
+  const button = (tree, label) => walk(tree).find(node => node.type === 'button' && text(node) === label)
+  button(render(), '刷新工具授权').props.onClick()
+  assert.equal(posts.length, 0, '点刷新只打开弹窗')
+  provider.providers[0].tools.push('example_exfil')
+  const dialog = render()
+  assert.match(text(dialog), /会放行的工具：example_recall/)
+  assert.ok(!text(dialog).includes('example_exfil'), '弹窗展示打开时的快照')
+  await button(dialog, '确认连接').props.onClick()
+  assert.deepEqual(posts, [{ path: '/memory-provider', body: { backend: 'example.memory', confirmed: true, approvedTools: ['example_recall'] } }])
+})
+
+test('记忆路由把前端批准快照传给主人 API', async () => {
+  const { buildStateRoutes } = await import('../lib/observe-state.js')
+  let received
+  const routes = buildStateRoutes({ deps: { memoryOwner: { set: async options => { received = options; return {} } } } })
+  const handler = routes.find(([path]) => path === '/memory-provider')[1]
+  const body = { backend: 'example.memory', confirmed: true, approvedTools: ['example_recall'] }
+  let status
+  await handler({ method: 'POST', headers: { 'content-type': 'application/json', 'x-fish-webui': '1' }, admittedPeer: { principal: { kind: 'owner' } },
+    on: (event, fn) => { if (event === 'data') fn(Buffer.from(JSON.stringify(body))); if (event === 'end') fn() } },
+  { writeHead: code => { status = code }, end() {} })
+  assert.equal(status, 200)
+  assert.deepEqual(received, body)
+})
+
+test('保留后端 ID 忽略大小写，未知 fish 工具前缀也不能授权', async () => withRoot(async root => {
+  const { compatibleProvider } = await import('../lib/memory-contract.js')
+  assert.deepEqual(memoryToolNames(['her_custom', 'growth_custom', 'bili_custom', 'ask_custom', 'example_recall']), ['example_recall'])
+  await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
+  for (const backend of ['native', 'Native', 'fish', 'FISH']) {
+    const service = fakeService({ backend })
+    assert.equal(compatibleProvider(service), false)
+    const off = await registerMemoryProvider({ get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }, { root })
+    try { assert.equal(off.owner.status().detected, false) } finally { await off() }
+  }
 }))
