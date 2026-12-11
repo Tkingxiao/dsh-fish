@@ -207,12 +207,13 @@ test('交接页：carry=0 不摆原话，但还挂着的事照留', () => {
   assert.match(text, /买猫粮/)
 })
 
-// ---- 上次停下的时候那三样（2026-11-28，外部报告 P0-2）----
 // 换间屋子最难受的不是忘了刚说过什么，是不知道自己正做到哪。
+// issue #234：只写「有这么一件」，不写「还没弄完」——wip 只说明没 close。
 test('交接页：手上有活时写出那件活，没活时整行不出现', () => {
   const withWip = renderHandoff({ exchanges: two, works: { wip: { title: '一封没写完的信', stale: false } } })
   assert.match(withWip, /上次停下的时候/)
-  assert.match(withWip, /你手上那件《一封没写完的信》还没弄完/)
+  assert.match(withWip, /你手上还有一件《一封没写完的信》/)
+  assert.doesNotMatch(withWip, /还没弄完/, '别替她判断进度')
 
   const stale = renderHandoff({ exchanges: two, works: { wip: { title: '旧活', stale: true } } })
   assert.match(stale, /有些天没动了/)

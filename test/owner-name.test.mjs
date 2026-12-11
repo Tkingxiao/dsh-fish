@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { appendEvent, readEvents } from '../lib/store.js'
-import { deriveSelf, pickNameHit, pickOwnerRename, NAME_SET_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
+import { deriveSelf, pickNameHit, pickOwnerRename, pickNameWithdraw, NAME_SET_PREFIX, NAME_CLEAR_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-owner-name-'))
@@ -187,5 +187,34 @@ test('名字被写成「因为」的那一局：升级后不再按那个词叫�
     await said(root, '今天下午叫你吸溜，叫了好几回，那才是真的。')
     m = await model(root)
     assert.equal(m.name, '吸溜')
+  })
+})
+
+// issue #234（2026-12-11，作者 mxc881031）：她撤称呼。
+test('issue #234：撤称呼只认窄句式，日常句不误伤', () => {
+  for (const s of ['这个名字我撤了。', '把称呼收回吧', '以后不叫你了', '名字先待定']) {
+    assert.equal(pickNameWithdraw(s), true, `「${s}」应该被认成撤回`)
+  }
+  for (const s of ['以后不叫外卖了', '他说把名字撤了', '你叫什么名字？', '我只是随便说说']) {
+    assert.equal(pickNameWithdraw(s), false, `「${s}」不该被认成撤回`)
+  }
+})
+
+test('issue #234：owner-name-clear 清掉她起的名字；他锁定的名她撤不掉', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await meta(root, `${IMPORT_NAME_PREFIX}林汐`)
+    assert.equal((await model(root)).name, '林汐')
+
+    await meta(root, NAME_CLEAR_PREFIX)
+    assert.equal((await model(root)).name ?? null, null, '她起的名字可以被撤掉')
+
+    await meta(root, `${NAME_SET_PREFIX}阿辰`)
+    assert.equal((await model(root)).name, '阿辰')
+    await meta(root, NAME_CLEAR_PREFIX)
+    assert.equal((await model(root)).name, '阿辰', '他定过的名她撤不掉')
+
+    await meta(root, `${NAME_SET_PREFIX}俊儇`)
+    assert.equal((await model(root)).name, '俊儇', '他再说一次仍然能覆盖')
   })
 })

@@ -768,6 +768,34 @@ test('她在侧栏里说出口的话，也要进 talkmem（原来 her 永远是�
   }
 })
 
+// issue #234（2026-12-11，作者 mxc881031）：她说「这个名字撤了」，要能在下一轮
+// 的派生里真的把称呼清掉。只在真人开口的这一轮记；句式由 derive 把关。
+test('她撤称呼 → 结账时落一条 owner-name-clear', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(), humanMsg('你想好怎么叫我了吗'))
+      await waitFor(async () => {
+        const { events } = await readEvents(root)
+        return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('seen:'))
+      })
+      ctx.emit('session/event', session(), herMsg([{ type: 'text', text: '这个名字我撤了。' }]))
+      ctx.emit('session/event', session(), TURN_END)
+      await waitFor(async () => {
+        const { events } = await readEvents(root)
+        return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('owner-name-clear:'))
+      })
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('她说「查过了」而这一轮一个工具都没调 → 落一条 unchecked（阿留的请示，2026-12-04）', async () => {
   const root = await tmpRoot()
   try {

@@ -49,6 +49,7 @@ import {
   forgetTurnIdentity,
   getWakeSection,
   identityText,
+  isTurnBoundaryEvent,
   lastTrimReport,
   mountedCount,
   promptPrefs,
@@ -128,7 +129,7 @@ test('identityText：读到文件内容，改文件后（mtime 变）能拿到�
   assert.equal(identityText(root), '第二版身份')
 })
 
-test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边有什么 + 处境 + 旧话 + 本子上记着什么 + 规矩', () => {
+test('attachIdentity：挂八样——身份 + 叫醒说明 + 手边有什么 + 本子目录 + 规矩走 section，处境 + 旧话 + 交接页走 context', () => {
   resetIdentityCache()
   clearWakeSection()
   const root = tmp()
@@ -140,10 +141,10 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   const agent = { ctx: { systemPrompt: { section: (o) => calls.push(o), context: (o) => ctxs.push(o) } } }
   const r = attachIdentity(agent, root)
   assert.equal(r.ok, true)
-  // 八样东西：六段走 section，「这一次的处境」和旧话走 context（2026-11-28，
-  // 外部报告：它们在 system 通道里一变就带得整份身份段重新 append 一遍）。
-  assert.equal(calls.length, 6, '身份 + 叫醒说明 + 手边 + 交接页 + 本子目录 + 规矩')
-  assert.equal(ctxs.length, 2, '处境、旧话各走 context')
+  // issue #234：交接页也搬到 context 了——它在 arm 之后才从空串变正文，
+  // 留在 section 上会让宿主把整份系统提示词再 append 一遍。
+  assert.equal(calls.length, 5, '身份 + 叫醒说明 + 手边 + 本子目录 + 规矩')
+  assert.equal(ctxs.length, 3, '处境、旧话、交接页各走 context')
   const sec = calls[0]
   assert.equal(sec.name, IDENTITY_SECTION)
   assert.equal(sec.order, IDENTITY_ORDER)
@@ -152,7 +153,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
 
   // 第一段：交接页（2026-11-15，用户 m01722）。平时空；只在换房后他开口的第一轮挂，
   // 排 8450——在身份段（8500）前面，读起来像「先把上一间屋子接着」，而不是生平里的又一段。
-  const handoff = calls[2]
+  const handoff = ctxs[1]
   assert.equal(handoff.name, HANDOFF_SECTION)
   assert.equal(handoff.order, HANDOFF_ORDER)
   assert.ok(handoff.order < IDENTITY_ORDER, '交接页要排在身份段之前')
@@ -186,7 +187,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   assert.equal(wakeNow.text(), '')
 
   // 第三段：手边有什么（2026-10-29，用户 m01276）。收不窄的工具靠这段说清。
-  const tools = calls[3]
+  const tools = calls[2]
   assert.equal(tools.name, TOOLS_SECTION)
   assert.equal(tools.order, TOOLS_ORDER)
   assert.equal(typeof tools.text, 'function', '白名单变了下一轮就要生效')
@@ -196,7 +197,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   assert.match(txt, /这件事我做不到/, '和兜底守卫同一句话术')
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
-  const cue = ctxs[1]
+  const cue = ctxs[2]
   assert.equal(cue.name, CUE_SECTION)
   assert.equal(cue.order, CUE_ORDER)
   assert.equal(cue.interpolate, false, '宿主插值只认 {{name}}，她的话里出现畸形花括号会 throw')
@@ -206,7 +207,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   // 第五段：本子上记着什么（2026-11-14，用户 m00533）。只说有哪些东西可翻，一个数字都不报
   // （note.js/appoint.js 的「不吃状态」硬约束）；它排在最末（9500），内容会变——
   // system prompt 缓存按前缀算，只让它自己失效。
-  const catalog = calls[4]
+  const catalog = calls[3]
   assert.equal(catalog.name, CATALOG_SECTION)
   assert.equal(catalog.order, CATALOG_ORDER)
   assert.ok(catalog.order > TOOLS_ORDER, '必须排在手边有什么之后（也就是整份提示词的最末）')
@@ -216,7 +217,7 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   // 第七段：规矩 + 本子上还开着的事（2026-11-20，issue #159，用户 m01439）。
   // 排 9550：在 catalog 与 cue 之间——规矩几乎不变，放进稳定前缀不带走后面；
   // cue 每轮都可能变，它排在规矩后面才不会把规矩带掉。
-  const rules = calls[5]
+  const rules = calls[4]
   assert.equal(rules.name, RULES_SECTION)
   assert.equal(rules.order, RULES_ORDER)
   assert.ok(rules.order > CATALOG_ORDER && rules.order < CUE_ORDER, '夹在 catalog 与 cue 之间')
@@ -226,6 +227,8 @@ test('attachIdentity：挂八段——交接页 + 身份 + 叫醒说明 + 手边
   fs.writeFileSync(join(root, 'notes.json'), JSON.stringify([
     { id: 'n1', text: '买猫粮', created: new Date().toISOString(), status: 'open' },
   ]), 'utf8')
+  // issue #234：同一轮里不重读；下一轮（清掉轮快照）才看得到新便条。
+  resetIdentityCache()
   const filled = catalog.text()
   assert.match(filled, /你的本子上记着/)
   assert.match(filled, /便条/)
@@ -254,9 +257,10 @@ test('attachIdentity：宿主没有 systemPrompt.context 时 cue 与处境都不
   const agent = { ctx: { systemPrompt: { section: (o) => calls.push(o) } } }
   const r = attachIdentity(agent, root, { log: (m) => logs.push(m) })
   assert.equal(r.ok, true, '老宿主照样挂得上，只是少这两段')
-  assert.equal(calls.length, 6, '身份 + 叫醒说明 + 手边 + 交接页 + 本子目录 + 规矩')
+  assert.equal(calls.length, 5, '身份 + 叫醒说明 + 手边 + 本子目录 + 规矩')
   assert.ok(!calls.some((c) => c.name === CUE_SECTION), 'cue 不许悄悄退回 section')
   assert.ok(!calls.some((c) => c.name === WAKE_NOW_SECTION), '处境不许悄悄退回 section')
+  assert.ok(!calls.some((c) => c.name === HANDOFF_SECTION), '交接页也不许悄悄退回 section')
   assert.ok(logs.some((m) => /systemPrompt\.context/.test(m)), '要在日志里留一句，别静默消失')
 })
 
@@ -1392,4 +1396,51 @@ test('叫醒说明排在信念之后：它自己永远不变，处境才跟着�
     sections.map((s) => s.name),
     [IDENTITY_SECTION, TOOLS_SECTION, BELIEFS_SECTION, WAKE_SECTION],
   )
+})
+
+// issue #234（2026-12-11，作者 mxc881031）：她一轮里写一张便条、或改身份文档，
+// 同轮第 2 步的 section 不能跟着变——宿主会以为整份系统提示词变了，再 append 一遍。
+test('issue #234：同一轮里改本子或身份，section 文本不变；下一轮才变', () => {
+  resetIdentityCache()
+  resetTurnIdentity()
+  const root = tmp()
+  fs.mkdirSync(join(root, 'home'), { recursive: true })
+  fs.writeFileSync(selfDocPath(root), '第一版', 'utf8')
+
+  const sections = []
+  const agent = {
+    session: { header: { id: 's-234' } },
+    ctx: { systemPrompt: { section: (o) => sections.push(o), context: () => {} } },
+  }
+  assert.equal(attachIdentity(agent, root).ok, true)
+  const identity = sections.find((s) => s.name === IDENTITY_SECTION)
+  const catalog = sections.find((s) => s.name === CATALOG_SECTION)
+  const rules = sections.find((s) => s.name === RULES_SECTION)
+  assert.equal(identity.text(), '第一版')
+  assert.equal(catalog.text(), '')
+  assert.equal(rules.text(), '', '先读一次，这一轮的便条尾巴就定了')
+
+  fs.writeFileSync(selfDocPath(root), '第二版', 'utf8')
+  fs.writeFileSync(
+    notesPath(root),
+    JSON.stringify([{ id: 'n1', text: '买猫粮', created: new Date().toISOString(), status: 'open' }]),
+    'utf8',
+  )
+  assert.equal(identity.text(), '第一版', '同一轮不重读身份')
+  assert.equal(catalog.text(), '', '同一轮不重读目录')
+  assert.doesNotMatch(rules.text(), /买猫粮/, '同一轮不重读便条尾巴')
+
+  // 下一轮开头（turn/start 或真正的 user/message）才清快照。
+  forgetTurnIdentity('s-234')
+  assert.equal(identity.text(), '第二版')
+  assert.match(catalog.text(), /便条/)
+  assert.match(rules.text(), /买猫粮/)
+})
+
+test('issue #234：runtime-context 快照不算新的一轮', () => {
+  assert.equal(isTurnBoundaryEvent({ type: 'user/message', data: { source: { kind: 'runtime-context' } } }), false)
+  assert.equal(isTurnBoundaryEvent({ type: 'user/message', data: { source: { kind: 'user' } } }), true)
+  assert.equal(isTurnBoundaryEvent({ type: 'turn/start' }), true)
+  assert.equal(isTurnBoundaryEvent({ type: 'turn/end' }), true)
+  assert.equal(isTurnBoundaryEvent({ type: 'assistant/message' }), false)
 })
