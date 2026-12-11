@@ -159,6 +159,10 @@ test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async
   }
   assert.equal(isHerAgent({ session: { header: { id: 'session-zzz', cwd: her } } }, her), false)
   assert.ok(logs.some((line) => line.includes('BOM')), '剥 BOM 时要留一行日志')
+  assert.ok(
+    logs.some((line) => line.includes('会话台账：home=session-a，channels=2，BOM=yes')),
+    `成功行要带 home / channels / BOM，实际：${logs.join(' | ')}`,
+  )
 
   // 台账文件坏了不能连累启动：读坏了等于没读
   const bad = await mkdtemp(join(tmpdir(), 'fish-seed-bad-'))

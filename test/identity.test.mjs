@@ -531,6 +531,7 @@ test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不�
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-home' }), 'utf8')
 
   let handler = null
   const ctx = {
@@ -541,9 +542,14 @@ test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不�
       return () => {}
     },
   }
-  const off = registerIdentity(ctx, { root, herDir, log: () => {} })
+  const logs = []
+  const off = registerIdentity(ctx, { root, herDir, log: (line) => logs.push(String(line)) })
   assert.equal(typeof off, 'function')
   assert.equal(typeof handler, 'function')
+  assert.ok(
+    logs.some((line) => line.includes('身份守卫已挂上：home=session-home')),
+    `挂上时要留一行日志，实际：${logs.join(' | ')}`,
+  )
 
   const mine = []
   handler({ agent: { session: { header: { cwd: herDir } }, ctx: { systemPrompt: { section: (o) => mine.push(o), context: (o) => mine.push(o) } } } })
@@ -994,7 +1000,8 @@ test('attachAssembleFix：挂在 agent.ctx 上（不是全局），拿到 next()
       },
     },
   }
-  const off = attachAssembleFix(agent)
+  const logs = []
+  const off = attachAssembleFix(agent, { log: (line) => logs.push(String(line)) })
   assert.equal(typeof off, 'function', '必须返回卸载函数，回家那一刻要能拆')
   assert.equal(opts?.prepend, true, '排最外层先跑：别的插件加的段也一起整理')
 
@@ -1008,6 +1015,68 @@ test('attachAssembleFix：挂在 agent.ctx 上（不是全局），拿到 next()
   }
   const out = await handler({}, {}, async () => host)
   assert.deepEqual(out.sections.map((s) => s.name), ['harness:identity', IDENTITY_SECTION])
+  assert.ok(logs.some((line) => line.includes('提示词重装') && line.includes('identity=yes')), logs.join(' | '))
+
+  // 宿主只给了宿主段：这一轮虽然重装了，但她的身份没挂上
+  await handler({}, {}, async () => ({ sections: [{ name: 'harness:identity', text: 'h' }] }))
+  assert.ok(logs.some((line) => line.includes('提示词重装') && line.includes('identity=no')), logs.join(' | '))
+})
+
+test('registerIdentity：system/message 带宿主人格段时，日志区分「复用」和「重装但没挂上」', async () => {
+  resetIdentityCache()
+  const root = tmp()
+  const herDir = join(root, 'home')
+  fs.mkdirSync(herDir, { recursive: true })
+  fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-home' }), 'utf8')
+  rememberHerSession('session-home', herDir)
+
+  const handlers = {}
+  const logs = []
+  const ctx = {
+    on: (evt, fn) => {
+      handlers[evt] = fn
+      return () => {}
+    },
+  }
+  registerIdentity(ctx, { root, herDir, log: (line) => logs.push(String(line)) })
+
+  let assemble = null
+  const agent = {
+    session: { header: { id: 'session-home', cwd: herDir } },
+    ctx: {
+      systemPrompt: { section: () => () => {}, context: () => () => {} },
+      on: (evt, fn) => {
+        if (evt === 'system-prompt/assemble') assemble = fn
+        return () => {}
+      },
+    },
+  }
+  handlers['agent/created']({ agent })
+  const emit = (type, data) => handlers['session/event'](
+    { header: { id: 'session-home' } },
+    data === undefined ? { type } : { type, data },
+  )
+  const hostOnly = { message: { content: [{ type: 'text', text: 'You are a coding agent' }] } }
+
+  // 第一轮：turn/start 后一次组装都没跑，system/message 仍是宿主段 → 复用/未挂
+  emit('turn/start')
+  emit('system/message', hostOnly)
+  assert.ok(
+    logs.some((line) => line.includes('系统提示词落盘') && line.includes('assemble=0')),
+    logs.join(' | '),
+  )
+
+  // 第二轮：turn/start 之后重装了一次，但只装出宿主段 → 新造但没挂上
+  emit('turn/end')
+  emit('turn/start')
+  await assemble({}, {}, async () => ({ sections: [{ name: 'harness:identity', text: 'h' }] }))
+  emit('system/message', hostOnly)
+  assert.ok(
+    logs.some((line) => line.includes('系统提示词落盘') && line.includes('assemble=1')),
+    logs.join(' | '),
+  )
+  resetIdentityCache()
 })
 
 test('attachAssembleFix：老宿主没有 ctx.on 时返回 undefined，不抛', () => {

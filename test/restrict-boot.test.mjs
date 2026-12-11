@@ -64,7 +64,7 @@ function fakeHost({ hostTools = ['bash', 'read', 'read_image'] } = {}) {
   const listeners = new Map()
   const routes = []
   const workspaces = new Map()
-  const host = { tools, routes, sent: [], guardFn: null, createdAt: null }
+  const host = { tools, routes, sent: [], guardFn: null, createdAt: null, logs: [] }
 
   const known = () => [...new Set([...hostTools, ...tools.keys()])]
   const agentFor = (cwd, id) => ({
@@ -116,7 +116,11 @@ function fakeHost({ hostTools = ['bash', 'read', 'read_image'] } = {}) {
       async prompt() {},
       async resolveAgent() { return { agent: { followup() {} } } },
     },
-    logger: { info() {}, warn() {}, error() {} },
+    logger: {
+      info: (...a) => host.logs.push(a.map(String).join(' ')),
+      warn: (...a) => host.logs.push(a.map(String).join(' ')),
+      error: (...a) => host.logs.push(a.map(String).join(' ')),
+    },
     on(name, fn) {
       if (!listeners.has(name)) listeners.set(name, [])
       listeners.get(name).push(fn)
@@ -158,6 +162,12 @@ test('新启动：她的会话早于工具注册建好，her_say 照样在 allow
       assert.equal(host.createdAt.herSay, false, '前提：agent/created 发出时 her_say 还没注册')
       assert.equal(host.createdAt.growthCommit, false, '前提：agent/created 发出时她的工具一件都还没注册')
       assert.ok(host.tools.has('her_say'), '启动走完后 her_say 应该注册上了')
+      assert.ok(host.logs.some((line) => line.includes('身份守卫已挂上：')), `守卫挂载要留日志：${host.logs.join(' | ')}`)
+      assert.ok(host.logs.some((line) => line.includes('会话台账：')), `seed 成功要留日志：${host.logs.join(' | ')}`)
+      assert.ok(
+        !host.logs.some((line) => line.includes('这条会话没被认成她')),
+        `首轮后归属检查不该误报：${host.logs.join(' | ')}`,
+      )
       // 2026-11-11（先B后全收窄）：第一拍先按当下认得的下窄刀，登记齐了再换完整刀。
       assert.ok(host.sent.length >= 1, `收窄应该下一次：${JSON.stringify(readRestrictState())}`)
 
