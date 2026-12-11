@@ -123,6 +123,21 @@ test('npm metadata carries dist integrity into the update result', async () => {
   assert.equal(r.shasum, 'deadbeef')
 })
 
+test('官方源 503：镜像平手、独自兜底或 GitHub 返回摘要均不成为权威摘要', async () => {
+  for (const githubAvailable of [true, false]) {
+    const fetchImpl = fakeFetch({
+      'registry.npmjs.org': () => resp({}, { ok: false, status: 503 }),
+      'registry.npmmirror.com': () => resp({ version: '1.3.2', dist: { integrity: 'sha512-mirror', shasum: 'mirror' } }),
+      'releases/latest': () => githubAvailable ? resp({ tag_name: 'v1.3.2', dist: { integrity: 'sha512-github', shasum: 'github' } }) : resp({}, { ok: false, status: 503 }),
+    })
+    const result = await checkUpdate({ current: '1.3.1', fetchImpl })
+    assert.equal(result.ok, true)
+    assert.equal(result.latest, '1.3.2')
+    assert.equal(result.integrity, '')
+    assert.equal(result.shasum, '')
+  }
+})
+
 test('GitHub 被重置时，npm 官方源仍能给出结论（多源不是摆设）', async () => {
   const fetchImpl = fakeFetch({
     'registry.npmjs.org': () => resp({ version: '0.4.0' }),

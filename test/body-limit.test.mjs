@@ -35,14 +35,14 @@ async function withRoutes(deps, fn) {
       .sort((a, b) => b.path.length - a.path.length)[0]
     assert.ok(route, `没有接 ${url} 的路由`)
     const req = new PassThrough()
-    Object.assign(req, { method, url, headers: { 'content-type': 'application/json' } })
+    Object.assign(req, { method, url, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     const res = { status: 0, text: '', writableEnded: false }
     Object.assign(res, {
       writeHead: (s) => { res.status = s },
       setHeader: () => {},
       end: (s) => { res.text = String(s ?? ''); res.writableEnded = true },
     })
-    const done = route.handler(req, res)
+    const done = route.handler(req, res, { principal: { kind: 'owner' }, signal: { aborted: false } })
     return { req, res, done }
   }
   try {

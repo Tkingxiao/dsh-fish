@@ -32,6 +32,7 @@ import {
   runtimeBins,
   profileDirOf,
   createSelfUpdater,
+  armInstall,
   vbsFor,
   vbsBytes,
   updateTarget,
@@ -402,7 +403,55 @@ test('没有自带 pnpm 时退回 PATH 上的 pnpm，而不是拼一个不存在
   const script = scriptFor({
     version: '0.6.14', profileDir: 'C:\\p', exe: 'C:\\App.exe', logFile: 'C:\\l.log', backupDir: 'C:\\b', hostName: 'App.exe',
   })
-  assert.ok(/\r?\npnpm add "@ssamurias\/dsh-fish@/.test(script), '要用 PATH 上的 pnpm')
+  assert.ok(/\r?\ncall pnpm add "@ssamurias\/dsh-fish@/.test(script), '要用 PATH 上的 pnpm.cmd，并返回安装脚本继续校验')
+})
+
+test('release 安装只移除档案已声明的 scoped 包，旧裸包继续安装', async () => {
+  const script = scriptFor({ version: '1.3.2', profileDir: 'PROFILE', exe: 'APP.exe', nodeBin: process.execPath })
+  const check = script.split('\r\n').find(line => line.includes('Object.hasOwn'))
+  const code = check.match(/ -e "(.*)" >>/)[1]
+  const root = await tmp('legacy-guard')
+  try {
+    for (const [manifest, expected] of [
+      [{ dependencies: { 'dsh-fish': '0.8.9' } }, 1],
+      [{ dependencies: { '@ssamurias/dsh-fish': 'github:mochi-fish/dsh-fish#' + 'a'.repeat(40) } }, 0],
+      [{ devDependencies: { '@ssamurias/dsh-fish': '1.3.1' } }, 0],
+      [{ optionalDependencies: { '@ssamurias/dsh-fish': '1.3.1' } }, 0],
+    ]) {
+      await writeFile(join(root, 'package.json'), '\uFEFF' + JSON.stringify(manifest))
+      const result = spawnSync(process.execPath, ['-e', code], { cwd: root, encoding: 'utf8' })
+      assert.equal(result.status, expected, result.stderr)
+    }
+    assert.ok(script.indexOf(check) < script.indexOf('if errorlevel 1 goto installtarget'))
+    assert.ok(script.indexOf('if errorlevel 1 goto installtarget') < script.indexOf('remove "@ssamurias/dsh-fish"'))
+    assert.ok(script.indexOf('remove "@ssamurias/dsh-fish"') < script.indexOf(':installtarget'))
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('安装脚本路径使用单分隔符，回滚在 pnpm install 后恢复通道标记', () => {
+  const script = scriptFor({ version: '1.3.2', profileDir: 'PROFILE', exe: 'APP.exe', backupDir: 'BACKUP', verifyPath: 'VERIFY', tarball: 'PACKAGE' })
+  assert.ok(!script.includes('\\\\'))
+  const rollback = script.slice(script.indexOf(':rollback\r\n'))
+  assert.match(script, /call pnpm add/, 'PATH 上的 pnpm.cmd 执行后要返回当前安装脚本')
+  assert.match(script, /copy \/Y "%PROFILE%\\package\.json"[^\r\n]*\r\nif errorlevel 1 goto backupfailed/)
+  assert.ok(rollback.indexOf('pnpm install') < rollback.indexOf('copy /Y "%BK%\\pkg\\.dsh-update.json"'))
+})
+
+test('重复安装相同版本也隔离备份，只有官方摘要能写入检查目标', async () => {
+  const root = await tmp('backup-isolation')
+  try {
+    const args = { root, version: '1.3.2', profileDir: root, exe: 'APP.exe', spawnImpl: () => ({ unref() {} }) }
+    const first = await armInstall(args)
+    const second = await armInstall(args)
+    assert.notEqual(first.backupDir, second.backupDir)
+    const updater = createSelfUpdater({ root })
+    for (const source of ['npmmirror 镜像', 'GitHub API', 'npm']) {
+      await updater.remember({ version: '1.3.2', source, integrity: 'sha512-abc', shasum: 'abcd' })
+      const target = await updater.verified()
+      assert.equal(target.integrity, source === 'npm' ? 'sha512-abc' : '')
+      assert.equal(target.shasum, source === 'npm' ? 'abcd' : '')
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
 
 // ---------------------------------------------------------------- 状态机
@@ -713,11 +762,11 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
     const route = routes.find((r) => String(r.path || '').endsWith('/update'))
     assert.ok(route, '必须有 /update 路由')
 
-    const call = async (method, url, body) => {
+    const call = async (method, url, body, options = {}) => {
       let status = 0
       let text = ''
       const req = {
-        method, url, headers: method === 'POST' ? { 'content-type': 'application/json', 'x-fish-webui': '1' } : {},
+        method, url, headers: options.headers || (method === 'POST' ? { 'content-type': 'application/json', 'x-fish-webui': '1' } : {}),
         [Symbol.asyncIterator]: async function* () { if (body) yield Buffer.from(body) },
         on: (ev, fn) => { if (ev === 'data' && body) fn(Buffer.from(body)); if (ev === 'end') fn(); return req },
         destroy: () => {},
@@ -727,7 +776,7 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
         writeHead: (s) => { status = s },
         end: (s) => { text = String(s ?? ''); res.writableEnded = true },
       }
-      await route.handler(req, res, { principal: { kind: 'owner' }, signal: { aborted: false } })
+      await route.handler(req, res, options.peer || { principal: { kind: 'owner' }, signal: { aborted: false } })
       return { status, json: JSON.parse(text || '{}') }
     }
 
@@ -735,6 +784,16 @@ test('路由：GET 只读状态；下载/安装只认 POST；未知子路径 404
     assert.equal(st.status, 200)
     assert.equal(st.json.phase, 'idle')
     assert.equal(st.json.managed, false)
+
+    for (const action of ['channel', 'download', 'install']) {
+      const url = '/dsh-fish/update/' + action
+      const body = JSON.stringify({ channel: 'beta', version: '0.6.14' })
+      assert.equal((await call('POST', url, body, { peer: { principal: { kind: 'guest' }, signal: { aborted: false } } })).status, 403)
+      assert.equal((await call('POST', url, body, { peer: { signal: { aborted: false } } })).status, 403)
+      assert.equal((await call('POST', url, body, { headers: { 'content-type': 'text/plain' } })).status, 415)
+      assert.equal((await call('POST', url, body, { headers: { 'content-type': 'application/json', 'x-fish-webui': '1', 'sec-fetch-site': 'cross-site' } })).status, 403)
+    }
+    assert.equal(calls.length, 0, '未授权写请求不触发下载或安装')
 
     const defaultChannel = await call('GET', '/dsh-fish/update/channel')
     assert.equal(defaultChannel.json.channel, 'release')
