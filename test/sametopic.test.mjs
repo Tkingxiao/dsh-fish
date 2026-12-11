@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { sameTopicEcho, sameTopicLine } from '../lib/sametopic.js'
+import { nearDuplicate, sameTopicEcho, sameTopicLine } from '../lib/sametopic.js'
 import { registerCapture } from '../lib/capture.js'
 import { appendEvent } from '../lib/store.js'
 
@@ -166,6 +166,15 @@ test('revise 也可以当「上一次说的」被摆出来', () => {
 
 // ---- 那一行长什么样 ----
 
+test('近似重复不把已被她推翻的那句算作说过了', () => {
+  const old = said('ev_old', '晚上比白天安静。', { flags: ['refuted'], topic: '夜里的判断' })
+  assert.equal(
+    nearDuplicate([old], { text: '晚上比白天安静。', topic: '夜里的判断' }),
+    null,
+    '推翻之后可以再把同一句拿回来',
+  )
+})
+
 test('回显行：日期、原话、关系、允许改口，且不出现次数', () => {
   const line = sameTopicLine({
     text: '晚上比白天安静',
@@ -235,6 +244,34 @@ test('growth_commit：同话题写第二句时，回执先摆原话、再报已�
     assert.doesNotMatch(blocks[1].text, /晚上比白天安静。/, '新写时最近三条也只给编号，不能从这儿把旧话塞回去')
     assert.match(blocks[2].text, /^\[工具结果\] 已记下/)
     assert.match(blocks[2].text, /不必回复这条/)
+  })
+})
+
+test('growth_commit：同一标签下几乎逐字重复时不再写第二条，回执给旧编号', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const first = await tool.execute({
+      type: 'utterance',
+      text: '晚上比白天安静。',
+      topic: '夜里的判断',
+    })
+    assert.equal(first.ok, true)
+
+    const twin = await tool.execute({
+      type: 'utterance',
+      text: '晚上比白天安静。',
+      topic: '夜里的判断',
+    })
+    assert.equal(twin.ok, false, '几乎逐字重复不再写第二条')
+    assert.match(twin.note, new RegExp(first.id))
+    assert.match(twin.note, /type=revise/)
+    assert.match(twin.note, /refs=\["/)
+    const blocks = tool.output.render({}, twin)
+    assert.equal(blocks.length, 1)
+    assert.match(blocks[0].text, /^\[工具结果\] 没记下：/)
   })
 })
 
