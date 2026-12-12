@@ -50,6 +50,7 @@ import {
   catalogText,
   clearWakeSectionFor,
   forgetTurnIdentity,
+  hostClockOn,
   getWakeSection,
   identityText,
   isTurnBoundaryEvent,
@@ -225,6 +226,14 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   assert.equal(clockLine(root, fixed, { clock: 'off' }), '', 'off = 这一侧完全不说时间')
   assert.equal(clockLine(root, fixed, { clock: 'auto', hostClock: true }), '', '宿主已挂 time-context 时 auto 让给它')
   assert.match(clockLine(root, fixed, { clock: 'on', hostClock: true }), /^现在是 /, 'on = 不管宿主有没有都由我们给')
+
+  // 2026-12-13 上线前审计：`faceOf()` 对任何 key 都会造一个 face，Boolean(face) 恒真；
+  // 宿主没挂 time-context 时（Web 组合）不能因此把我们的时钟整段藏掉。
+  const fakeAgent = (projections) => ({ session: { projections } })
+  assert.equal(hostClockOn(fakeAgent({ faceOf: () => ({}), get: () => undefined })), false, '投影里没值 = 没挂')
+  assert.equal(hostClockOn(fakeAgent({ faceOf: () => ({}), get: () => ({ lastMessageTime: 1 }) })), true, '投影里有值 = 真挂了')
+  assert.equal(hostClockOn(fakeAgent(undefined)), false, '没有投影服务 = 当没挂')
+  assert.equal(hostClockOn({ session: { projections: { faceOf: () => ({ getSnapshot: () => null }) } } }), false, '老宿主只有快照接口时看快照')
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
   const cue = ctxs[2]
