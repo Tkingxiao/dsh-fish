@@ -11,7 +11,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -96,6 +96,23 @@ test('改一版：先读回来，再接着写；回执是「改了第 2 版」',
     const v1 = await read.execute({ title: '那条广告', version: 1 })
     assert.match(v1.text, /一稿/)
     assert.equal((await readWorks(root)).items[0].versions.length, 2)
+  })
+})
+
+test('读回图片时回执给绝对路径，她拿它去 read_image 不用再猜（外部反馈 B12）', async () => {
+  await withRoot(async (root) => {
+    await mkdir(join(root, 'home'), { recursive: true })
+    await writeFile(join(root, 'home', '一张图.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const { get } = withTools(root)
+    const made = await get('her_make').execute({ title: '那张图', file: '一张图.png' })
+    assert.equal(made.ok, true)
+    const read = get('her_work')
+    const back = await read.execute({ title: '那张图' })
+    assert.equal(back.ok, true)
+    assert.ok(back.file && !back.file.includes(root), 'readWorkText 仍按相对路径返回（旧断言不动）')
+    const txt = read.output.render({}, back)[0].text
+    assert.ok(txt.includes(join(root, back.file)), `回执要给绝对路径，实际：${txt}`)
+    assert.match(txt, /^\[第 1 版 · 这一版是图：/)
   })
 })
 

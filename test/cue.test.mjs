@@ -238,7 +238,10 @@ test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃�
     // 书房/私聊：词面未命中，命中指代 -> 优先摆最近未静默的 open 便条
     noteScene('s-home-ana', 'private')
     const lineNote = cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-home-ana', now })
-    assert.match(lineNote, /你最近记挂过：「周五前把赤道仪校准表发给他」（2026-12-12）——不一定指眼前这件，对得上再翻 her_note 或 her_recall 核对；这段只是片段。/)
+    // 便条是一小时前写的，跨零点时日期会变；按同一时刻算本地日期，别写死（2026-12-13 全量红）
+    const day = new Date(now - 3600_000)
+    const dayKey = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    assert.ok(lineNote.includes(`你最近记挂过：「周五前把赤道仪校准表发给他」（${dayKey}）——不一定指眼前这件，对得上再翻 her_note 或 her_recall 核对；这段只是片段。`), lineNote)
 
     // 没有 root/便条时退回 active model.beliefs[0]
     const lineBelief = cueLineFrom(model, '按之前说的办吧', { now })

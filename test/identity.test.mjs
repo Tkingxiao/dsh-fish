@@ -26,6 +26,8 @@ import {
   CATALOG_SECTION,
   CUE_ORDER,
   CUE_SECTION,
+  TIME_SECTION,
+  TIME_ORDER,
   HANDOFF_SECTION,
   HANDOFF_ORDER,
   HOST_PERSONA_SECTION,
@@ -42,6 +44,7 @@ import {
   WAKE_ORDER,
   WAKE_SECTION,
   attachAssembleFix,
+  clockLine,
   attachIdentity,
   clearWakeSection,
   catalogText,
@@ -129,7 +132,7 @@ test('identityText：读到文件内容，改文件后（mtime 变）能拿到�
   assert.equal(identityText(root), '第二版身份')
 })
 
-test('attachIdentity：挂八样——身份 + 叫醒说明 + 手边有什么 + 本子目录 + 规矩走 section，处境 + 旧话 + 交接页走 context', () => {
+test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 本子目录 + 规矩走 section，处境 + 旧话 + 交接页 + 时钟走 context', () => {
   resetIdentityCache()
   clearWakeSection()
   const root = tmp()
@@ -144,7 +147,7 @@ test('attachIdentity：挂八样——身份 + 叫醒说明 + 手边有什么 + 
   // issue #234：交接页也搬到 context 了——它在 arm 之后才从空串变正文，
   // 留在 section 上会让宿主把整份系统提示词再 append 一遍。
   assert.equal(calls.length, 5, '身份 + 叫醒说明 + 手边 + 本子目录 + 规矩')
-  assert.equal(ctxs.length, 3, '处境、旧话、交接页各走 context')
+  assert.equal(ctxs.length, 4, '处境、旧话、交接页、时钟各走 context')
   const sec = calls[0]
   assert.equal(sec.name, IDENTITY_SECTION)
   assert.equal(sec.order, IDENTITY_ORDER)
@@ -195,6 +198,23 @@ test('attachIdentity：挂八样——身份 + 叫醒说明 + 手边有什么 + 
   assert.match(txt, /growth_commit/, '要把真放行的工具念出来')
   assert.match(txt, /ops_/, '要点名那些挡不掉、会混进工具表的')
   assert.match(txt, /这件事我做不到/, '和兜底守卫同一句话术')
+
+  // 时钟段（2026-12-13，外部反馈 B4）：宿主 preset 没有 time-context 时也报得出此刻。
+  const clock = ctxs[3]
+  assert.equal(clock.name, TIME_SECTION)
+  assert.equal(clock.order, TIME_ORDER)
+  assert.equal(clock.interpolate, false)
+  assert.equal(typeof clock.text, 'function', '每一轮都要现算')
+  assert.match(clock.text(), /^现在是 \d{4}-\d{2}-\d{2} \d{2}:\d{2}（周[日一二三四五六]）。/)
+
+  // 隔了几小时：home.json 的 lastTurnAt 是上一轮说话的时刻（2026-12-13，外部反馈 B4）。
+  const fixed = new Date('2026-12-13T12:00:00+08:00').getTime()
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 5 * 3600_000 }), 'utf8')
+  assert.match(clockLine(root, fixed), /你上一次和\{T\}说话是 5 小时前。/)
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 30 * 60_000 }), 'utf8')
+  assert.doesNotMatch(clockLine(root, fixed), /上一次和/, '不到 1 小时不摆时间差')
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 72 * 3600_000 }), 'utf8')
+  assert.doesNotMatch(clockLine(root, fixed), /上一次和/, '超过 47 小时不摆（那种隔天用 absenceDays）')
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
   const cue = ctxs[2]
@@ -557,7 +577,7 @@ test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不�
   handler({ agent: { session: { header: { cwd: join(root, 'other') } }, ctx: { systemPrompt: { section: (o) => others.push(o), context: (o) => others.push(o) } } } })
   handler({ agent: { session: { header: { cwd: '' } }, ctx: { systemPrompt: { section: (o) => others.push(o), context: (o) => others.push(o) } } } })
 
-  assert.equal(mine.length, 8, '她那条会话必须挂上（六 system 段 + 处境/旧话两条 context）')
+  assert.equal(mine.length, 9, '她那条会话必须挂上（六 system 段 + 处境/旧话/时钟三条 context）')
   assert.equal(others.length, 0, '用户自己的会话不许挂')
 })
 
@@ -597,7 +617,7 @@ test('registerIdentity：他开在她工作区里的会话（有 id、不在台�
     },
   })
 
-  assert.equal(hers.length, 8, '她在台账里，照常挂（六 system 段 + 两条 context）')
+  assert.equal(hers.length, 9, '她在台账里，照常挂（六 system 段 + 三条 context）')
   assert.equal(his.length, 0, '同一个目录里他的会话一条都不许挂')
   resetHerSessions()
 })
@@ -1104,12 +1124,12 @@ test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸�
   }
   const r = attachIdentity(agent, root)
   assert.equal(r.ok, true)
-  assert.equal(calls.length, 8, 'assemble 钩子不是 system prompt 的段，不许占段位；六段 + 处境/旧话两条 context')
+  assert.equal(calls.length, 9, 'assemble 钩子不是 system prompt 的段，不许占段位；六段 + 处境/旧话/时钟三条 context')
   // 组装钩子（0.8.5 摘 persona-prefix）、正文清洗钩子（0.9.8 llm/stream）、空正文重试（1.0.2）各一条
   assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'llm/stream', 'agent/request-error'])
   for (const h of hooks) assert.equal(h.o?.prepend, true, '三个钩子都要排最外层')
   // mountedCount 只数段与守卫；钩子单独记，但回家时必须一起拆
-  assert.equal(mountedCount(agent), 8)
+  assert.equal(mountedCount(agent), 9)
 })
 
 test('attachAssembleFix：整改过程炸了也必须原样放行（不能让她一整轮没有系统提示词）', async () => {

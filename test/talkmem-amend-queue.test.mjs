@@ -77,3 +77,18 @@ test('书房的下一轮先排上：最后一轮已经不是那一句，不补�
     assert.deepEqual(home.map((r) => [r.me, r.her]), [['问一句', ''], ['又问一句', '又答一句']])
   })
 })
+
+test('最近聊过什么：截断优先落在句末，硬截也不切开半个字符（外部反馈 B9）', async () => {
+  await withRoot(async (root) => {
+    await addExchange(root, { me: '问一句', her: '嗯'.repeat(200) })
+    const [plain] = await recentExchanges(root, 20)
+    assert.ok(plain.her.length <= 160, '整体不超过 160 字')
+    assert.ok(plain.her.endsWith('…'), '截断要留标记')
+
+    await addExchange(root, { me: '再问一句', her: `${'啊'.repeat(99)}。${'呀'.repeat(100)}` })
+    const rows = await recentExchanges(root, 20)
+    const sentence = rows[rows.length - 1]
+    assert.ok(sentence.her.endsWith('。…'), '能切在句末就不切在句子中间')
+    assert.ok(sentence.her.length <= 160)
+  })
+})

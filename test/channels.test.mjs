@@ -25,7 +25,7 @@ import {
   channelExpired, CHANNELS_MAX,
 } from '../lib/channels.js'
 import { addExchange, recentExchanges, BUCKET_HOME, BUCKET_GROUP } from '../lib/talkmem.js'
-import { sayToHer } from '../lib/say.js'
+import { sayToHer, replyWaitMs, delayNote } from '../lib/say.js'
 import { deriveSelf } from '../lib/derive.js'
 import { bumpTurns, homeStatus } from '../lib/home.js'
 import { handoffArmed, markHandoffShown, resetHandoff } from '../lib/handoff.js'
@@ -400,6 +400,25 @@ test('等群里这一轮时侧栏结了账：没认领的聊天行不算她在�
     const r2 = await sayToHer(ctx, '群里又有人问', opts)
     assert.deepEqual(r2.said.map((s) => s.text), ['这句是她认领的（合成）。'])
     assert.equal(r2.herReply, '这句是她认领的（合成）。')
+
+    // 2026-12-13（外部反馈 B1）：同一轮里落盘的 revise 是内心改口，不是对用户说的话。
+    // newHerEventsSince 按全部 HER_TYPES 放行，以前会被拼进 herReply 发给群里。
+    writes.push(async () => {
+      const first = await appendEvent(
+        { type: 'utterance', text: '她先认领的一句话（合成）。' },
+        { day: 1, stage: 1, source: 'tool' },
+        root,
+      )
+      await appendEvent(
+        { type: 'revise', text: '改口：其实她想说的是另一回事（内心）。', verdict: 'refined', refs: [first.id] },
+        { day: 1, stage: 1, source: 'tool' },
+        root,
+      )
+    })
+    const r3 = await sayToHer(ctx, '群里再问一次', opts)
+    assert.deepEqual(r3.said.map((s) => s.text), ['她先认领的一句话（合成）。'], '内心改口不能当回复')
+    assert.equal(r3.herReply, '她先认领的一句话（合成）。')
+    assert.ok(!r3.herReply.includes('改口'), '改口不能出现在发给用户的回复里')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
@@ -914,4 +933,28 @@ test('/say 群里那句「喊我汐就好」不改称呼：那不是他本人说
     const renamed = events.filter((e) => e.type === 'meta' && String(e.text).startsWith('owner-name:'))
     assert.equal(renamed.length, 0, '群里别人的自我介绍不能写成他的称呼')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('等待预算：桥传的 waitMs 真能超过 90 秒，上限 180 秒（外部反馈 B2）', () => {
+  assert.equal(replyWaitMs({}), 75_000, '不传就是原来的默认值')
+  assert.equal(replyWaitMs({ waitMs: 5_000 }), 5_000)
+  assert.equal(replyWaitMs({ waitMs: 170_000 }), 170_000, '170 秒不能被旧上限 120 秒砍掉')
+  assert.equal(replyWaitMs({ waitMs: 300_000 }), 180_000, '上限 180 秒')
+  assert.equal(replyWaitMs({ waitMs: 1 }), 1_000, '下限 1 秒')
+})
+
+test('延迟说明：单条超过 2 分钟才说，批量说清跨度（外部反馈 F1/F2）', () => {
+  const now = Date.parse('2026-12-13T12:00:00+08:00')
+  assert.equal(delayNote({}, now), '', '老桥不传就一个字都不加')
+  assert.equal(delayNote({ at: now - 60_000 }, now), '', '1 分钟不算延迟')
+  assert.equal(delayNote({ at: now - 5 * 60_000 }, now), '（这条是 5 分钟前说的。）')
+  assert.equal(delayNote({ at: new Date(now - 2 * 3600_000).toISOString() }, now), '（这条是 2 小时前说的。）')
+  assert.equal(delayNote({ at: Math.floor((now - 5 * 60_000) / 1000) }, now), '（这条是 5 分钟前说的。）', '10 位秒级时间戳也认')
+  assert.equal(delayNote({ batch: { count: 4, from: now - 5 * 60_000 } }, now), '（这 4 条是从 5 分钟前到刚才陆续说的。）')
+  assert.equal(
+    delayNote({ batch: { count: 3, from: now - 90 * 60_000, sameSpeaker: true } }, now),
+    '（这 3 条是从 1 小时前到刚才陆续说的，都是同一个人说的。）',
+  )
+  assert.equal(delayNote({ batch: { count: 0, from: now - 3600_000 } }, now), '', '没条数不编')
+  assert.equal(delayNote({ at: now + 60_000 }, now), '', '未来时间不当延迟')
 })
