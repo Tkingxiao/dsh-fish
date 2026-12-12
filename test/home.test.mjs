@@ -22,6 +22,7 @@ import {
   ensureHomeDir,
   talkSessionId,
   armHandoffFor,
+  rememberTimezone,
 } from '../lib/home.js'
 import { addExchange } from '../lib/talkmem.js'
 import { writeSelfDoc, selfDocPath, selfDocStatus } from '../lib/selfdoc.js'
@@ -780,5 +781,20 @@ test('第一次开档 / 明说要重开：不摆交接页（那不是搬家）',
 
     const saved = JSON.parse(await readFile(join(root, 'home.json'), 'utf8'))
     assert.equal(saved.carry, undefined, 'force 重建不是搬家，不摆交接页')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('桥报来的时区写进 home.json；同一个值重复报不反复改写', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-tz-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 's1' }, null, 2))
+    assert.equal(await rememberTimezone(root, 'Asia/Shanghai'), true)
+    let saved = JSON.parse(await readFile(join(root, 'home.json'), 'utf8'))
+    assert.equal(saved.timezone, 'Asia/Shanghai')
+    assert.equal(saved.sessionId, 's1', '写时区不能把别的字段抹掉')
+    assert.equal(await rememberTimezone(root, 'Asia/Shanghai'), false, '没变就不写')
+    assert.equal(await rememberTimezone(root, 'Europe/Berlin'), true)
+    saved = JSON.parse(await readFile(join(root, 'home.json'), 'utf8'))
+    assert.equal(saved.timezone, 'Europe/Berlin')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })

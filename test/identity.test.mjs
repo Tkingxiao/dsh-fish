@@ -76,7 +76,7 @@ import { appointPath } from '../lib/appoint.js'
 import { paths } from '../lib/store.js'
 import { rememberHerSession, resetHerSessions } from '../lib/restrict.js'
 import { DEFAULTS } from '../lib/settings.js'
-import { BELIEF_SHOWN, SELF_DOC_BUDGET } from '../lib/persona.js'
+import { BELIEF_SHOWN, SELF_DOC_BUDGET, dateLine } from '../lib/persona.js'
 
 const INDEX = fs.readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
 const CLIENT = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
@@ -210,11 +210,21 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   // 隔了几小时：home.json 的 lastTurnAt 是上一轮说话的时刻（2026-12-13，外部反馈 B4）。
   const fixed = new Date('2026-12-13T12:00:00+08:00').getTime()
   fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 5 * 3600_000 }), 'utf8')
-  assert.match(clockLine(root, fixed), /你上一次和\{T\}说话是 5 小时前。/)
+  assert.match(clockLine(root, fixed), /你上一次说话是 5 小时前。/)
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 30 * 3600_000 }), 'utf8')
+  assert.match(clockLine(root, fixed), /你上一次说话是昨天。/, '24–47 小时说昨天，不硬报 30 小时')
   fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 30 * 60_000 }), 'utf8')
-  assert.doesNotMatch(clockLine(root, fixed), /上一次和/, '不到 1 小时不摆时间差')
+  assert.doesNotMatch(clockLine(root, fixed), /上一次说话/, '不到 1 小时不摆时间差')
   fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 72 * 3600_000 }), 'utf8')
-  assert.doesNotMatch(clockLine(root, fixed), /上一次和/, '超过 47 小时不摆（那种隔天用 absenceDays）')
+  assert.doesNotMatch(clockLine(root, fixed), /上一次说话/, '超过 47 小时不摆（那种隔天用 absenceDays）')
+
+  // 时区：桥/VPS 的系统时区不一定是用户时区，clockLine 第三参能按 IANA 名算。
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: 0 }), 'utf8')
+  assert.match(clockLine(root, fixed, { timeZone: 'Asia/Tokyo' }), /^现在是 2026-12-13 13:00/, '东京比 +08 快 1 小时')
+  assert.equal(dateLine(fixed, 'America/New_York'), '2026-12-12（周六）', '按纽约时区，此刻还是 12 日')
+  assert.equal(clockLine(root, fixed, { clock: 'off' }), '', 'off = 这一侧完全不说时间')
+  assert.equal(clockLine(root, fixed, { clock: 'auto', hostClock: true }), '', '宿主已挂 time-context 时 auto 让给它')
+  assert.match(clockLine(root, fixed, { clock: 'on', hostClock: true }), /^现在是 /, 'on = 不管宿主有没有都由我们给')
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
   const cue = ctxs[2]
