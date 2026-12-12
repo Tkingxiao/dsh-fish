@@ -54,6 +54,15 @@ test('换会话带几轮原话：默认 3，夹在 0..CARRY_MAX', () => {
   assert.equal(normalizeConfig({ chat: { carry: 'abc' } }).chat.carry, 3)
 })
 
+// 2026-12-13（用户 m02525）：桥没带 waitMs 时，用配置里的等待上限；默认 75 秒。
+test('一轮最多等多久：默认 75 秒，夹在 1–180 秒', () => {
+  assert.equal(normalizeConfig({}).chat.replyWaitMs, 75_000)
+  assert.equal(normalizeConfig({ chat: { replyWaitMs: 120_000 } }).chat.replyWaitMs, 120_000)
+  assert.equal(normalizeConfig({ chat: { replyWaitMs: 300_000 } }).chat.replyWaitMs, 180_000)
+  assert.equal(normalizeConfig({ chat: { replyWaitMs: 100 } }).chat.replyWaitMs, 1_000)
+  assert.equal(normalizeConfig({ chat: { replyWaitMs: 'abc' } }).chat.replyWaitMs, 75_000)
+})
+
 // 2026-11-23（用户 m01320）：一天最多几版从写死的 2 改成设置项，默认保持 2。
 test('一天最多几版：默认 2，夹在 1..20', () => {
   assert.equal(normalizeConfig({}).works.versionsPerDay, 2)

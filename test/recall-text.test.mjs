@@ -44,6 +44,11 @@ test('回忆：被截断的 heard 明说是摘录，没截断的不加', () => {
   assert.equal((txt.match(/只记了他当时那句话的开头这一段/g) ?? []).length, 1)
 })
 
+test('回忆：她自己说的话带「你：」前缀（2026-12-13，外部反馈 F6）', () => {
+  const txt = renderRecall([{ id: 'evt_u', type: 'utterance', date: '2026-11-20', text: '晚上比白天安静。' }])
+  assert.match(txt, /你：晚上比白天安静。/)
+})
+
 test('回忆：withText 的原文摆在引用它那一行下面，brief 档不附', () => {
   const row = { id: 'evt_r', type: 'utterance', date: '2026-11-20', text: '我记得你以前说过不想再去了', refs: ['evt_a'] }
   const expand = new Map([[row, { id: 'evt_a', text: '我不想再去了，因为那边太吵' }]])

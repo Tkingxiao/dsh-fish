@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.4**（2026-12-13）。这一版修了七个确认的问题：私聊回话不再混进她还没说出口的草稿；桥可以给一条消息设更长的等待（最多 180 秒）；回群聊不再被离线便条刷屏；自己醒来时不再说「你约好的事到点了」；长片段按句末截；`speak` 缺 `kind: reply` 会直接说；`her_work` 回执给绝对路径。另补四项：她自己知道日期、几点和离上次说话多久；扩展素材不再只认 B 站；桥能标出晚到的一条与攒着发的一批。完整说明见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
+> **当前版本 1.3.4**（2026-12-13）。这一版修了七个确认的问题：私聊回话不再混进她还没说出口的草稿；桥可以给一条消息设更长的等待（最多 180 秒，配置里也能调默认）；回群聊不再被离线便条刷屏；自己醒来时不再说「你约好的事到点了」；长片段按句末截；`speak` 缺 `kind: reply` 会直接说；`her_work` 回执给绝对路径。另补四项：她自己知道日期、几点和离上次说话多久；扩展素材不再只认 B 站；桥能标出晚到的一条与攒着发的一批。翻她自己的话会标「你：」，和听来的分开。完整说明见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -397,7 +397,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4433 条
+test/       310 个测试文件，node --test 直接跑，全量 4436 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

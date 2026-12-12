@@ -1011,6 +1011,14 @@ test('等待预算：桥传的 waitMs 真能超过 90 秒，上限 180 秒（外
   assert.equal(replyWaitMs({ waitMs: 1 }), 1_000, '下限 1 秒')
 })
 
+test('等待预算：配置能改默认，桥传的仍优先（2026-12-13，用户 m02525）', () => {
+  assert.equal(replyWaitMs({}, 120_000), 120_000, '桥没传时读 chat.replyWaitMs')
+  assert.equal(replyWaitMs({ waitMs: 5_000 }, 120_000), 5_000, '桥显式传的优先')
+  assert.equal(replyWaitMs({}, 300_000), 180_000, '配置也受 180 秒上限')
+  assert.equal(replyWaitMs({}, 100), 1_000, '配置也受 1 秒下限')
+  assert.equal(replyWaitMs({}, 0), 75_000, '配置为 0 时回到默认值')
+})
+
 test('延迟说明：单条超过 2 分钟才说，批量说清跨度（外部反馈 F1/F2）', () => {
   const now = Date.parse('2026-12-13T12:00:00+08:00')
   assert.equal(delayNote({}, now), '', '老桥不传就一个字都不加')
