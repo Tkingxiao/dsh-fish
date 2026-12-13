@@ -20,7 +20,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { HER_TOOLS, FISH_TOOLS, registerToolRestrict, readRestrictState, currentAllowTools, visibleAllowTools, forgetBlockedTools, rememberKnownTools, rememberHerSession, toolsByConfig } from '../lib/restrict.js'
+import { HER_TOOLS, FISH_TOOLS, registerToolRestrict, refreshToolRestrict, readRestrictState, currentAllowTools, visibleAllowTools, forgetBlockedTools, rememberKnownTools, rememberHerSession, toolsByConfig } from '../lib/restrict.js'
 import { forgetRegisteredTools, noteRegisteredTool } from '../lib/toolreg.js'
 import { writeSelfDoc, selfDocPath } from '../lib/selfdoc.js'
 import { writeConfig } from '../lib/store.js'
@@ -58,6 +58,11 @@ function busCtx() {
  * `own` 是她自己那一层的名字：view 的 visible 里有、restrictableNames 里没有，restrict 点不了名。
  * `viewMode`：'both' 两种都给；'visible-only' 只有 visible、没有 restrictableNames 的那一版老宿主；
  * 'none' 连 view 都不给（`bucket()` 里 catch 到、退回全量 allow 的那一支）。后两种是 2026-12-12 加的。
+ * 'getall'：0.3.0 的形状——没有 `view`，只有 `getAll(scope)` 与 private `names(scope)`；
+ * `getAll` 会在 restrict 成功后只返回被放行的名字（模拟真宿主「已过刀」的视图）。
+ * 'getall-nonames'：同上，但 `names(scope)` 也拿不到（private 被藏起来的那一版），
+ * 只能靠 `getAll` + `rememberFromView` 记下的旧名册。
+ * （2026-12-13，DSH 0.3.0-rc.1 升级）
  * `restrictKnown`：restrict 实际认的名字（缺省同 `names()`）。真机上 view 报的 inherited 名单
  * 与 restrict 的校验不完全是一回事，用它造「view 说认得、restrict 当场抛」的那一拍（2026-12-12）。
  * `calls` 记**每一次** restrict 调用（含抛错的那些）——「第一拍就干净」和「先抛错再剔名重试」
@@ -69,17 +74,28 @@ function hostAgent(cwd, names, { visible = true, own = [], viewMode = 'both', re
   const sent = []
   const calls = []
   const guards = []
+  const ownSet = new Set(own)
+  const visibleNow = new Set([...names(), ...ownSet])
   const agent = {
     session: { header: { cwd, id: 's1' } },    ctx: {
       effect() {},
       tools: {
-        view: () => {
-          if (viewMode === 'none') throw new Error('view() unavailable in this host build')
-          if (!visible) return { restrictableNames: new Set(names()) }
-          const table = new Map([...names(), ...own].map((n) => [n, {}]))
-          if (viewMode === 'visible-only') return { visible: table }
-          return { restrictableNames: new Set(names()), visible: table }
-        },
+        ...(viewMode === 'getall' || viewMode === 'getall-nonames'
+          ? {
+              getAll: () => [...visibleNow].map((n) => ({ name: n })),
+              ...(viewMode === 'getall'
+                ? { names: () => ({ restrictable: new Set(names()), known: new Set([...names(), ...own]) }) }
+                : {}),
+            }
+          : {
+              view: () => {
+                if (viewMode === 'none') throw new Error('view() unavailable in this host build')
+                if (!visible) return { restrictableNames: new Set(names()) }
+                const table = new Map([...names(), ...own].map((n) => [n, {}]))
+                if (viewMode === 'visible-only') return { visible: table }
+                return { restrictableNames: new Set(names()), visible: table }
+              },
+            }),
         guard: (fn) => { guards.push(fn); return () => {} },
         restrict: ({ allow }) => {
           calls.push(allow.slice())
@@ -91,6 +107,11 @@ function hostAgent(cwd, names, { visible = true, own = [], viewMode = 'both', re
             throw new Error(`tools.restrict() names unknown inherited tools ${unknown.map((n) => `"${n}"`).join(', ')}; known inherited tools: ${[...known].join(', ')}`)
           }
           sent.push(allow.slice())
+          if (viewMode === 'getall' || viewMode === 'getall-nonames') {
+            visibleNow.clear()
+            for (const n of allow) visibleNow.add(n)
+            for (const n of own) visibleNow.add(n)
+          }
           return () => {}
         },
       },
@@ -767,5 +788,67 @@ test('宿主报错点名好几个：一次全剔，不留半个（2026-12-12，�
     for (const bad of ['web_serch', 'her_arcive', 'her_soul', 'her_archive']) {
       assert.ok(!sent.includes(bad), `${bad} 不认得，不该出现在刀里：${JSON.stringify(sent)}`)
     }
+  })
+})
+
+test('0.3.0 只剩 tools.getAll：冷启动第一拍就收窄，fish 自己的名字不交给 restrict（2026-12-13）', async () => {
+  await withRoot(async (root, herDir) => {
+    await writeConfig(normalizeConfig({}), root)
+    const bus = busCtx()
+    const logs = []
+    registerToolRestrict(bus, { herDir, extra: [], dream: true, log: (m) => logs.push(m) })
+    // 0.3.0 的 names(scope) 只报 inherited；鱼自己的工具在 own 层，visible 里看得见、restrict 点不了名。
+    const host = hostAgent(herDir, () => ['read_image', 'bash', 'schedule_create'], { viewMode: 'getall', own: [...FISH_TOOLS] })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => host.sent.length > 0, 2000)
+
+    assert.equal(host.sent.length, 1, `${logs.join('\n')}\n${host.calls.map((c) => JSON.stringify(c)).join('\n')}`)
+    const sent = host.sent[0]
+    assert.ok(sent.includes('read_image'), JSON.stringify(sent))
+    for (const n of FISH_TOOLS) {
+      assert.ok(!sent.includes(n), `${n} 是自家 own 层，不该交给 restrict：${JSON.stringify(sent)}`)
+    }
+    assert.match(host.guards[0]({ name: 'bash' }), /^这件事我做不到。/)
+  })
+})
+
+test('0.3.0 热更新放宽白名单：旧刀裁窄了 getAll，也能用 names() 点出新名字（2026-12-13）', async () => {
+  await withRoot(async (root, herDir) => {
+    const cfg = normalizeConfig({ tools: { restrict: true, allow: ['schedule_create'] } })
+    await writeConfig(cfg, root)
+    const bus = busCtx()
+    registerToolRestrict(bus, { herDir, extra: ['schedule_create'], dream: true, log: () => {} })
+    const host = hostAgent(herDir, () => ['read_image', 'bash', 'schedule_create'], { viewMode: 'getall', own: [...FISH_TOOLS] })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => host.sent.length === 1, 2000)
+    assert.ok(host.sent[0].includes('schedule_create'), JSON.stringify(host.sent))
+
+    const next = normalizeConfig({ tools: { restrict: true, allow: ['schedule_create', 'bash'] } })
+    const r = refreshToolRestrict({ extra: ['schedule_create', 'bash'], config: next })
+    assert.equal(r.ok, true)
+    await until(() => host.sent.length === 2, 2000)
+    assert.equal(host.sent.length, 2, JSON.stringify(r))
+    assert.ok(host.sent[1].includes('schedule_create'), JSON.stringify(host.sent[1]))
+    assert.ok(host.sent[1].includes('bash'), JSON.stringify(host.sent[1]))
+  })
+})
+
+test('0.3.0 连 names() 都拿不到：靠 getAll 之后记住的名册，热更新也能放宽（2026-12-13）', async () => {
+  await withRoot(async (root, herDir) => {
+    const cfg = normalizeConfig({ tools: { restrict: true, allow: ['schedule_create'] } })
+    await writeConfig(cfg, root)
+    const bus = busCtx()
+    registerToolRestrict(bus, { herDir, extra: ['schedule_create'], dream: true, log: () => {} })
+    const host = hostAgent(herDir, () => ['read_image', 'bash', 'schedule_create'], { viewMode: 'getall-nonames', own: [...FISH_TOOLS] })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => host.sent.length === 1, 2000)
+
+    const next = normalizeConfig({ tools: { restrict: true, allow: ['schedule_create', 'bash'] } })
+    const r = refreshToolRestrict({ extra: ['schedule_create', 'bash'], config: next })
+    assert.equal(r.ok, true)
+    await until(() => host.sent.length === 2, 2000)
+    assert.equal(host.sent.length, 2, JSON.stringify(r))
+    assert.ok(host.sent[1].includes('schedule_create'), JSON.stringify(host.sent[1]))
+    assert.ok(host.sent[1].includes('bash'), JSON.stringify(host.sent[1]))
   })
 })

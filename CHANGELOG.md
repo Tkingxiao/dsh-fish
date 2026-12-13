@@ -2,6 +2,11 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 1.3.4 — 2026-12-13
+- **DSH 0.3.0 上工具面收窄恢复。** 0.3.0 把 `tools.view()` 收掉了，只留 `getAll(scope)`；旧代码拿不到视角，白名单整批下不去。现在用 `getAll` 合成视角，冷启动第一拍就收窄，热更新放宽白名单时也能补回被旧刀裁窄的名字；fish 自己的工具名不再交给 `restrict()`。
+- **补了 0.3.0 的三条回归。** 冷启动、有 `names()` 的热更新、没有 `names()` 的热更新各一条；另把一条按真实时钟写死 `2026-12-12` 的便条日期断言固定到该时刻，避免隔天全量红。
+- 0.3.0-rc.1 的 `system-prompt/assemble`、`SystemPrompt.section/context`、`SessionHeader.cwd`、`sessionQuery.observeSession` 仍在，`sessionStore` 缺失按既有降级走；完整的桌面/真实模型验证还没做，`dshReleases` 仍标 `unknown`。
+
 ## 1.3.3 — 2026-12-12
 - **换了 DSH 数据目录也能读到旧会话。** 导入旧会话的扫描根改用 `DSH_HOME`（没设才退回 `~/.dsh`），`sessions-archive-*` 一起扫；以前数据根搬到别的盘后，列表会像没有旧会话一样空着。
 - **记忆页签顶部的「日常记忆」收成一张卡片。** 状态点、当前后端和刷新收在标题行，说明压成一行；找不到兼容后端时不再摊成五行、像一张没填完的表单。

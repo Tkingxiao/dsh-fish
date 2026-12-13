@@ -1,3 +1,12 @@
+## 1.3.4 — 2026-12-13
+
+- **0.3.0 拿掉 `tools.view()` 之后，工具面收窄还能下刀。** 老代码从 `agent.ctx.tools.view(agent).restrictableNames/visible` 读视角；0.3.0 只剩 `getAll(scope)`。`named=false` 时 fish 把自己的工具名也交给 `restrict({ allow })`，0.3.0 的 `restrict` 只认 inherited 名字，遇到自家名字整批抛错，重试多次都下不成刀。新增 `toolsViewOf(agent)`：有 `view` 走旧路；没有就用 `getAll(agent)` 拿此刻可见名字，再用运行时 `names(agent).restrictable` 补 inherited 名册；连 `names` 都拿不到时，退回「可见名字 + 记住的旧名册 − fish 自家工具」。`visibleToolsOf`、`bucket`、守卫话术、`reconcileAgents`、`refreshFrom`、`maskForeign` 全部走这个入口；`maskForeign` 与守卫话术仍只看 `visible`，不拿 `restrictableNames` 冒充「手边有什么」。
+- **热更新放宽白名单也能补回名字。** 旧刀已经把 `getAll` 裁窄，所以用 `names(agent).restrictable` 补回被裁掉的 inherited 名字；没有 `names` 的宿主用 `rememberFromView` 记下的旧名册补。fish 自己的名字不再交给 `restrict()`。
+- **补了 0.3.0 的三条回归。** 冷启动第一拍收窄、有 `names()` 的热更新、没有 `names()` 的热更新；另把 `test/cue.test.mjs` 里按真实时钟写死 `2026-12-12` 的便条日期断言固定到该时刻，避免隔天全量红。
+- **0.3.0-rc.1 初步核对：** `system-prompt/assemble`、`SystemPrompt.section/context`、`SessionHeader.cwd/id`、`sessionQuery.observeSession/readTitleSnapshots`、`workspaceRegistry`、`schedule`、`agents` 仍在；`sessionStore` 缺失按既有降级。`dsh-memory-evolve` 的 `cannot get property "root" without inject` 是第三方插件读 Cordis 4 已移除的 `ctx.root`，不是本插件。完整桌面壳、真实模型回合、重启与跨平台验证未做，`dshReleases` 里 `0.3.0-rc.1` 仍标 `unknown`。
+
+测试从 1.3.3 的 4417 条加到 **4420 条（+3）**；`node --test` 全绿（4420 条 / 310 个测试文件），`doc-check` 4420/310，`pack-check` 绿。
+
 ## 1.3.3 — 2026-12-12
 
 - **工具收窄不再因为一个名字不认识就整条失效。** 1.3.2 把人格、情景、往事本三件也放进了白名单，但它们只是开着才注册；宿主视图里不点名册（`restrictableNames` 缺席）的那些版本会用白名单整批校验，`her_soul` / `her_scene` / `her_archive` 认不得就整批拒收，`effective` 退成空、她那一局只剩 21 件兜底工具。三层一起改：`toolsByConfig` 按 `config.soul/scene/archive === true` 才留下对应工具，关着的根本不进 allow；`named=false` 那支只上进程内真注册过的（`ours`）外加 `read_image`；宿主仍点名某个名字不认得时，从报错里解析出这些名字剔掉、用剩下的重试一次，不再整批放弃。
@@ -5238,5 +5247,4 @@ if (away.kind) { log('away', awayLine(away)); return }
 - **设置页**（设置 → 大肥鱼）：状态 / 成长 / 住所 / 上网 / 记忆 / 插件 / 原理 / 数据 八个 tab，全部是环境参数。
 - **观测台不直连浏览器**：`/dsh-fish` 被 App 的登录栅栏守着，浏览器敲只会 401。
 - 零运行时依赖，零构建步骤，110 个文件、22712 行。
-
 

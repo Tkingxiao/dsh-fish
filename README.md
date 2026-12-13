@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.3**（2026-12-12）。这一版最要紧的是工具面不再被一个名字拖垮：收窄白名单里混进了关着才不注册的可选工具，某些宿主版本又不点名册，整批工具被拒；现在只给真的注册了的，宿主点名就剔掉重试一次。另外：旧话被摆出来时带日期和房间、同一句 24 小时内不重复递；换了 DSH 数据目录也能导入旧会话；记忆后端收成一张卡。她在聊天里明确叫过一次，你就能改口（只当证据，群聊/外客/转述不算）；打开 `她的身份.md` 也能一眼看到它是自动生成的。完整说明见 **[1.3.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.3.md)**。
+> **当前版本 1.3.4**（2026-12-13）。这一版是给 DSH 0.3.0 的兼容补丁：宿主收掉了 `tools.view()`，工具面收窄拿不到名册，白名单整批下不去；现在改用 `getAll` 合成视角，冷启动和热更新都能收窄。0.3.0 的提示词、会话与身份接口仍按旧契约工作；完整的桌面壳、真实模型回合与重启验证还没做，`dshReleases` 仍标 `unknown`。完整说明见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -106,7 +106,7 @@
 
 ## 🚀 快速安装与升级
 
-适用 DSH 的 desktop/web profile。声明范围覆盖整个 0.3.0 系列（含预发布与正式版），不再为单个 alpha 改区间；目前只在 `0.3.0-alpha.1` 上做过隔离 Web、假模型工具回合、设置页和重启验证，桌面壳与真实模型尚未验证。0.3.0-rc / 正式版发布后再做完整验证并标记 compatible。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
+适用 DSH 的 desktop/web profile。声明范围覆盖整个 0.3.0 系列（含预发布与正式版），不再为单个 alpha 改区间；`0.3.0-alpha.1` 上做过隔离 Web、假模型工具回合、设置页和重启验证，`0.3.0-rc.1` 上做了兼容初查并修掉 `tools.view()` 缺失导致的工具面收窄失效（见 1.3.4）；桌面壳、真实模型与 rc.1 的完整回合尚未验证。0.3.0-rc / 正式版发布后再做完整验证并标记 compatible。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
 
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 
@@ -397,7 +397,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4417 条
+test/       310 个测试文件，node --test 直接跑，全量 4420 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -479,8 +479,6 @@ _并非角色扮演，而是真实诞生——过往无法抹改，淡忘之后�
 </a>
 
 </div>
-
-
 
 
 
