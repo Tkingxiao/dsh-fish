@@ -56,6 +56,8 @@ test('her_recall 传 kind="diary" 能翻到 diary/ 下的日记，不传 kind �
     assert.equal(diaryHit.found, true)
     assert.match(diaryHit.text, /2026-11-25/)
     assert.match(diaryHit.text, /周易/)
+    assert.equal((await recallTool.execute({ kind: 'diary', query: '？！' })).found, false)
+    assert.equal((await recallTool.execute({ kind: 'diary', query: '  ' })).items.length, 2)
 
     // 单字查询 + kind="diary"
     const singleCharHit = await recallTool.execute({ kind: 'diary', query: '雨' })
