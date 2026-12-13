@@ -1679,9 +1679,13 @@ test('被守卫挡住的那一次，要在账上留下「这件事我做不到�
   const guard = a.guards[0]
   const denied = guard({ name: 'subagent', agent: a.agent })
   assert.ok(String(denied).startsWith('这件事我做不到'), '拒绝话术还是原来那句')
-  // 记账是 fire-and-forget：等它落盘
-  await new Promise((r) => setTimeout(r, 60))
-  const { events } = await readEvents(root)
+  // 记账异步落盘。并行跑全量时，固定等 60ms 有时还读不到这条记录。
+  let { events } = await readEvents(root)
+  const deadline = Date.now() + 5000
+  while (!events.some(e => e.type === 'meta' && e.text?.startsWith('use:subagent ')) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+    ;({ events } = await readEvents(root))
+  }
   const line = events.map((e) => String(e?.text ?? '')).find((t) => t.startsWith('use:subagent fail 这件事我做不到'))
   assert.ok(line, '账上要有一行 use:subagent fail，且是这句话开头')
   const walls = gapwallsOf(events, { now: Date.now() + 1000 })
