@@ -361,6 +361,8 @@
 
 打开 **DSH 设置 → 大肥鱼** 即可进入内置观测台（受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
 
+在「旧事线索」里，可以分别选择聊天时提示旧话、聊天时提示未了事项、读材料时提示未了事项。总开关会保留分项选择。换记忆后端不会改动这些设置。详见[记忆后端协议](docs/记忆后端协议.md)。
+
 <p align="center">
   <img src="media/settings-status.png" alt="设置 → 大肥鱼 → 状态" width="32%">
   <img src="media/settings-growth.png" alt="设置 → 大肥鱼 → 成长" width="32%">
