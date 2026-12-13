@@ -124,7 +124,7 @@ test('设置页的 config：盘上存成什么，/state 就说什么', async () 
       drive: { enabled: false },
       interest: { enabled: false },
       dream: { enabled: false },
-      cue: { enabled: false },
+      cue: { enabled: false, loops: false },
       memory: { selfWake: false, echo: false },
     }, root)
     const st = await stateOf(root)
@@ -136,6 +136,7 @@ test('设置页的 config：盘上存成什么，/state 就说什么', async () 
     assert.equal(c.interest?.enabled, false)
     assert.equal(c.dream?.enabled, false)
     assert.equal(c.cue?.enabled, false)
+    assert.deepEqual(c.cue, { enabled: false, history: true, loops: false, material: true })
     assert.equal(c.memory?.selfWake, false)
     assert.equal(c.memory?.echo, false)
   })
