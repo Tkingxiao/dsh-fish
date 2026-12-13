@@ -58,6 +58,8 @@ test('activation failure retries after source removal without exporting an empty
     const desk = { channelId: 'owner:desk' }
     for (const query of ['什么', '！？']) assert.equal((await recallNativePortable(root, seed.id, query, desk)).found, false)
     assert.equal((await recallNativePortable(root, seed.id, ' ', desk)).found, true)
+    assert.equal((await recallNativePortable(root, seed.id, 'violin', desk, false, 'mem-returned')).found, true)
+    assert.equal((await recallNativePortable(root, seed.id, '', desk, false, 'mem-held')).found, false)
     assert.equal((await recallNativePortable(root, seed.id, 'telescope', { channelId: 'group:1' })).found, false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
