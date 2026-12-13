@@ -523,6 +523,21 @@ function histRoutes(held) {
   }
 }
 
+test('「找一条」：等停手期间旧请求回来，搜索仍用新词', async () => {
+  const held = { 14: gate() }
+  const app = await mount({ routes: histRoutes(held) })
+  try {
+    await app.tab('上网')
+    inputOf(app.field('找一条'), 'input').props.onChange({ target: { value: '纸船' } })
+    held[14].open()
+    await app.settle()
+    await app.advance(299)
+    assert.equal(app.gets('/history').length, 1)
+    await app.advance(1)
+    assert.equal(app.gets('/history').at(-1).path, `/history?days=14&q=${encodeURIComponent('纸船')}`)
+  } finally { app.unmount() }
+})
+
 test('「查多久的记录」：首屏那次晚回来，不盖掉刚选的天数', async () => {
   const held = { 14: gate() }
   const app = await mount({ routes: histRoutes(held) })
