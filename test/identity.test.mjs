@@ -218,14 +218,17 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
     const at = new Date(fixed + tick)
     fs.utimesSync(file, at, at)
   }
+  // 固定按 +08 读：CI 跑在 UTC 时，12:00(+08) 是 04:00，往前 5 小时会跨到前一天，
+  // 「5 小时前」就被渲染成「昨天」（2026-12-13，CI 三平台同红）。
+  const zone = { timeZone: 'Asia/Shanghai' }
   putHome(fixed - 5 * 3600_000, 1)
-  assert.match(clockLine(root, fixed), /你上一次说话是 5 小时前。/)
+  assert.match(clockLine(root, fixed, zone), /你上一次说话是 5 小时前。/)
   putHome(fixed - 30 * 3600_000, 2)
-  assert.match(clockLine(root, fixed), /你上一次说话是昨天。/, '24–47 小时说昨天，不硬报 30 小时')
+  assert.match(clockLine(root, fixed, zone), /你上一次说话是昨天。/, '24–47 小时说昨天，不硬报 30 小时')
   putHome(fixed - 30 * 60_000, 3)
-  assert.doesNotMatch(clockLine(root, fixed), /上一次说话/, '不到 1 小时不摆时间差')
+  assert.doesNotMatch(clockLine(root, fixed, zone), /上一次说话/, '不到 1 小时不摆时间差')
   fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: fixed - 72 * 3600_000 }), 'utf8')
-  assert.doesNotMatch(clockLine(root, fixed), /上一次说话/, '超过 47 小时不摆（那种隔天用 absenceDays）')
+  assert.doesNotMatch(clockLine(root, fixed, zone), /上一次说话/, '超过 47 小时不摆（那种隔天用 absenceDays）')
 
   // 时区：桥/VPS 的系统时区不一定是用户时区，clockLine 第三参能按 IANA 名算。
   fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ lastTurnAt: 0 }), 'utf8')
