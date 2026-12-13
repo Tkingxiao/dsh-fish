@@ -465,6 +465,31 @@ test('队列：目标真在、也到期了 —— 重试成功就清条目', asy
   }
 })
 
+test('关闭云端备份或单个目标时暂停补送，重新开启后再送到期的那份', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-paused-'))
+  try {
+    const now = new Date('2026-11-14T08:00:00Z')
+    await runAutoBackup(root, { now })
+    const name = (await newestLocal(root)).name
+    const target = FOLDER(remote)
+    const queued = JSON.stringify({ items: { [target.id]: { name, nextAt: now.toISOString() } } })
+    writeFileSync(queuePath(root), queued)
+    for (const [enabled, active] of [[false, true], [true, false]]) {
+      const config = { cloud: { enabled, encrypt: false, targets: [{ ...target, enabled: active }] } }
+      assert.deepEqual(await drainQueue(root, { config, now }), { tried: 0, ok: 0 })
+      assert.equal(readFileSync(queuePath(root), 'utf8'), queued)
+      assert.deepEqual(readdirSync(remote), [])
+    }
+    const config = { cloud: { enabled: true, encrypt: false, targets: [target] } }
+    assert.deepEqual(await drainQueue(root, { config, now }), { tried: 1, ok: 1 })
+    assert.ok(existsSync(join(remote, name)))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
 test('队列文件坏了也不炸：当空队列，还能继续干活', async () => {
   const root = makeRoot()
   try {
