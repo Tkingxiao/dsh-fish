@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn } from '../lib/cue.js'
 import { writeNotes } from '../lib/note.js'
 import { noteScene } from '../lib/shared.js'
-import { resetMatchState } from '../lib/match.js'
+import { resetMatchState, shownToday } from '../lib/match.js'
 import { primeLoops, resetLoopsCache } from '../lib/loops.js'
 import { updateConfig } from '../lib/settings.js'
 import { logFile } from '../lib/log.js'
@@ -116,6 +116,67 @@ test('cue.enabled 关掉之后不再摆，打开又摆', async () => {
 })
 
 // ---- 合并出口：悬着的事和旧判断摆在同一块里 ----
+
+test('总开关与三路分项的 16 种组合：只给实际摆出的内容记冷却，材料不依赖聊天开关', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-channels-'))
+  const now = Date.parse('2026-11-21T03:00:00.000Z')
+  const text = '为什么海水看起来是蓝色的？'
+  const material = '怎么校准赤道仪的极轴'
+  const model = { beliefs: [belief({ topic: '海水', text: '我更喜欢山里的水。' })] }
+  const events = [text, material].map((question, i) => ({ id: `ev${i}`, type: 'utterance', ts: new Date(now - 1000).toISOString(), text: question }))
+  try {
+    const candidates = await primeLoops({ root, events, model, now })
+    assert.equal(candidates.length, 2)
+    for (let mask = 0; mask < 16; mask++) {
+      const [enabled, history, loops, showMaterial] = [1, 2, 4, 8].map(bit => Boolean(mask & bit))
+      const cue = { enabled, history, loops, material: showMaterial }
+      const label = JSON.stringify(cue)
+      await updateConfig({ cue }, root)
+      resetMatchState()
+      resetShown()
+      const before = (await readEvents(root)).events.length
+      rememberHuman('channels', text, { at: now })
+      const out = flashFor('channels', { root, now, model })
+      assert.equal(out.includes('你以前说过'), enabled && history, label)
+      assert.equal(out.includes('你之前记着'), enabled && loops, label)
+      assert.equal(Boolean(out), enabled && (history || loops), label)
+      assert.equal(flashFor('channels', { root, now, model }), '', label)
+      await flushFlash('channels', root)
+      const tail = await materialFlash({ root, now, text: material })
+      assert.equal(tail.includes(material), enabled && showMaterial, label)
+      const added = (await readEvents(root)).events.slice(before)
+      const matches = enabled ? Number(loops) + Number(showMaterial) : 0
+      assert.equal(shownToday(now), matches, label)
+      assert.equal(added.filter(e => e.text.startsWith('cmatch:')).length, matches, label)
+      assert.equal(added.filter(e => e.text.startsWith('cueshown:')).length, matches + Number(enabled && history), label)
+    }
+  } finally {
+    clearHuman('channels')
+    resetMatchState()
+    resetLoopsCache()
+    resetShown()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('外部后端或暂停不替用户改线索，旧话单行与合并出口遵守同一分项', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-backend-'))
+  const model = { beliefs: [belief()] }
+  try {
+    for (const memory of [{ backend: 'other' }, { backend: 'native', paused: true }]) {
+      for (const history of [true, false]) {
+        await updateConfig({ memory, cue: { history } }, root)
+        rememberHuman('backend', '叫老大')
+        assert.equal(cueFor('backend', { root, model }).includes('你以前说过'), history)
+        assert.equal(flashFor('backend', { root, model }).includes('你以前说过'), history)
+      }
+    }
+  } finally {
+    clearHuman('backend')
+    await updateConfig({ cue: { history: true } }, root)
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('悬着的事排在前头，旧判断跟在后面，最多两条', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-cue-merge-'))
@@ -251,7 +312,15 @@ test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃�
     // 群聊轮必须抑制，不跨房带出私聊便条/判断
     noteScene('s-grp-ana', 'group')
     assert.equal(cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-grp-ana', now }), '')
+    // 关闭未了事项后，指代可以回到判断，不能从便条再取一遍。
+    await updateConfig({ cue: { loops: false } }, root)
+    rememberHuman('s-home-ana', '上次说的那件事怎么样了', { at: now })
+    const history = flashFor('s-home-ana', { root, model, now })
+    assert.match(history, /我想早点睡/)
+    assert.doesNotMatch(history, /赤道仪/)
   } finally {
+    clearHuman('s-home-ana')
+    await updateConfig({ cue: { loops: true } }, root)
     await rm(root, { recursive: true, force: true })
   }
 })
