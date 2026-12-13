@@ -366,6 +366,26 @@ test('部分目标成功后，失败目标仍按备份文件名补送；老队�
 
 /* ───────────────────── 失败队列与退避 ───────────────────── */
 
+test('手动和定时补送同时到达，同一份到期的备份只推一次', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-overlap-'))
+  try {
+    const now = new Date('2026-11-14T08:00:00Z')
+    await runAutoBackup(root, { now })
+    const name = (await newestLocal(root)).name
+    const target = FOLDER(remote)
+    const config = { cloud: { enabled: true, encrypt: false, targets: [target] } }
+    writeFileSync(queuePath(root), JSON.stringify({ items: { [target.id]: { name, nextAt: now.toISOString() } } }))
+    const results = await Promise.all([drainQueue(root, { now, config }), drainQueue(root, { now, config })])
+    assert.deepEqual(results, [{ tried: 1, ok: 1 }, { tried: 0, ok: 0 }])
+    assert.ok(existsSync(join(remote, name)))
+    assert.deepEqual(JSON.parse(readFileSync(queuePath(root), 'utf8')).items, {})
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
 test('BACKOFF_MS 递增，最后一级不再涨', () => {
   assert.equal(BACKOFF_MS.length, 5)
   for (let i = 1; i < BACKOFF_MS.length; i++) assert.ok(BACKOFF_MS[i] > BACKOFF_MS[i - 1])
