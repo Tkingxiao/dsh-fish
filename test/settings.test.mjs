@@ -194,6 +194,24 @@ test('updateConfig：保存完成前不发布新缓存，写盘失败时保持�
   }
 })
 
+test('cue 三路：只写总开关时子键不落盘；显式开关会被记住', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cfg-cue-paths-'))
+  try {
+    const legacy = await updateConfig({ cue: { enabled: false } }, root)
+    assert.equal(legacy.cue.enabled, false)
+    assert.equal(Object.hasOwn(legacy.cue, 'judge'), false, '没动过的子键不该被写成 false')
+
+    const explicit = await updateConfig({ cue: { enabled: true, judge: false, material: false, withExternalMemory: true } }, root)
+    assert.equal(explicit.cue.enabled, true)
+    assert.equal(explicit.cue.judge, false)
+    assert.equal(explicit.cue.flash, undefined, '没写的这一路继续跟总闸')
+    assert.equal(explicit.cue.material, false)
+    assert.equal(explicit.cue.withExternalMemory, true)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
 test('两个家的配置各记各的，同步入口不串家（issue #213）', async () => {
   const rootA = await mkdtemp(join(tmpdir(), 'fish-cfg-a-'))
   const rootB = await mkdtemp(join(tmpdir(), 'fish-cfg-b-'))
