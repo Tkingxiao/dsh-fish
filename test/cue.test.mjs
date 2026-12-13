@@ -253,6 +253,25 @@ test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃�
   }
 })
 
+test('上一轮没有结账时，新消息不复用旧提示，也不把旧命中记到新一轮', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-next-'))
+  const sid = 'missing-end'
+  const model = { beliefs: [belief()] }
+  try {
+    rememberHuman(sid, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大。/)
+    rememberHuman(sid, '今天天气真好')
+    assert.equal(flashFor(sid, { model }), '')
+    await flushFlash(sid, root)
+    assert.equal((await readEvents(root)).events.length, 0)
+    rememberHuman(sid, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大。/)
+  } finally {
+    clearHuman(sid)
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('摆出来的旧话带完整日期和房间：群聊/私聊/老数据书房', () => {
   const group = cueLineFrom({ beliefs: [belief({ scene: 'group' })] }, '叫老大')
   assert.match(group, /（2026-11-01，群聊）/)
