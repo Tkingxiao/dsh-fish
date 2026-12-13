@@ -67,6 +67,28 @@ test('her_recall 传 kind="diary" 能翻到 diary/ 下的日记，不传 kind �
   }
 })
 
+test('指定日期时日记、便条和约定都只返回区间内的匹配', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-recall-range-'))
+  try {
+    for (const date of ['2026-11-19', '2026-11-20', '2026-11-21']) await writeDaily('diaryDir', date, '纸船', root)
+    let tool
+    registerRecall({ tools: { register: d => { tool = d; return d } } }, { root })
+    const hit = await tool.execute({ kind: 'diary', query: '纸船', since: '2026-11-20', until: '2026-11-20' })
+    assert.deepEqual(hit.items.map(r => r.date), ['2026-11-20'])
+    const since = new Date(2026, 10, 20).getTime()
+    const until = new Date(2026, 10, 21).getTime()
+    const ops = searchOps({
+      notes: [{ text: '纸船旧', created: new Date(since - 1).toISOString() }, { text: '纸船早', created: new Date(since).toISOString() }],
+      appointments: [{ what: '纸船晚', created: new Date(until - 1).toISOString() }, { what: '纸船新', created: new Date(until).toISOString() }],
+    }, '纸船', { since, until })
+    assert.equal(ops.length, 2)
+    assert.match(ops[0], /纸船晚/)
+    assert.match(ops[1], /纸船早/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  }
+})
+
 test('stance 同向 never 与 refused 并存后遇到反向改口时一并退场', () => {
   const belief = (id, text, since, extra = {}) => ({
     id, text, since, confidence: 0.7, status: 'active', mentions: 3, verified: 0, ...extra,

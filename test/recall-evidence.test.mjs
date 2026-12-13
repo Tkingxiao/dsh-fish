@@ -105,6 +105,14 @@ test('模糊窗口空了退回普通查询，严格窗口仍是空', () => {
   assert.deepEqual(ids(events, '昨天下午纸船'), [])
 })
 
+test('模糊日期退回时仍取 days、since 和 until 的交集', () => {
+  const events = [1000, 2000, 3000].map(ms => event(String(ms), '纸船', { ts: new Date(NOW - ms).toISOString() }))
+  const result = searchEvents(events, '几天前纸船', { now: NOW, since: NOW - 2000, until: NOW - 1000 })
+  assert.deepEqual(result.rows.map(r => r.id), ['2000'])
+  assert.equal(result.windowMissed.label, '几天前')
+  assert.deepEqual(ids(events, '几天前纸船', { days: 1, until: NOW - 86400000 }), [])
+})
+
 test('纯时间线与话题查找保持原样', () => {
   const events = [event('old', '一句话。', { topic: '雕塑' }), event('new', '又一句。', { ts: new Date(NOW - 1000).toISOString() })]
   assert.deepEqual(ids(events, ''), ['new', 'old'])
