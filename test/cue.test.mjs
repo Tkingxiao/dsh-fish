@@ -226,7 +226,8 @@ test('cleanCueInput 剥掉代码块、URL 与多行引用，防止长贴把无�
 test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃锚，群聊/外客轮不触发', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-cue-ana-'))
   try {
-    const now = Date.now()
+    // 便条和回执按本地日历计日，固定在断言当天的中午。
+    const now = new Date(2026, 11, 12, 12).getTime()
     assert.equal(ANAPHORA_CUE_RE.test('上次说的那件事怎么样了'), true)
     assert.equal(ANAPHORA_CUE_RE.test('今天天气真好'), false)
 
