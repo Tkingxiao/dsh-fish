@@ -624,7 +624,7 @@ test('启动时挂上 dsh-fish/answer：别的插件不用知道包名就能送�
   await withRoot(async (root) => {
     const listeners = new Map()
     const { ctx } = fakeCtx()
-    const seen = { ...ctx, on: (name, fn) => { listeners.set(name, fn); return () => {} }, logger: { info() {}, warn() {}, error() {} }, webServer: { register: () => () => {} }, connection: { requestRejection: () => null } }
+    const seen = { ...ctx, on: (name, fn) => { listeners.set(name, fn); return () => listeners.delete(name) }, logger: { info() {}, warn() {}, error() {} }, webServer: { register: () => () => {} }, connection: { requestRejection: () => null } }
     seen.tools = { register: () => () => {} }
     seen.get = (key) => seen[key]
     const prev = process.env.DSH_FISH_HOMES
@@ -637,6 +637,12 @@ test('启动时挂上 dsh-fish/answer：别的插件不用知道包名就能送�
       assert.equal(typeof fn, 'function')
       const ev = await appendEvent({ type: 'ask', text: '问一句', ask: { kind: 'other', options: ['可以', '这次不行'] } }, { day: 1, stage: 1, source: 'system' }, root)
       assert.deepEqual(await fn({ id: `ask:${ev.id}`, selected: ['可以'] }), { ok: true })
+      const next = await appendEvent({ type: 'ask', text: '再问一句', ask: ev.ask }, { day: 1, stage: 1, source: 'system' }, root)
+      const pending = fn({ id: `ask:${next.id}`, selected: ['可以'] })
+      h.dispose()
+      assert.equal(listeners.has('dsh-fish/answer'), false)
+      assert.equal((await pending).ok, false, '等启动时已经停用，旧回调也不能再落笔')
+      assert.equal((await readEvents(root)).events.filter(e => e.type === 'answer').length, 1)
     } finally {
       h.dispose?.()
       if (prev === undefined) delete process.env.DSH_FISH_HOMES
