@@ -199,6 +199,37 @@ test('revise 指向非规矩、带 topic「规矩」：净增一条，回执说 
   })
 })
 
+test('规矩里带着一次性说法：只提醒一句，不拦也不改写法', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const oneOff = await tool.execute({
+      type: 'utterance', text: '这次先这样，明天再说。', topic: RULE_TOPIC,
+    })
+    assert.equal(oneOff.ok, true)
+    assert.match(oneOff.note, /便条|约定/, '要提示这一次的约定另有落点')
+    assert.match(oneOff.note, /「这次」/, '要点出命中的那个词')
+
+    // 长期做法不能被误判成一次性：提醒词表宁可漏，不要把「先核对」这种规则也劝走。
+    const longTerm = await tool.execute({
+      type: 'utterance', text: '收尾的时候都要先核对一遍。', topic: RULE_TOPIC,
+    })
+    assert.equal(longTerm.ok, true)
+    assert.doesNotMatch(longTerm.note, /便条|约定/)
+
+    // 不是规矩（没标 topic），带着「这次」也不提醒。
+    const plain = await tool.execute({ type: 'utterance', text: '这次风很大。' })
+    assert.equal(plain.ok, true)
+    assert.doesNotMatch(plain.note, /便条|约定/)
+
+    const { events } = await readEvents(root)
+    const rules = rulesOf(deriveSelf(events, { growthDays: 30 }).beliefs)
+    assert.ok(rules.some((r) => r.text === '这次先这样，明天再说。'), '提醒归提醒，仍按规矩存下')
+  })
+})
+
 // ---------------------------------------------------------------- RULES.md
 
 test('规矩说明写清场合怎么写：条件放进句子，判断另起 topic', () => {
