@@ -1,0 +1,97 @@
+name: 第三方适配申请
+description: 申请接入 dsh-fish 的公开适配面（记忆后端 / 只读投影 / 素材 / 桥 / 观测）
+title: "[adapter] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先读 [第三方适配指南](https://github.com/mochi-fish/dsh-fish/blob/main/docs/第三方适配指南.md)。
+        一类适配一个 issue；不要贴 token、密钥或真实用户数据；不写事件流、不改人格。
+  - type: input
+    id: project
+    attributes:
+      label: 插件 / 项目
+      description: 名称与仓库地址
+      placeholder: 例如：MemU / https://github.com/...
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: 版本与兼容范围
+      description: 插件版本、目标 DSH 版本、profile
+      placeholder: 0.1.0 / DSH 0.3.0-rc.1 / desktop
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 适配类型
+      options:
+        - 记忆后端（fishMemory / dsh.memory-integration）
+        - 只读投影（context.projection）
+        - 素材（dshFishMaterial）
+        - IM 桥（/say、bridge.dirs、/claim）
+        - 观测只读接口（/dsh-fish/*）
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: surface
+    attributes:
+      label: 要读 / 写什么
+      description: 事件、投影、config、工具、HTTP；只读还是只追加
+    validations:
+      required: true
+  - type: textarea
+    id: optin
+    attributes:
+      label: 触发方式与默认值
+      description: 谁在什么地方开启；装了插件会不会自动生效
+    validations:
+      required: true
+  - type: textarea
+    id: contracts
+    attributes:
+      label: 依赖的公开接口与版本
+      placeholder: 例如 dsh.memory-integration v1 + projectionVersion 1
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: 失败与回退
+      description: 接口不可用、宿主版本不匹配、迁移失败时怎么办
+    validations:
+      required: true
+  - type: textarea
+    id: testing
+    attributes:
+      label: 测试与隐私边界
+      description: 独立 profile / 模拟数据？是否碰真实实例？日志怎么脱敏？
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 自检
+      options:
+        - label: 只读或只追加，不写、不改、不重排 events.jsonl
+          required: true
+        - label: 不改人格、身份、称呼与记忆边界
+          required: true
+        - label: 显式 opt-in，默认关；不按插件名或宿主版本自动开关
+          required: true
+        - label: 失败回退到 fish 原有行为，不把异常抛给宿主
+          required: true
+        - label: 注册的工具、监听、定时器都返回 disposer
+          required: true
+        - label: 有测试与文档，兼容范围已声明
+          required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他
+      description: 设计草案、时间预期、已知限制
+    validations:
+      required: false
