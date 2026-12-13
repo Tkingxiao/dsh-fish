@@ -136,5 +136,11 @@ test('save：线索开关可保存，桥接端口热更新，目录空格保留'
     assert.deepEqual(got.config.bridge.dirs, ['D:/My Bridge', 'D:/Other'])
     assert.deepEqual(calls, [{ port: 7788, source: '设置页' }])
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8')).cue.enabled, false)
+    assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8')).cue, 'judge'), false)
+    assert.deepEqual(got.config.cue, { enabled: false, judge: true, flash: true, material: true, withExternalMemory: false })
+    assert.equal((await store.save({ patch: { 'cue.judge': false, 'cue.material': false, 'cue.withExternalMemory': true } })).ok, true)
+    assert.equal((await store.save({ patch: { 'cue.enabled': true } })).ok, true)
+    assert.deepEqual((await store.get()).values.cue, { enabled: true, judge: false, flash: true, material: false, withExternalMemory: true })
+    assert.equal((await store.save({ patch: { 'cue.flash': 'false' } })).code, 400)
   } finally { fs.rmSync(root, { recursive: true, force: true }) }
 })
