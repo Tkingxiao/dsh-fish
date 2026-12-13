@@ -361,6 +361,8 @@
 
 打开 **DSH 设置 → 大肥鱼** 即可进入内置观测台（受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
 
+在「旧话提醒」里，可以分别选择聊天时提示旧话、聊天时提示未了事项、读材料时提示未了事项。总开关会保留分项选择。接入外部记忆后，旧判断默认暂停，可在这里单独开启。详见[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md)。
+
 <p align="center">
   <img src="media/settings-status.png" alt="设置 → 大肥鱼 → 状态" width="32%">
   <img src="media/settings-growth.png" alt="设置 → 大肥鱼 → 成长" width="32%">
@@ -397,7 +399,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       312 个测试文件，node --test 直接跑，全量 4475 条
+test/       312 个测试文件，node --test 直接跑，全量 4479 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
