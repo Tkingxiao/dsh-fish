@@ -55,6 +55,9 @@ test('activation failure retries after source removal without exporting an empty
     await transferMemory(options)
     const result = await recallNativePortable(root, seed.id, 'telescope', { channelId: 'owner:desk' })
     assert.match(result.text, /mem-returned/); assert.doesNotMatch(result.text, /mem-held|mem-secret/)
+    const desk = { channelId: 'owner:desk' }
+    for (const query of ['什么', '！？']) assert.equal((await recallNativePortable(root, seed.id, query, desk)).found, false)
+    assert.equal((await recallNativePortable(root, seed.id, ' ', desk)).found, true)
     assert.equal((await recallNativePortable(root, seed.id, 'telescope', { channelId: 'group:1' })).found, false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
