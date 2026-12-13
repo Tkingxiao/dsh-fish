@@ -8,7 +8,7 @@ import { appendEvent, paths, readEvents } from '../lib/store.js'
 import { loadConfig } from '../lib/settings.js'
 import { rememberHerSession, forgetHerSession } from '../lib/restrict.js'
 import { registerMemoryProvider, memoryProviderStatus, memoryContextFor, recallMemory } from '../lib/memory-provider.js'
-import { MEMORY_CAPABILITIES, DAILY_PROJECTION_VERSION, projectDailyEvent } from '@ssamurias/dsh-fish/memory'
+import { MEMORY_CAPABILITIES, DAILY_PROJECTION_VERSION, projectDailyEvent } from '../lib/memory-contract.js'
 import { nativeMemoryTransfer } from '../lib/memory-portable.js'
 
 test('日常事件投影 v1 与原生快照保留同一来源，拒绝越界内容，也不交出账本引用', async () => {
