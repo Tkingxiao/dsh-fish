@@ -826,6 +826,20 @@ test('叫醒的时间行：手动的说清谁按的，定时的说清是她自�
     wakeTimeLine(at(20, 43), { manual: false }),
     '现在是 20:43，这一次是你自己醒的。',
   )
+  // 2026-12-13（外部反馈 B8）：到点约定把她叫醒时，不能再说「你自己醒的」——
+  // 后面 appointPrompt 紧接着会写「到点了」，两句话自相矛盾。
+  assert.equal(
+    wakeTimeLine(at(20, 43), { appoint: true }),
+    '现在是 20:43。',
+  )
+  assert.ok(!wakeTimeLine(at(20, 43), { appoint: true }).includes('你自己醒的'))
+  // 2026-12-13 上线前审计：定时那条路传进来的是约定对象（dueAppointment 的返回），
+  // 不是布尔；只用 truthy 判，别写 `=== true`，否则到点约定又会说「你自己醒的」。
+  assert.equal(
+    wakeTimeLine(at(20, 43), { appoint: { id: 'a1', at: Date.now() } }),
+    '现在是 20:43。',
+    '约定对象也叫「到点」',
+  )
 })
 
 // 回归（2026-10-28 用户发来的运行日志）：22:15→23:00 每分钟一条

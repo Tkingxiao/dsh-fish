@@ -92,6 +92,20 @@ test('一条规矩都没有时，这一段整个不出现', () => {
   assert.doesNotMatch(text, /## 你自己定的规矩/)
 })
 
+test('规矩里提到人名，也不会从身份文档里消失（和 RULES.md 同源）', () => {
+  // 复现：规矩正文提到「枫哥」，people 层把它挂进 personBeliefIds；
+  // worldBeliefsOf 会把它当成「对人的判断」剔掉，但规矩段必须仍读全量 beliefs。
+  const id = 'ev_改资料前先问枫哥'
+  const m = model({
+    beliefs: [rule('改自己的资料前先问枫哥。', '2026-11-14T09:00:00.000Z', { id })],
+    peopleNames: ['枫哥'],
+    personBeliefIds: [id],
+  })
+  const text = personaLine(m, { budget: 4000 })
+  assert.match(text, /## 你自己定的规矩/)
+  assert.match(text, /改自己的资料前先问枫哥/)
+})
+
 test('规矩放最末：在「你对自己的说法」之后、「## 这次」之前', () => {
   const m = model({
     beliefs: [rule('以后所有进程按长任务来', '2026-11-14T09:00:00.000Z')],
@@ -121,7 +135,7 @@ test('超过 6 条：只摆最新 6 条，更早的折成一行并指路 her_rec
 
 // ---------------------------------------------------------------- 写入口
 
-test('立满 6 条就不再收新的；revise 不拦', async () => {
+test('立满 6 条就不再收新的；revise 换文不拦、同文不再立', async () => {
   await withRoot(async (root) => {
     const ctx = fakeCtx()
     registerCapture(ctx, { root })
@@ -144,6 +158,44 @@ test('立满 6 条就不再收新的；revise 不拦', async () => {
     // revise 指向旧的那条是换掉，不是新增，不拦。
     const revised = await tool.execute({ type: 'revise', text: '规矩 1（改）', refs: [ids[0]], verdict: 'refined', topic: RULE_TOPIC })
     assert.equal(revised.ok, true)
+    assert.equal(revised.rule, 'replaced')
+
+    // 满 6 条时，revise 指向一条**非规矩**再带 topic「规矩」会净增到第 7 条——必须拦。
+    const sneaky = await tool.execute({ type: 'revise', text: '新规矩', refs: [normal.id], verdict: 'refuted', topic: RULE_TOPIC })
+    assert.equal(sneaky.ok, false)
+    assert.match(sneaky.note, /立满规矩/)
+
+    // 再改同一条（旧 id 已 refuted）且原文和现有规矩相同：只撤不立，不能攒出重复。
+    const again = await tool.execute({ type: 'revise', text: '规矩 1（改）', refs: [ids[0]], verdict: 'refuted', topic: RULE_TOPIC })
+    assert.equal(again.ok, true)
+    assert.equal(again.rule, 'deduped')
+
+    const { events } = await readEvents(root)
+    const rules = rulesOf(deriveSelf(events, { growthDays: 30 }).beliefs)
+    assert.equal(rules.length, RULES_SHOWN)
+    assert.equal(new Set(rules.map((r) => r.text)).size, RULES_SHOWN)
+  })
+})
+
+test('revise 指向非规矩、带 topic「规矩」：净增一条，回执说 added', async () => {
+  await withRoot(async (root) => {
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+    for (let i = 0; i < RULES_SHOWN - 1; i++) {
+      await tool.execute({ type: 'utterance', text: `规矩 ${i + 1}`, topic: RULE_TOPIC })
+    }
+    const normal = await tool.execute({ type: 'utterance', text: '今天风很大。' })
+    const out = await tool.execute({
+      type: 'revise', text: '新立的规矩', refs: [normal.id], verdict: 'refuted', topic: RULE_TOPIC,
+    })
+    assert.equal(out.ok, true)
+    assert.equal(out.rule, 'added')
+
+    const { events } = await readEvents(root)
+    const rules = rulesOf(deriveSelf(events, { growthDays: 30 }).beliefs)
+    assert.equal(rules.length, RULES_SHOWN)
+    assert.ok(rules.some((r) => r.text === '新立的规矩'))
   })
 })
 

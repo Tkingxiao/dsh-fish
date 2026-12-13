@@ -297,7 +297,7 @@ test('回忆：时间到分钟，不再只有日期', () => {
     id: 'ev_1', date: '2026-11-04', clock: '18:10', ago: 0, type: 'utterance', text: '今天下雨。',
   }]
   const out = renderRecall(rows)
-  assert.match(out, /- 2026-11-04 18:10｜今天下雨。/)
+  assert.match(out, /- 2026-11-04 18:10｜你：今天下雨。/)
 })
 
 test('回忆：同一天的两句话分得出先后', () => {
@@ -332,8 +332,8 @@ test('回忆：聊天里说的要标出来，跟她自己写下的分开', () =>
     { id: 'b', date: '2026-11-04', clock: '10:10', ago: 0, type: 'utterance', text: '这是随口说的。', chatOnly: true },
   ]
   const out = renderRecall(rows)
-  assert.match(out, /- 2026-11-04 10:00｜这是我记下的。/)
-  assert.match(out, /- 2026-11-04 10:10｜这是随口说的。｜聊天里说的/)
+  assert.match(out, /- 2026-11-04 10:00｜你：这是我记下的。/)
+  assert.match(out, /- 2026-11-04 10:10｜你：这是随口说的。｜聊天里说的/)
   assert.ok(!out.includes('这是我记下的。｜聊天里说的'), '认领过的不该被标成聊天里说的')
 })
 

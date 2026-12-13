@@ -101,6 +101,38 @@ test('queueNote：最多留 50 句，旧的先被挤出去', async () => {
   }
 })
 
+test('queueNote：同 key 只留最后一条，别的 key 照留（外部反馈 B6）', async () => {
+  const root = tmp()
+  try {
+    await queueNote(root, '第一间房有人说话', { key: 'room:qq-group:1' })
+    await queueNote(root, '第一间房又有人说话', { key: 'room:qq-group:1' })
+    await queueNote(root, '第一间房第三次', { key: 'room:qq-group:1' })
+    await queueNote(root, '另一间房有人说话', { key: 'room:qq-group:2' })
+    const raw = JSON.parse(readFileSync(join(root, 'session-notes.json'), 'utf8'))
+    assert.equal(raw.notes.length, 2)
+    assert.match(raw.notes[0].text, /第三次/)
+    assert.match(raw.notes[1].text, /另一间房/)
+    assert.equal(raw.notes[0].key, 'room:qq-group:1')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('deliverQueued：同 key 去重后，书房里只出现一次「你回过了」', async () => {
+  const root = tmp()
+  try {
+    await queueNote(root, '（刚才那间房里有人跟你说话，你回过了。）', { key: 'room:qq-group:1' })
+    await queueNote(root, '（刚才那间房里有人跟你说话，你回过了。）', { key: 'room:qq-group:1' })
+    const agent = fakeAgent()
+    const r = await deliverQueued(agent, root, { home: true })
+    assert.equal(r.delivered, 1)
+    const texts = agent.written.map((w) => w.data.content[0].text)
+    assert.equal(texts.filter((t) => t.includes('你回过了')).length, 1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('deliverQueued：把排队的话补进会话，补完清空', async () => {
   const root = tmp()
   try {

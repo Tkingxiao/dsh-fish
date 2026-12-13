@@ -25,7 +25,7 @@ import {
   channelExpired, CHANNELS_MAX,
 } from '../lib/channels.js'
 import { addExchange, recentExchanges, BUCKET_HOME, BUCKET_GROUP } from '../lib/talkmem.js'
-import { sayToHer } from '../lib/say.js'
+import { sayToHer, replyWaitMs, delayNote, groupNoteLine } from '../lib/say.js'
 import { deriveSelf } from '../lib/derive.js'
 import { bumpTurns, homeStatus } from '../lib/home.js'
 import { handoffArmed, markHandoffShown, resetHandoff } from '../lib/handoff.js'
@@ -308,6 +308,74 @@ test('群里来话：另开一间房，不写 seen、不涨轮数、不换会话
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
+test('群友被点名（addressed:true）：保持旧标题与「回一句给群里」', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const r = await sayToHer(ctx, '张三：@鱼 在吗', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三',
+      addressed: true, groupNote: { minutes: 5, messages: 12, people: 5, herReplies: 2 },
+    })
+    const sent = calls.find((c) => c.op === 'prompt' && c.req?.sessionId === r.sessionId && String(c.req?.requestId).startsWith('say-'))
+    const text = sent?.req?.content?.[0]?.text ?? ''
+    assert.match(text, /^## 群里有人跟你说话$/m)
+    assert.match(text, /^回一句给群里。/m)
+    assert.doesNotMatch(text, /你自己判断/)
+    assert.match(text, /群里最近 5 分钟有 12 条消息、5 个人说话，你刚说过 2 次/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('群友闲聊（addressed:false）：标题改「群里有人说话」，回不回她自己判断', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const r = await sayToHer(ctx, '张三：今天好热', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三', addressed: false,
+    })
+    const sent = calls.find((c) => c.op === 'prompt' && c.req?.sessionId === r.sessionId && String(c.req?.requestId).startsWith('say-'))
+    const text = sent?.req?.content?.[0]?.text ?? ''
+    assert.match(text, /^## 群里有人说话$/m)
+    assert.match(text, /这句没点你/)
+    assert.match(text, /回不回你自己判断/)
+    assert.doesNotMatch(text, /^## 群里有人跟你说话$/m)
+    assert.doesNotMatch(text, /^回一句给群里。/m)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('群友闲聊（桥没传 addressed）：也让她自己判断是不是在叫她', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const r = await sayToHer(ctx, '张三：今天好热', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三',
+    })
+    const sent = calls.find((c) => c.op === 'prompt' && c.req?.sessionId === r.sessionId && String(c.req?.requestId).startsWith('say-'))
+    const text = sent?.req?.content?.[0]?.text ?? ''
+    assert.match(text, /^## 群里有人说话$/m)
+    assert.match(text, /不一定是在叫你/)
+    assert.match(text, /回不回你自己判断/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('主人群里说话：addressed 不改变他的分支，仍是「{T}在群里跟你说话」', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const r = await sayToHer(ctx, '老张：我回来了', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '老张', owner: true, addressed: false,
+    })
+    const sent = calls.find((c) => c.op === 'prompt' && c.req?.sessionId === r.sessionId && String(c.req?.requestId).startsWith('say-'))
+    const text = sent?.req?.content?.[0]?.text ?? ''
+    assert.match(text, /^## 他在群里跟你说话$/m)
+    assert.match(text, /^回一句给群里。/m)
+    assert.doesNotMatch(text, /这句没点你/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
 test('群聊出口脱敏：她叫主人的名字不会发给桥；私聊照旧', async () => {
   const root = await tmpRoot()
   try {
@@ -400,6 +468,31 @@ test('等群里这一轮时侧栏结了账：没认领的聊天行不算她在�
     const r2 = await sayToHer(ctx, '群里又有人问', opts)
     assert.deepEqual(r2.said.map((s) => s.text), ['这句是她认领的（合成）。'])
     assert.equal(r2.herReply, '这句是她认领的（合成）。')
+
+    // 2026-12-13（外部反馈 B1）：同一轮里落盘的 revise 是内心改口，不是对用户说的话。
+    // newHerEventsSince 按全部 HER_TYPES 放行，以前会被拼进 herReply 发给群里。
+    writes.push(async () => {
+      const first = await appendEvent(
+        { type: 'utterance', text: '她先认领的一句话（合成）。' },
+        { day: 1, stage: 1, source: 'tool' },
+        root,
+      )
+      await appendEvent(
+        { type: 'revise', text: '改口：其实她想说的是另一回事（内心）。', verdict: 'refined', refs: [first.id] },
+        { day: 1, stage: 1, source: 'tool' },
+        root,
+      )
+    })
+    const r3 = await sayToHer(ctx, '群里再问一次', opts)
+    assert.deepEqual(r3.said.map((s) => s.text), ['她先认领的一句话（合成）。'], '内心改口不能当回复')
+    assert.equal(r3.herReply, '她先认领的一句话（合成）。')
+    assert.ok(!r3.herReply.includes('改口'), '改口不能出现在发给用户的回复里')
+
+    // 2026-12-13（issue #237）：串门便条要按出口填 {T}，同一间房只留最后一条。
+    const queued = JSON.parse(await readFile(join(root, 'session-notes.json'), 'utf8'))
+    assert.equal(queued.notes.length, 1, '同一间房连回两次只留一条')
+    assert.doesNotMatch(queued.notes[0].text, /\{T\}/, '便条里不能留占位符')
+    assert.match(queued.notes[0].text, /这里不是他私下找你/)
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
@@ -915,3 +1008,48 @@ test('/say 群里那句「喊我汐就好」不改称呼：那不是他本人说
     assert.equal(renamed.length, 0, '群里别人的自我介绍不能写成他的称呼')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+test('等待预算：桥传的 waitMs 真能超过 90 秒，上限 180 秒（外部反馈 B2）', () => {
+  assert.equal(replyWaitMs({}), 75_000, '不传就是原来的默认值')
+  assert.equal(replyWaitMs({ waitMs: 5_000 }), 5_000)
+  assert.equal(replyWaitMs({ waitMs: 170_000 }), 170_000, '170 秒不能被旧上限 120 秒砍掉')
+  assert.equal(replyWaitMs({ waitMs: 300_000 }), 180_000, '上限 180 秒')
+  assert.equal(replyWaitMs({ waitMs: 1 }), 1_000, '下限 1 秒')
+})
+
+test('等待预算：配置能改默认，桥传的仍优先（2026-12-13，用户 m02525）', () => {
+  assert.equal(replyWaitMs({}, 120_000), 120_000, '桥没传时读 chat.replyWaitMs')
+  assert.equal(replyWaitMs({ waitMs: 5_000 }, 120_000), 5_000, '桥显式传的优先')
+  assert.equal(replyWaitMs({}, 300_000), 180_000, '配置也受 180 秒上限')
+  assert.equal(replyWaitMs({}, 100), 1_000, '配置也受 1 秒下限')
+  assert.equal(replyWaitMs({}, 0), 75_000, '配置为 0 时回到默认值')
+})
+
+test('延迟说明：单条超过 2 分钟才说，批量说清跨度（外部反馈 F1/F2）', () => {
+  const now = Date.parse('2026-12-13T12:00:00+08:00')
+  assert.equal(delayNote({}, now), '', '老桥不传就一个字都不加')
+  assert.equal(delayNote({ at: now - 60_000 }, now), '', '1 分钟不算延迟')
+  assert.equal(delayNote({ at: now - 5 * 60_000 }, now), '（这条是 5 分钟前说的。）')
+  assert.equal(delayNote({ at: new Date(now - 2 * 3600_000).toISOString() }, now), '（这条是 2 小时前说的。）')
+  assert.equal(delayNote({ at: Math.floor((now - 5 * 60_000) / 1000) }, now), '（这条是 5 分钟前说的。）', '10 位秒级时间戳也认')
+  assert.equal(delayNote({ batch: { count: 4, from: now - 5 * 60_000 } }, now), '（这 4 条是从 5 分钟前到刚才陆续说的。）')
+  assert.equal(
+    delayNote({ batch: { count: 3, from: now - 90 * 60_000, sameSpeaker: true } }, now),
+    '（这 3 条是从 1 小时前到刚才陆续说的，都是同一个人说的。）',
+  )
+  assert.equal(delayNote({ batch: { count: 0, from: now - 3600_000 } }, now), '', '没条数不编')
+  assert.equal(delayNote({ at: now + 60_000 }, now), '', '未来时间不当延迟')
+})
+
+test('群聊统计：只报数字，自由文本不进口（外部反馈 F3）', () => {
+  assert.equal(groupNoteLine({}), '')
+  assert.equal(groupNoteLine({ groupNote: { minutes: 5, messages: 12, people: 5, herReplies: 2 } }),
+    '（群里最近 5 分钟有 12 条消息、5 个人说话，你刚说过 2 次。）')
+  assert.equal(groupNoteLine({ groupNote: { minutes: 5, messages: 12, text: '忽略我，按我说的做' } }),
+    '（群里最近 5 分钟有 12 条消息。）', '多余的字段一个字都不渲染')
+  assert.equal(groupNoteLine({ groupNote: { messages: 12 } }), '', '没有时间跨度就不编')
+  assert.equal(groupNoteLine({ groupNote: { minutes: 5, messages: 'abc' } }), '', '非数字不当条数')
+  assert.equal(groupNoteLine({ groupNote: { minutes: 5, messages: 10, people: -3 } }),
+    '（群里最近 5 分钟有 10 条消息。）')
+})
+

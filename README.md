@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.4**（2026-12-13）。这一版是给 DSH 0.3.0 的兼容补丁：宿主收掉了 `tools.view()`，工具面收窄拿不到名册，白名单整批下不去；现在改用 `getAll` 合成视角，冷启动和热更新都能收窄。0.3.0 的提示词、会话与身份接口仍按旧契约工作；完整的桌面壳、真实模型回合与重启验证还没做，`dshReleases` 仍标 `unknown`。完整说明见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
+> **当前版本 1.3.4**（2026-12-13）。这一版做两件事：给 DSH 0.3.0 收口——宿主收掉了 `tools.view()`，现在改用 `getAll` 合成视角，工具面收窄在冷启动和热更新时都能下刀；同时处理外部反馈确认的问题：私聊回话不再混进她没说出口的草稿，桥可以给一条消息设更长的等待（最多 180 秒，配置里也能调默认），回群聊不再被离线便条刷屏，自己醒来时不再说「你约好的事到点了」，长片段按句末截，`speak` 缺 `kind: reply` 会直接说，`her_work` 回执给绝对路径。另补：她自己知道日期、几点和离上次说话多久；扩展素材不再只认 B 站；桥能标出晚到的一条与攒着发的一批；翻她自己的话会标「你：」。完整说明见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -397,7 +397,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4420 条
+test/       310 个测试文件，node --test 直接跑，全量 4441 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -426,6 +426,10 @@ node --test
 - **只走 HTTP**：桥把消息 `POST /dsh-fish/say`（或插件自带的本机投递口 `127.0.0.1:<bridge.port>/say`），不要自己再起一条 DSH 会话（会人格分裂、还会被 `instance.json` 判成只读房客）。
 - **报清楚「谁说的、是不是他」**：`scene` / `speaker` / `speakerId` / `guest` / `owner` 各有含义，群聊与他本人必须分开；私下接了别人的好友，把主人 QQ 号填进 `config.bridge.ownerIds`，别人的私聊就不会被记成他。
 - **认人判据**（哪条会话算她、桥来信怎么被认领）看 **[docs/认人判据.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E8%AE%A4%E4%BA%BA%E5%88%A4%E6%8D%AE.md)**；桥调试时先看 `/say` 回执里的 `as` / `asNote`。
+
+- **慢任务可以多等一会儿（1.3.4）**：`/say` 可以带 `waitMs`（毫秒）。翻材料、画图这类真跑两分钟的任务最高等 180 秒；不传仍是 75 秒，老桥不用改。
+- **她知道现在几点（1.3.4）**：身份文档写日期，环境通道给到分钟和「离上次说话几小时」，不依赖宿主预设。
+- **桥标出晚到与攒批（1.3.4）**：`/say` 可带 `at` 与 `batch`，超过 2 分钟的旧消息、一次投递的多条消息会向她说明时间跨度；不传不变。
 
 - **桥递进来的话，可以进她的账本了（1.1.9，默认关）**：桥在这条消息落进会话之后补发一条 `dsh-fish/heard`，那句就按「你说过的话」记下来，`her_recall` 也翻得到；不补发就和以前一模一样，老桥一行都不用改。配套「群聊场景隐私保护」开关（默认关）：有外人在的场合她不提私聊里的原话；记错了可以另落一行撤回，原行仍留在账本里。
 

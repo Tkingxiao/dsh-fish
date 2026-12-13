@@ -107,3 +107,23 @@ test('素材索引：只收 60 天内的，最多 30 条', () => {
   assert.ok(!m.materials.some((x) => x.key === 'BV1old411c7mD'))
   assert.ok(m.materials.every((x) => Array.isArray(x.quotes) && x.quotes.length > 0))
 })
+
+test('素材索引：非 bili 的来源也认，读成「读到」而不是「看过」（1.3.4，外部反馈 B5）', () => {
+  const text = 'mat:book:bk-1 {"t":"夜航西飞","d":"2026-11-13","q":[{"x":"人一生要飞很多次。","b":"作者"}]}'
+  const evs = [{ id: 'ev_book', type: 'meta', text, ts: iso(NOW - DAY_MS), day: 10 }]
+  const { rows } = searchEvents(evs, '夜航西飞', { now: NOW })
+  assert.equal(rows.length, 1)
+  const out = renderRecall(rows)
+  assert.match(out, /读到《夜航西飞》/)
+  assert.match(out, /里面有一句/)
+  assert.doesNotMatch(out, /看过/)
+  assert.doesNotMatch(out, /mat:book:/)
+})
+
+test('素材索引：非 bili 且没标题时说「一份材料」', () => {
+  const text = 'mat:article:a-9 {"q":[{"x":"先看数据再下结论。"}]}'
+  const evs = [{ id: 'ev_art', type: 'meta', text, ts: iso(NOW - DAY_MS), day: 10 }]
+  const { rows } = searchEvents(evs, '先看数据', { now: NOW })
+  const out = renderRecall(rows)
+  assert.match(out, /读到一份材料/)
+})

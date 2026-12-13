@@ -717,6 +717,20 @@ test('bili_speak：parentRpid 写明 kind=reply 时必填、从哪儿来；根�
   })
 })
 
+test('bili_speak：给了 parentRpid 却漏填 kind=reply 时不发新评论，报出来让她改（外部反馈 B11）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root)
+    await seedBrowse(root, 'BV1', dk)
+    const client = fakeClient()
+    // kind 缺省：以前会静默走 postComment，变成「@ 了她但没回在那条下面」。
+    const r = await speakOnce({ root, client, bvid: 'BV1', parentRpid: '222', text: '回你一句', dateKey: dk })
+    assert.equal(r.ok, false)
+    assert.match(r.note, /kind 得填 reply/)
+    assert.equal(client.calls.length, 0, '不能悄悄发成新评论')
+  })
+})
+
 test('bili_speak 关着时执行，说的话和说明对得上（都是"不方便"，不解释原因）', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
