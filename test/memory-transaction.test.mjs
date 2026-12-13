@@ -71,6 +71,7 @@ test('activation failure retries after source removal without exporting an empty
     const options = { root, from: 'external', to: 'native', source: external, target, pause: async () => {}, commit: async () => {} }
     await assert.rejects(transferMemory(options), /activation/)
     assert.equal(exists, false)
+    await assert.rejects(abandonMemoryTransfer(root), /restore is required/)
     assert.equal((await memoryTransferStatus(root)).phase, 'source-removed')
     fail = false
     await transferMemory(options)
