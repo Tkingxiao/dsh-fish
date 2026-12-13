@@ -75,6 +75,15 @@ test('稳定抽样结束后，下一轮提示仍用完整账本派生出的判�
   assert.deepEqual(lastDerived().beliefs.map(b => b.id), full.beliefs.map(b => b.id))
 })
 
+test('账本条数和最后一条相同，前面的判断变了也要重新量稳定', () => {
+  clearStabilityCache()
+  const events = ledger()
+  const opts = { now: T0 + 10 * DAY }
+  assert.equal(stability(events, opts).beliefs, 5)
+  const other = events.map((e, i) => i === events.length - 1 ? e : { ...e, type: 'voice' })
+  assert.equal(stabilityLazy(other, opts).beliefs, 1)
+})
+
 test('只追加 meta 不把稳定重新算一遍（后台记账不该让页面变慢）', () => {
   clearStabilityCache()
   const events = ledger()
