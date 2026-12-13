@@ -241,6 +241,28 @@ test('留几份：推第四份时把最老的那份删掉（只删我们的）',
   }
 })
 
+test('云端只留一份历史档时，兜底档不挤掉刚上传的历史档', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-keep-'))
+  try {
+    const now = new Date('2026-11-14T07:00:00Z')
+    await runAutoBackup(root, { now })
+    const old = '大肥鱼-自动-20260101-000000.json.enc'
+    writeFileSync(join(remote, old), 'old')
+    writeFileSync(join(remote, LATEST_NAME), 'latest')
+    const config = { cloud: { enabled: true, encrypt: false, keep: 1, targets: [FOLDER(remote)] } }
+    const result = await runCloudBackup(root, { now, config })
+    assert.equal(result.ok, true)
+    assert.equal(result.results[0].removed, 1)
+    assert.ok(existsSync(join(remote, result.name)))
+    assert.ok(!existsSync(join(remote, old)))
+    assert.equal(readFileSync(join(remote, LATEST_NAME), 'utf8'), 'latest')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
 test('同一份不重复推：上次推的就是这份，非 force 时跳过', async () => {
   const root = makeRoot()
   const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-remote-'))
