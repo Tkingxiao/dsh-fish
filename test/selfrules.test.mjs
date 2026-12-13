@@ -201,6 +201,18 @@ test('revise 指向非规矩、带 topic「规矩」：净增一条，回执说 
 
 // ---------------------------------------------------------------- RULES.md
 
+test('规矩说明写清场合怎么写：条件放进句子，判断另起 topic', () => {
+  const ctx = fakeCtx()
+  registerCapture(ctx, { root: tmpdir() })
+  const tool = ctx.regs.get('growth_commit')
+  const topic = tool.parameters.properties.topic
+  assert.match(topic.description, /句子前半句/, '要告诉她条件只能长在句子里')
+  assert.match(topic.description, /普通判断/, '要告诉她带判断的话另有落点')
+  assert.match(topic.description, /不受 6 条限制/, '另一条通道不占规矩名额')
+  assert.equal(tool.parameters.properties.when, undefined, '不新增 when 字段')
+  assert.equal(tool.parameters.properties.then, undefined, '不新增 then 字段')
+})
+
 test('RULES.md 跟着身份文档刷新：只读镜像，写明真源与上限', async () => {
   await withRoot(async (root) => {
     const ctx = fakeCtx()
