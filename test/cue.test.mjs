@@ -125,6 +125,7 @@ test('悬着的事排在前头，旧判断跟在后面，最多两条', async ()
   ]
   const model = { beliefs: [belief({ topic: '海水', text: '我更喜欢山里的水。' })] }
   try {
+    resetShown()
     resetMatchState()
     resetLoopsCache()
     await primeLoops({ root, events, model, now })
@@ -142,6 +143,76 @@ test('悬着的事排在前头，旧判断跟在后面，最多两条', async ()
     clearHuman('m1')
     resetMatchState()
     resetLoopsCache()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('三路拆开：judge / flash / material 各关各的，外部记忆默认只挡 judge', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-paths-'))
+  const now = Date.parse('2026-11-21T03:00:00.000Z')
+  const events = [
+    { id: 'ev1', type: 'utterance', ts: '2026-11-20T09:00:00.000Z', text: '为什么海水看起来是蓝色的？' },
+  ]
+  const model = { beliefs: [belief({ topic: '海水', text: '我更喜欢山里的水。' })] }
+  try {
+    resetMatchState()
+    resetLoopsCache()
+    await primeLoops({ root, events, model, now })
+    await updateConfig({ cue: { enabled: true, judge: true, flash: true, material: true } }, root)
+
+    rememberHuman('p1', '海水看起来真的是蓝的', { at: now })
+    const both = flashFor('p1', { now, model, root })
+    assert.match(both, /你之前记着/)
+    assert.match(both, /你以前说过/)
+    clearHuman('p1')
+
+    await updateConfig({ cue: { judge: false } }, root)
+    rememberHuman('p2', '海水看起来真的是蓝的', { at: now })
+    const noJudge = flashFor('p2', { now, model, root })
+    assert.match(noJudge, /你之前记着/, 'judge 关掉不影响还悬着的事')
+    assert.doesNotMatch(noJudge, /你以前说过/)
+    clearHuman('p2')
+
+    await updateConfig({ cue: { judge: true, flash: false } }, root)
+    rememberHuman('p3', '海水看起来真的是蓝的', { at: now })
+    const noFlash = flashFor('p3', { now, model, root })
+    assert.match(noFlash, /你以前说过/, 'flash 关掉不影响旧判断')
+    assert.doesNotMatch(noFlash, /你之前记着/)
+    clearHuman('p3')
+
+    // 外部记忆后端只挡 judge；悬着的事照旧。
+    await updateConfig({ memory: { backend: 'memu' }, cue: { judge: true, flash: true, material: true } }, root)
+    rememberHuman('p4', '海水看起来真的是蓝的', { at: now })
+    const ext = flashFor('p4', { now, model, root })
+    assert.match(ext, /你之前记着/)
+    assert.doesNotMatch(ext, /你以前说过/)
+    clearHuman('p4')
+
+    // 高级项显式打开后，judge 这一路保留。
+    await updateConfig({ cue: { withExternalMemory: true } }, root)
+    rememberHuman('p5', '海水看起来真的是蓝的', { at: now })
+    assert.match(flashFor('p5', { now, model, root }), /你以前说过/)
+    clearHuman('p5')
+
+    await updateConfig({ cue: { withExternalMemory: false, material: false } }, root)
+    const matOff = await materialFlash({
+      root, text: '海水看起来是蓝的，因为红光先被吸掉了。', materialId: 'bili_sub:BV1:1', now,
+    })
+    assert.equal(matOff, '')
+    await updateConfig({ cue: { material: true } }, root)
+    const matOn = await materialFlash({
+      root, text: '海水看起来是蓝的，因为红光先被吸掉了。', materialId: 'bili_sub:BV1:2', now,
+    })
+    assert.match(matOn, /这段碰到了/)
+  } finally {
+    for (const sid of ['p1', 'p2', 'p3', 'p4', 'p5']) clearHuman(sid)
+    resetShown()
+    resetMatchState()
+    resetLoopsCache()
+    await updateConfig({
+      memory: { backend: 'native' },
+      cue: { enabled: true, judge: true, flash: true, material: true, withExternalMemory: false },
+    }, root).catch(() => {})
     await rm(root, { recursive: true, force: true })
   }
 })

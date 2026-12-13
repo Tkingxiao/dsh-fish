@@ -794,7 +794,8 @@ test('帧和索引带上来源、句数、抹除标记', async () => {
 
 test('没落档的轮写 skips，只记原因不记原文；关着不写', async () => {
   const root = await tmpRoot()
-  const ts = Date.parse('2026-12-07T06:00:00+08:00')
+  // 用「现在」往前一小时，别写死日子：7 天窗口一旦跨过那个钟点，这条就假红。
+  const ts = Date.now() - 60 * 60 * 1000
   await noteArchiveSkip(root, { sessionId: 's-skip', ts, reason: 'locked' })
   await noteArchiveSkip(root, { sessionId: 's-skip', ts, reason: 'disabled' })
   const skips = await readSkips(root, { days: 7, now: ts + 1000 })
