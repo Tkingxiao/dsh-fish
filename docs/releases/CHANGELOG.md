@@ -1,5 +1,9 @@
 ## 1.3.4 — 2026-12-13
 
+- **会话列表与用量统计改增量扫描。** 会话列表不再在每个时钟 tick 重读全部历史会话：`walk()` 只处理 mtime 变化的文件，`sessionIndex` 只把新增条目合并进来，旧条目保留缓存；用量页首次打开不再先扫完整库，切走页签会停掉后台计算。前端拆成 `01-state-load` / `01-tab-load` 两块按需加载，启动只加载先要用的两块；搜索/用量页签切到才加载，历史切换的竞态用 `histShown` 的 `{days,word}` 与 seq 挡住。
+- **原生检索的时间范围和日记取回修齐。** `recallBounds` 支持 days/since/until 并按天包含边界；`searchDiary` 按 id 直取、按日期范围取；`searchOps` 按给定的范围走，不再在超出范围时回退全历史；`recallNativePortable` 的单字中文也进检索词。cue 的「灵光」改成在注入时取走，同一轮里不再被后续步骤改写。
+- **回滚快照、更新排队与云备份的事务化。** `cloudbackup` 的 run/drain 走 `mutateJson` 队列写，恢复与自动备份不会互相覆盖；回滚快照只保留自动命名，暂停中的目标不丢队列；`update` 的下载/安装排队失败会整体回滚，回滚快照不会在启动/退出时被清掉。
+- **观测台与稳定性检查按需。** `/quality` 的 `stabilityKey` 复用派生层的内容指纹（`contentKey(...).fp`），不再每次把整份事件 JSON 做 SHA256；观测台页签打开才算，切走即停。
 - **0.3.0 拿掉 `tools.view()` 之后，工具面收窄还能下刀。** 老代码从 `agent.ctx.tools.view(agent).restrictableNames/visible` 读视角；0.3.0 只剩 `getAll(scope)`。`named=false` 时 fish 把自己的工具名也交给 `restrict({ allow })`，0.3.0 的 `restrict` 只认 inherited 名字，遇到自家名字整批抛错，重试多次都下不成刀。新增 `toolsViewOf(agent)`：有 `view` 走旧路；没有就用 `getAll(agent)` 拿此刻可见名字，再用运行时 `names(agent).restrictable` 补 inherited 名册；连 `names` 都拿不到时，退回「可见名字 + 记住的旧名册 − fish 自家工具」。`visibleToolsOf`、`bucket`、守卫话术、`reconcileAgents`、`refreshFrom`、`maskForeign` 全部走这个入口；`maskForeign` 与守卫话术仍只看 `visible`，不拿 `restrictableNames` 冒充「手边有什么」。
 - **热更新放宽白名单也能补回名字。** 旧刀已经把 `getAll` 裁窄，所以用 `names(agent).restrictable` 补回被裁掉的 inherited 名字；没有 `names` 的宿主用 `rememberFromView` 记下的旧名册补。fish 自己的名字不再交给 `restrict()`。
 - **补了 0.3.0 的三条回归。** 冷启动第一拍收窄、有 `names()` 的热更新、没有 `names()` 的热更新；另把 `test/cue.test.mjs` 里按真实时钟写死 `2026-12-12` 的便条日期断言固定到该时刻，避免隔天全量红。
@@ -22,7 +26,7 @@
 - **提到人名的规矩不再从身份文档里消失。** 身份文档的规矩段改读全量判断，不再用「关于世界」那层过滤；`## 你自己定的规矩` 与 `RULES.md` 重新同源，不会出现文档里有一条、身份段里没有。
 - **翻她自己的话会标「你：」。** `her_recall` 取到 `utterance` 时在正文前加「你：」，和「听到的」「读到的」分开；只改渲染，事件流里的原话一个字不改。
 
-测试从 1.3.3 的 4417 条加到 **4441 条（+24）**；`node --test` 全绿（4441 条 / 310 个测试文件），`doc-check` 4441/310，`pack-check` 绿。
+测试从 1.3.3 的 4417 条加到 **4456 条（+39）**；`node --test` 全绿（4456 条 / 310 个测试文件），`doc-check` 4456/310，`pack-check` 绿。
 
 ## 1.3.3 — 2026-12-12
 
