@@ -153,3 +153,21 @@ test('整条链（与 scheduler 同样的拼法）：只有聊天行和想改自
   assert.equal(out, '')
   assert.equal(deskHasMaterial({ gaps: gaps.length, stale: 0, echo: false, favorite: !!fav }), false)
 })
+
+test('旧判断对账：reckon 行摆在最后，自己带「- 」与出处 id', () => {
+  const txt = deskFor({
+    gaps: [{ text: '我在想那只猫到底去过哪里', hits: 1, lastAt: NOW }],
+    reckon: { id: 'ev_RECKON', text: '- 「他那天没来」是你在 30 天前改过的。（ev_RECKON）' },
+    at: NOW,
+  })
+  assert.match(txt, /他那天没来/)
+  assert.ok(txt.trim().endsWith('（ev_RECKON）'))
+})
+
+test('只有对账一条：说「一件旧事」，不说「这几样」', () => {
+  const txt = deskFor({
+    reckon: { id: 'ev_RECKON', text: '- 「他那天没来」是你在 30 天前改过的。（ev_RECKON）' },
+    at: NOW,
+  })
+  assert.match(txt, /^桌上摊着一件旧事：/)
+})

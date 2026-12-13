@@ -14,7 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { renderRecall, registerRecall } from '../lib/recall.js'
+import { renderRecall, registerRecall, recordTagOf } from '../lib/recall.js'
 import { appendEvent } from '../lib/store.js'
 
 async function withRoot(fn) {
@@ -47,6 +47,19 @@ test('回忆：被截断的 heard 明说是摘录，没截断的不加', () => {
 test('回忆：她自己说的话带「你：」前缀（2026-12-13，外部反馈 F6）', () => {
   const txt = renderRecall([{ id: 'evt_u', type: 'utterance', date: '2026-11-20', text: '晚上比白天安静。' }])
   assert.match(txt, /你：晚上比白天安静。/)
+})
+
+test('回忆：梦带「你梦见：」与「她自己做的梦」，不冒充现实', () => {
+  const row = {
+    id: 'evt_d',
+    type: 'dream',
+    date: '2026-11-20',
+    text: '我梦见船上有盏灯',
+    recordTag: recordTagOf({ type: 'dream' }),
+  }
+  const txt = renderRecall([row])
+  assert.match(txt, /你梦见：我梦见船上有盏灯/)
+  assert.match(txt, /记法：她自己做的梦/)
 })
 
 test('回忆：withText 的原文摆在引用它那一行下面，brief 档不附', () => {

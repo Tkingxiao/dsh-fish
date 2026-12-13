@@ -67,8 +67,20 @@ test('两周前的老话题：分量随半衰掉下去（但还认得出来）',
 test('摆到桌上只有一句话，不带分数与次数', () => {
   const items = interestOf([said('我在想那只猫到底去过哪里', 1), said('我在想那只猫到底去过哪里', 2)], NOW)
   const line = renderInterest(items)
-  assert.equal(line, '你最近总说到「我在想那只猫到底去过哪里」。')
+  assert.equal(line, '你最近总回到「我在想那只猫到底去过哪里」。')
   assert.doesNotMatch(line, /\d/)
+})
+
+test('梦也是兴趣原料：梦能给她好奇心，但正文说「总回到」而不是「总说到」', () => {
+  const dream = (text, daysAgo = 1) => ({ type: 'dream', text, ts: NOW - daysAgo * DAY })
+  const items = interestOf([
+    dream('我梦见自己一直在往深处游', 2),
+    dream('我梦见自己一直在往深处游', 1),
+  ], NOW)
+  assert.equal(items.length, 1)
+  const line = renderInterest(items)
+  assert.match(line, /总回到/)
+  assert.doesNotMatch(line, /总说到/)
 })
 
 test('没有兴趣时：空串、hasInterest 为假', () => {

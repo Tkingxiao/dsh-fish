@@ -122,15 +122,21 @@ test('扩充包：有压力的卡进入 PRESSURE（疤会被端到眼前）', ()
   assert.ok(PRESSURE.has('scar_revisit'))
 })
 
-test('cardContext：梦有自己的位置，但不进兴趣 / 好奇的原料', () => {
+test('cardContext：梦能进兴趣 / 好奇的原料，但不能当证据', () => {
   const events = [
-    { type: 'dream', day: 10, text: '我梦见自己一直在往深处游' },
-    { type: 'dream', day: 10, text: '我梦见自己一直在往深处游' },
+    { type: 'dream', day: 10, text: '我梦见自己一直在往深处游', ts: at(2) },
+    { type: 'dream', day: 10, text: '我梦见自己一直在往深处游', ts: at(1) },
   ]
   const ctx = cardContext(model({ day: 10 }), events, Date.now())
   assert.match(ctx.dream.text, /深处/)
-  assert.equal(ctx.interest, null, '两条一样的梦不能算成兴趣')
-  assert.equal(ctx.question, null, '梦不能变成好奇的来源')
+  assert.match(ctx.interest.text, /深处/, '梦能算成「最近总回到」的事')
+  assert.equal(ctx.question, null, '陈述句的梦不是问题')
+
+  // 梦里的问句也算好奇：它只说明「她总问起」，不说明那件事真实发生过。
+  const q = cardContext(model({ day: 10 }), [
+    { type: 'dream', day: 10, text: '我梦见自己在问：为什么水底没有声音？', ts: at(1) },
+  ], Date.now())
+  assert.match(q.question.text, /水底/)
 
   const empty = cardContext(model({ day: 10 }), [], Date.now())
   assert.deepEqual([empty.dream, empty.interest, empty.question], [null, null, null])

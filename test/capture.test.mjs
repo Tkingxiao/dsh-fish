@@ -578,6 +578,33 @@ test('stand=hold 没有真实 refs：降成 guess 并说清，不把顺口的话
   })
 })
 
+test('stand=hold 只引用梦：降成 guess，梦不被当成发生过的事', async () => {
+  await withRoot(async (root) => {
+    const real = await appendEvent({ type: 'utterance', text: '我想去河边画船。' }, { source: 'system' }, root)
+    const dream = await appendEvent(
+      { type: 'dream', text: '我梦见你答应陪我去河边画船。', refs: [real.id] },
+      { source: 'system' },
+      root,
+    )
+
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+    const out = await tool.execute({
+      type: 'utterance',
+      text: '我认下：梦里你答应陪我去河边画船。',
+      stand: 'hold',
+      refs: [dream.id],
+    })
+    assert.equal(out.ok, true)
+    assert.match(out.note, /只指到梦/)
+
+    const { events } = await readEvents(root)
+    const e = events.find((x) => x.type === 'utterance' && x.text.includes('梦里你答应'))
+    assert.equal(e.stand, 'guess')
+  })
+})
+
 test('单会话群聊/外客轮写 growth_commit：不写 seen:，并标出 scene:group 或 scene:private+guest:true（P0）', async () => {
   await withRoot(async (root) => {
     await writeConfig(normalizeConfig({ privacy: { sharedSession: true, hideOnlyInGroup: false } }), root)
