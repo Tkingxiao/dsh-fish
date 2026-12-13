@@ -14,6 +14,8 @@ import { dateKey } from '../lib/settings.js'
 import { writeSelfDoc } from '../lib/selfdoc.js'
 import { clearWakeSection, getWakeSection } from '../lib/identity.js'
 import { logFile, logLine } from '../lib/log.js'
+import { markShown, recentlyShown, resetShown } from '../lib/shown.js'
+import { blockedCached, resetMatchState, shownToday } from '../lib/match.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-boot-'))
@@ -136,6 +138,28 @@ test('插件停用时收得干净：宿主只认 ctx.effect，定时器要停，
       globalThis.clearInterval = realClear
       globalThis.setTimeout = realSetT
       globalThis.clearTimeout = realClearT
+    }
+  })
+})
+
+test('重启后第一轮前就恢复提示去重、材料冷却和当天次数', async () => {
+  await withRoot(async (root) => {
+    const now = new Date()
+    await markShown({ root, text: '纸船漂到桥下' })
+    await appendEvent({ type: 'meta', text: `cmatch:${now.toISOString()} loop1 material1` }, { source: 'system' }, root)
+    resetShown()
+    resetMatchState()
+    const { ctx, routes } = fakeCtx()
+    const h = apply(ctx, { root })
+    try {
+      assert.ok(await waitFor(() => routes.length > 0))
+      assert.equal(recentlyShown('纸船漂到桥下'), true)
+      assert.ok(blockedCached(root).has('loop1\u0000material1'))
+      assert.equal(shownToday(), dateKey(now) === dateKey(new Date()) ? 1 : 0)
+    } finally {
+      h.dispose()
+      resetShown()
+      resetMatchState()
     }
   })
 })
