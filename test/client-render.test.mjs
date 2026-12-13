@@ -523,6 +523,34 @@ function histRoutes(held) {
   }
 }
 
+test('「找一条」：等停手期间旧请求回来，搜索仍用新词', async () => {
+  const held = { 14: gate() }
+  const app = await mount({ routes: histRoutes(held) })
+  try {
+    await app.tab('上网')
+    inputOf(app.field('找一条'), 'input').props.onChange({ target: { value: '纸船' } })
+    held[14].open()
+    await app.settle()
+    await app.advance(299)
+    assert.equal(app.gets('/history').length, 1)
+    await app.advance(1)
+    assert.equal(app.gets('/history').at(-1).path, `/history?days=14&q=${encodeURIComponent('纸船')}`)
+  } finally { app.unmount() }
+})
+
+test('「找一条」：同一天数换词失败，提示没读到并收起旧结果', async () => {
+  const app = await mount({ routes: (m, p) => p.startsWith('/history?') && p.includes('&q=')
+    ? { status: 500, body: { error: '搜索暂不可用' } } : histRoutes({})(m, p) })
+  try {
+    await app.tab('上网')
+    assert.ok(app.text().includes('14 天那份'))
+    inputOf(app.field('找一条'), 'input').props.onChange({ target: { value: '纸船' } })
+    await app.advance(300)
+    assert.ok(app.text().includes('没读到'))
+    assert.ok(!app.text().includes('14 天那份'))
+  } finally { app.unmount() }
+})
+
 test('「查多久的记录」：首屏那次晚回来，不盖掉刚选的天数', async () => {
   const held = { 14: gate() }
   const app = await mount({ routes: histRoutes(held) })

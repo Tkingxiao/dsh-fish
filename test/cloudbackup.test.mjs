@@ -241,6 +241,28 @@ test('留几份：推第四份时把最老的那份删掉（只删我们的）',
   }
 })
 
+test('云端只留一份历史档时，兜底档不挤掉刚上传的历史档', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-keep-'))
+  try {
+    const now = new Date('2026-11-14T07:00:00Z')
+    await runAutoBackup(root, { now })
+    const old = '大肥鱼-自动-20260101-000000.json.enc'
+    writeFileSync(join(remote, old), 'old')
+    writeFileSync(join(remote, LATEST_NAME), 'latest')
+    const config = { cloud: { enabled: true, encrypt: false, keep: 1, targets: [FOLDER(remote)] } }
+    const result = await runCloudBackup(root, { now, config })
+    assert.equal(result.ok, true)
+    assert.equal(result.results[0].removed, 1)
+    assert.ok(existsSync(join(remote, result.name)))
+    assert.ok(!existsSync(join(remote, old)))
+    assert.equal(readFileSync(join(remote, LATEST_NAME), 'utf8'), 'latest')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
 test('同一份不重复推：上次推的就是这份，非 force 时跳过', async () => {
   const root = makeRoot()
   const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-remote-'))
@@ -366,6 +388,26 @@ test('部分目标成功后，失败目标仍按备份文件名补送；老队�
 
 /* ───────────────────── 失败队列与退避 ───────────────────── */
 
+test('手动和定时补送同时到达，同一份到期的备份只推一次', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-overlap-'))
+  try {
+    const now = new Date('2026-11-14T08:00:00Z')
+    await runAutoBackup(root, { now })
+    const name = (await newestLocal(root)).name
+    const target = FOLDER(remote)
+    const config = { cloud: { enabled: true, encrypt: false, targets: [target] } }
+    writeFileSync(queuePath(root), JSON.stringify({ items: { [target.id]: { name, nextAt: now.toISOString() } } }))
+    const results = await Promise.all([drainQueue(root, { now, config }), drainQueue(root, { now, config })])
+    assert.deepEqual(results, [{ tried: 1, ok: 1 }, { tried: 0, ok: 0 }])
+    assert.ok(existsSync(join(remote, name)))
+    assert.deepEqual(JSON.parse(readFileSync(queuePath(root), 'utf8')).items, {})
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
 test('BACKOFF_MS 递增，最后一级不再涨', () => {
   assert.equal(BACKOFF_MS.length, 5)
   for (let i = 1; i < BACKOFF_MS.length; i++) assert.ok(BACKOFF_MS[i] > BACKOFF_MS[i - 1])
@@ -417,6 +459,31 @@ test('队列：目标真在、也到期了 —— 重试成功就清条目', asy
     assert.deepEqual(r, { tried: 1, ok: 1 })
     assert.equal(JSON.parse(readFileSync(queuePath(root), 'utf8')).items[t.id], undefined)
     assert.equal(readdirSync(remote).length, 1)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+    rmSync(remote, { recursive: true, force: true })
+  }
+})
+
+test('关闭云端备份或单个目标时暂停补送，重新开启后再送到期的那份', async () => {
+  const root = makeRoot()
+  const remote = mkdtempSync(join(tmpdir(), 'dsh-fish-paused-'))
+  try {
+    const now = new Date('2026-11-14T08:00:00Z')
+    await runAutoBackup(root, { now })
+    const name = (await newestLocal(root)).name
+    const target = FOLDER(remote)
+    const queued = JSON.stringify({ items: { [target.id]: { name, nextAt: now.toISOString() } } })
+    writeFileSync(queuePath(root), queued)
+    for (const [enabled, active] of [[false, true], [true, false]]) {
+      const config = { cloud: { enabled, encrypt: false, targets: [{ ...target, enabled: active }] } }
+      assert.deepEqual(await drainQueue(root, { config, now }), { tried: 0, ok: 0 })
+      assert.equal(readFileSync(queuePath(root), 'utf8'), queued)
+      assert.deepEqual(readdirSync(remote), [])
+    }
+    const config = { cloud: { enabled: true, encrypt: false, targets: [target] } }
+    assert.deepEqual(await drainQueue(root, { config, now }), { tried: 1, ok: 1 })
+    assert.ok(existsSync(join(remote, name)))
   } finally {
     rmSync(root, { recursive: true, force: true })
     rmSync(remote, { recursive: true, force: true })

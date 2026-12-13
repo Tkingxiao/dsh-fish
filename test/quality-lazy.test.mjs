@@ -13,6 +13,7 @@ import assert from 'node:assert/strict'
 
 import { computeStabilityPlan, stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
 import { enterLoad, leaveLoad } from '../lib/loadgate.js'
+import { deriveSelf, lastDerived } from '../lib/derive.js'
 
 const DAY = 86_400_000
 const T0 = Date.parse('2026-11-01T10:00:00.000Z')
@@ -62,6 +63,25 @@ test('stabilityLazy 第一次不等：先 pending，后台算完再给值', asyn
   assert.ok(got, '后台应该把抽样算完')
   assert.equal(got.stale, false)
   assert.ok(got.sample > 0, '算完的应该真抽过样')
+})
+
+test('稳定抽样结束后，下一轮提示仍用完整账本派生出的判断', () => {
+  clearStabilityCache()
+  const events = ledger()
+  const opts = { now: T0 + 10 * DAY }
+  const full = deriveSelf(events, opts)
+  assert.ok(stability(events, opts).sample > 0)
+  assert.equal(lastDerived().beliefCount, full.beliefCount)
+  assert.deepEqual(lastDerived().beliefs.map(b => b.id), full.beliefs.map(b => b.id))
+})
+
+test('账本条数和最后一条相同，前面的判断变了也要重新量稳定', () => {
+  clearStabilityCache()
+  const events = ledger()
+  const opts = { now: T0 + 10 * DAY }
+  assert.equal(stability(events, opts).beliefs, 5)
+  const other = events.map((e, i) => i === events.length - 1 ? e : { ...e, type: 'voice' })
+  assert.equal(stabilityLazy(other, opts).beliefs, 1)
 })
 
 test('只追加 meta 不把稳定重新算一遍（后台记账不该让页面变慢）', () => {

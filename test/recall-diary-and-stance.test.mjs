@@ -56,12 +56,40 @@ test('her_recall 传 kind="diary" 能翻到 diary/ 下的日记，不传 kind �
     assert.equal(diaryHit.found, true)
     assert.match(diaryHit.text, /2026-11-25/)
     assert.match(diaryHit.text, /周易/)
+    const byDate = await recallTool.execute({ kind: 'diary', id: '2026-11-20', query: '周易' })
+    assert.deepEqual(byDate.items.map(it => it.id), ['2026-11-20'])
+    assert.match(byDate.text, /吉他/)
+    assert.equal((await recallTool.execute({ kind: 'diary', id: 'ev_missing' })).found, false)
+    assert.equal((await recallTool.execute({ kind: 'diary', query: '？！' })).found, false)
+    assert.equal((await recallTool.execute({ kind: 'diary', query: '  ' })).items.length, 2)
 
     // 单字查询 + kind="diary"
     const singleCharHit = await recallTool.execute({ kind: 'diary', query: '雨' })
     assert.equal(singleCharHit.found, true)
     assert.match(singleCharHit.text, /2026-11-20/)
     assert.match(singleCharHit.text, /下雨/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  }
+})
+
+test('指定日期时日记、便条和约定都只返回区间内的匹配', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-recall-range-'))
+  try {
+    for (const date of ['2026-11-19', '2026-11-20', '2026-11-21']) await writeDaily('diaryDir', date, '纸船', root)
+    let tool
+    registerRecall({ tools: { register: d => { tool = d; return d } } }, { root })
+    const hit = await tool.execute({ kind: 'diary', query: '纸船', since: '2026-11-20', until: '2026-11-20' })
+    assert.deepEqual(hit.items.map(r => r.date), ['2026-11-20'])
+    const since = new Date(2026, 10, 20).getTime()
+    const until = new Date(2026, 10, 21).getTime()
+    const ops = searchOps({
+      notes: [{ text: '纸船旧', created: new Date(since - 1).toISOString() }, { text: '纸船早', created: new Date(since).toISOString() }],
+      appointments: [{ what: '纸船晚', created: new Date(until - 1).toISOString() }, { what: '纸船新', created: new Date(until).toISOString() }],
+    }, '纸船', { since, until })
+    assert.equal(ops.length, 2)
+    assert.match(ops[0], /纸船晚/)
+    assert.match(ops[1], /纸船早/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }

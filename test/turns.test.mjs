@@ -37,6 +37,11 @@ import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff 
 import { deriveSelf, NAME_SET_PREFIX } from '../lib/derive.js'
 import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
 import { listUnclaimed } from '../lib/unclaimed.js'
+import { clearHuman, flashFor } from '../lib/cue.js'
+import { resetShown, shownKey } from '../lib/shown.js'
+import { resetMatchState, shownToday } from '../lib/match.js'
+import { primeLoops, resetLoopsCache } from '../lib/loops.js'
+import { writeNotes } from '../lib/note.js'
 
 const HER_SESSION = 's-her'
 const pendingCallbacks = new Set()
@@ -217,6 +222,41 @@ test('人话读盘尚未完成时连续收到回复与两次结束：按原顺�
     release()
     await settled()
     off()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('连续两轮的提示各自结算，旧轮结束不清掉新轮命中，日上限计入本轮', async () => {
+  const root = await tmpRoot()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root, log: () => {} })
+  const texts = ['我想学航海。', '我想看雪山。']
+  const model = { beliefs: texts.map((text, i) => ({ text, topic: ['航海', '雪山'][i], status: 'active' })) }
+  try {
+    resetShown()
+    resetMatchState()
+    await writeNotes(root, [{ id: 'n1', text: '给航海图标上港口', status: 'open', created: new Date().toISOString() }])
+    await primeLoops({ root })
+    ctx.emit('session/event', session(), humanMsg('给航海图标上港口'))
+    assert.match(flashFor(HER_SESSION, { root, model }), /我想学航海/)
+    const first = ctx.emit('session/event', session(), TURN_END)
+    assert.equal(flashFor(HER_SESSION, { root, model }), '')
+    ctx.emit('session/event', session(), humanMsg('雪山'))
+    assert.match(flashFor(HER_SESSION, { root, model }), /我想看雪山/)
+    await first
+    assert.equal(shownToday(), 1)
+    const shown = async () => (await readEvents(root)).events.filter(e => e.text.startsWith('cueshown:') && e.text.includes(' belief ')).map(e => e.text.split(' ').at(-1))
+    assert.deepEqual(await shown(), [shownKey(texts[0])])
+    await ctx.emit('session/event', session(), TURN_END)
+    assert.deepEqual(await shown(), texts.map(shownKey))
+    assert.equal(shownToday(), 1)
+  } finally {
+    await settled()
+    off()
+    clearHuman(HER_SESSION)
+    resetLoopsCache()
+    resetShown()
+    resetMatchState()
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })

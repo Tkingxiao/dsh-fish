@@ -27,7 +27,7 @@ import { join } from 'node:path'
 
 import { paths, readEvents, writeConfig, pruneDiary } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
-import { deriveSelf } from '../lib/derive.js'
+import { deriveSelf, lastDerived } from '../lib/derive.js'
 import { stability, clearStabilityCache } from '../lib/quality.js'
 import { personaBudget } from '../lib/persona.js'
 import { selfDocPath, writeSelfDoc } from '../lib/selfdoc.js'
@@ -281,6 +281,18 @@ test('第 1 条：事件流没变、只改了「总共留几条自述」，状�
 })
 
 // ---------------------------------------------------------------- 判断漂移挪出首屏（issue #184）
+
+test('打开观测台各页后，供提示使用的派生结果仍按共用会话计算', async () => {
+  await withRoot(async root => {
+    await writeConfig(normalizeConfig({ privacy: { sharedSession: true } }), root)
+    const now = Date.now()
+    await writeEvents(root, [line('seed', '你不是助手。', now - DAY), line('utterance', '我喜欢夜里干活。', now)])
+    for (const path of ['/state', '/beliefs', '/quality', '/memory']) {
+      assert.equal((await call(root, path)).status, 200)
+      assert.equal(lastDerived().sharedSession, true, path)
+    }
+  })
+})
 
 test('「判断漂移」从 /state 拆到 /quality：首屏不再替它等，页签自己取', async () => {
   await withRoot(async (root) => {

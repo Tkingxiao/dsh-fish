@@ -1,14 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import fs, { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import crypto from 'node:crypto'
-import { transferMemory, memoryTransferStatus } from '../lib/memory-transaction.js'
+import { transferMemory, memoryTransferStatus, abandonMemoryTransfer, releaseMemoryTransfer } from '../lib/memory-transaction.js'
 import { nativeMemoryTransfer, recallNativePortable } from '../lib/memory-portable.js'
 import { appendEvent, readEvents } from '../lib/store.js'
 
 const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+test('迁移记录被占用时放弃和解除暂停都不能报成功，解锁后可重试', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-transfer-busy-'))
+  try {
+    const file = join(root, 'memory-transfer.json')
+    const busy = t.mock.method(fs, 'rm', async (target, ...args) => {
+      if (target === file) throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+      return rm(target, ...args)
+    })
+    const journal = { id: 'tx-busy', phase: 'prepared', from: 'native', to: 'external' }
+    await writeFile(file, JSON.stringify(journal))
+    for (const finish of [abandonMemoryTransfer, releaseMemoryTransfer]) {
+      await assert.rejects(finish(root), { code: 'EBUSY' })
+      assert.deepEqual(await memoryTransferStatus(root), journal)
+    }
+    busy.mock.restore()
+    assert.equal((await releaseMemoryTransfer(root)).phase, 'released')
+    assert.equal(await memoryTransferStatus(root), null)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test('failed target verification retains the native source; retry uses verified backup and removes only daily memory', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-transfer-'))
   try {
@@ -50,11 +71,17 @@ test('activation failure retries after source removal without exporting an empty
     const options = { root, from: 'external', to: 'native', source: external, target, pause: async () => {}, commit: async () => {} }
     await assert.rejects(transferMemory(options), /activation/)
     assert.equal(exists, false)
+    await assert.rejects(abandonMemoryTransfer(root), /restore is required/)
     assert.equal((await memoryTransferStatus(root)).phase, 'source-removed')
     fail = false
     await transferMemory(options)
     const result = await recallNativePortable(root, seed.id, 'telescope', { channelId: 'owner:desk' })
     assert.match(result.text, /mem-returned/); assert.doesNotMatch(result.text, /mem-held|mem-secret/)
+    const desk = { channelId: 'owner:desk' }
+    for (const query of ['什么', '！？']) assert.equal((await recallNativePortable(root, seed.id, query, desk)).found, false)
+    assert.equal((await recallNativePortable(root, seed.id, ' ', desk)).found, true)
+    assert.equal((await recallNativePortable(root, seed.id, 'violin', desk, false, 'mem-returned')).found, true)
+    assert.equal((await recallNativePortable(root, seed.id, '', desk, false, 'mem-held')).found, false)
     assert.equal((await recallNativePortable(root, seed.id, 'telescope', { channelId: 'group:1' })).found, false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })

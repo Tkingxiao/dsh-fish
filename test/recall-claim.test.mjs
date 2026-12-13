@@ -77,6 +77,21 @@ test('回忆：borrowed / unbacked 那两级即使传了 kind=claim 也不放行
   })
 })
 
+test('回忆：kind=claim 的时间线、关键词和编号都不混入普通对话', async () => {
+  await withRoot(async (root) => {
+    const claim = await appendEvent({ type: 'meta', text: 'claim:2026-12-04 unchecked 查过了' }, { source: 'system' }, root)
+    const chat = await appendEvent({ type: 'utterance', text: '我查过了这份清单。' }, { source: 'system' }, root)
+    const tool = recallTool(root)
+    for (const query of ['', '查过了']) {
+      const hit = await tool.execute({ kind: 'claim', query })
+      assert.deepEqual(hit.items.map(r => r.id), [claim.id])
+    }
+    assert.equal((await tool.execute({ kind: 'claim', id: chat.id })).found, false)
+    assert.equal((await tool.execute({ kind: 'claim', id: claim.id })).found, true)
+    assert.equal((await tool.execute({ id: chat.id })).found, true)
+  })
+})
+
 test('回忆：不认识的 kind 当场报错，不回「没翻到」', async () => {
   await withRoot(async (root) => {
     await appendEvent({ type: 'meta', text: 'claim:2026-12-04 unchecked 查过了' }, { source: 'system' }, root)
