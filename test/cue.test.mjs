@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn } from '../lib/cue.js'
+import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, takeFlash, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn, prepareFlash, noteFlashShown, finishFlashStep } from '../lib/cue.js'
 import { writeNotes } from '../lib/note.js'
 import { noteScene } from '../lib/shared.js'
 import { resetMatchState } from '../lib/match.js'
@@ -111,6 +111,89 @@ test('cue.enabled 关掉之后不再摆，打开又摆', async () => {
   } finally {
     clearHuman('sw')
     await updateConfig({ cue: { enabled: true } }, root).catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('外部后端和日常记忆暂停都保留成长线索，三条路径同受 cue.enabled 控制', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-backend-'))
+  const now = Date.parse('2026-11-21T03:00:00.000Z')
+  const events = [
+    { id: 'ev1', type: 'utterance', ts: '2026-11-20T09:00:00.000Z', text: '为什么海水看起来是蓝色的？' },
+  ]
+  const model = { beliefs: [belief({ topic: '海水', text: '我更喜欢山里的水。' })] }
+  try {
+    resetMatchState()
+    resetLoopsCache()
+    await primeLoops({ root, events, model, now })
+    for (const [sid, memory] of [
+      ['memu-cue', { backend: 'memu', paused: false }],
+      ['paused-cue', { backend: 'native', paused: true }],
+    ]) {
+      resetMatchState()
+      resetShown()
+      await updateConfig({ cue: { enabled: false }, memory }, root)
+      rememberHuman(sid, '海水看起来真的是蓝的', { at: now })
+      assert.equal(cueFor(sid, { now, model, root }), '')
+      assert.equal(flashFor(sid, { now, model, root }), '')
+      assert.equal(await materialFlash({ root, text: '海水看起来是蓝的，因为红光先被吸掉了。', materialId: sid, now }), '')
+      await updateConfig({ cue: { enabled: true } }, root)
+      rememberHuman(sid, '海水看起来真的是蓝的', { at: now })
+      assert.match(cueFor(sid, { now, model, root }), /我更喜欢山里的水/)
+      assert.match(flashFor(sid, { now, model, root }), /我更喜欢山里的水/)
+      assert.match(await materialFlash({ root, text: '海水看起来是蓝的，因为红光先被吸掉了。', materialId: sid, now }), /为什么海水看起来是蓝色的/)
+      clearHuman(sid)
+    }
+  } finally {
+    clearHuman('memu-cue')
+    clearHuman('paused-cue')
+    resetShown()
+    resetMatchState()
+    resetLoopsCache()
+    await updateConfig({ cue: { enabled: true }, memory: { backend: 'native', paused: false } }, root).catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('首步刷新和重试复用一次命中，正式接纳才结账，工具后和下一轮不沿用', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-refresh-'))
+  const sid = 'cue-refresh'
+  const model = { beliefs: [belief()] }
+  try {
+    resetShown()
+    openTurn(sid, 1)
+    assert.equal(flashFor(sid, { model }), '')
+    prepareFlash(sid, 1, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大/)
+    await flushFlash(sid, root)
+    assert.equal((await readEvents(root)).events.length, 0, '未提交的候选不占冷却')
+
+    openTurn(sid, 2)
+    finishFlashStep(sid, 1)
+    prepareFlash(sid, 1, '迟到的内容')
+    assert.equal(flashFor(sid, { model }), '')
+    prepareFlash(sid, 2, '叫老大')
+    const line = flashFor(sid, { model })
+    assert.match(line, /我想叫他老大/)
+    rememberHuman(sid, '叫老大')
+    noteFlashShown(sid)
+    assert.equal(flashFor(sid, { model: null }), line)
+    finishFlashStep(sid, 2)
+    rememberHuman(sid, '又说了叫老大')
+    assert.equal(flashFor(sid, { model }), '')
+    const pending = takeFlash(sid)
+    closeTurn(sid)
+    seedShown([])
+    openTurn(sid, 3)
+    prepareFlash(sid, 3, '叫老大')
+    assert.equal(flashFor(sid, { model }), '', '上一轮已展示，异步结账前冷却已生效')
+    await flushFlash(sid, root, pending)
+    assert.equal((await readEvents(root)).events.filter(e => e.text.startsWith('cueshown:')).length, 1)
+    assert.equal(flashFor(sid, { model: { beliefs: [belief({ text: '一条新判断' })] } }), '', '空命中也不重算')
+  } finally {
+    clearHuman(sid)
+    closeTurn(sid)
+    resetShown()
     await rm(root, { recursive: true, force: true })
   }
 })

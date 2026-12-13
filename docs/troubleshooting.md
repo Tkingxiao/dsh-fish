@@ -40,6 +40,14 @@ node <数据目录>/updates/recover-update.mjs --profile <profile目录> --data-
 
 端到端验证应同时检查模型实际请求中的记忆编号、`beforeMemoryStep` 对后端 `ingest` 的真实调用，以及后端保存的主人输入证据。只有后端自己的证据落盘不足以证明 fish 已摄入。原生主人输入无需先登记成桥；不要手改消息来源或把群聊标为主人桌面来绕过授权。
 
+## 工具返回后出现旧话，或第一步看不到预期线索
+
+先看每一步新提交的消息。历史里的旧话会随请求一起发出，不能只数整份请求中出现了几次。`fish:cue` 在 `runtime-context` 的 `source.sections` 里，标题为「这一句碰到的旧东西」。外部后端可同时提供日常记忆，例如 MemU 的 `plugin:dsh-memu-memory` 消息。
+
+如果首步缺线索，先检查 `cue.enabled`、会话归属、共享态和 24 小时冷却。DSH 会在首步组装后、模型请求前再次刷新上下文。[#241](https://github.com/mochi-fish/dsh-fish/pull/241) 已阻止工具后补发，但按求值次数判断也可能让首步刷新丢掉命中。现在以 `step/end` 区分步骤，首步用已获准的主人原文匹配，刷新时保留结果。可用 `node tools/check-install.mjs` 核对实际加载的副本。
+
+如果工具后新增的是 MemU 消息，先看正文有没有「回合中途补充」标记。普通召回还应检查是否收到新的真人消息，以及同一条主人输入是否被宿主和桥接方分别入队。参见 [MemU 故障排查](https://github.com/Tkingxiao/dsh-memu-memory/blob/main/docs/troubleshooting.md)。
+
 ## 升级了却没变化？先看设置页顶上那张卡（0.8.0）
 
 profile 里写 `"@ssamurias/dsh-fish": "file:D:/DSH/plugins-src/dsh-fish"` 时，pnpm 会往 `node_modules\@ssamurias\dsh-fish` 落一份**独立副本**，而 DSH 加载的就是副本。只把新版本覆盖到源目录、然后重启——跑起来的还是旧代码，界面没有报错，日志也不会多一行（新代码压根没执行）。0.8.9 之前装的 profile 里依赖键还是裸名 `dsh-fish`，那时的副本在 `node_modules\dsh-fish`；下面凡是这个路径的，老装法照旧，新装法换成 `node_modules\@ssamurias\dsh-fish`。
