@@ -487,6 +487,12 @@ test('等群里这一轮时侧栏结了账：没认领的聊天行不算她在�
     assert.deepEqual(r3.said.map((s) => s.text), ['她先认领的一句话（合成）。'], '内心改口不能当回复')
     assert.equal(r3.herReply, '她先认领的一句话（合成）。')
     assert.ok(!r3.herReply.includes('改口'), '改口不能出现在发给用户的回复里')
+
+    // 2026-12-13（issue #237）：串门便条要按出口填 {T}，同一间房只留最后一条。
+    const queued = JSON.parse(await readFile(join(root, 'session-notes.json'), 'utf8'))
+    assert.equal(queued.notes.length, 1, '同一间房连回两次只留一条')
+    assert.doesNotMatch(queued.notes[0].text, /\{T\}/, '便条里不能留占位符')
+    assert.match(queued.notes[0].text, /这里不是他私下找你/)
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 

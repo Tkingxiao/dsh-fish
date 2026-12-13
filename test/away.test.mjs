@@ -203,8 +203,8 @@ test('先记账再建会话：会话还没有 cwd 也认得出是出门，并把
     assert.equal(guarded, true, '兜底守卫也要挂上')
 
     // bind 是异步写的（钩子不能等），这里等它落盘；CI 的 node 20 上 50ms 不够，
-    // 所以轮询到条件成立为止（最多 2 秒），不在慢机器上假红。
-    const deadline = Date.now() + 2000
+    // 所以轮询到条件成立为止（最多 5 秒），不在慢机器上假红。
+    const deadline = Date.now() + 5000
     let outings = []
     do {
       await new Promise((r) => setTimeout(r, 20))
