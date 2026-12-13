@@ -39,3 +39,20 @@ test('按编号翻到群要点，要标清不是谁的原话', async () => {
     assert.match(out.text, /不是谁的原话/, '按编号翻也要像列表里那样说清来路')
   })
 })
+
+test('按编号直取也带一跳改口关系：旧句能看到被谁改，改口句能看到改的是谁', async () => {
+  await withRecall(async ({ root, tool }) => {
+    const old = await appendEvent({ type: 'utterance', text: '我不吃辣。' }, { source: 'tool' }, root)
+    const change = await appendEvent({ type: 'revise', refs: [old.id], verdict: 'refuted', text: '其实我还是不吃辣。' }, { source: 'tool' }, root)
+
+    const oldOut = await tool.execute({ id: old.id })
+    assert.equal(oldOut.found, true)
+    assert.match(oldOut.text, /后来你推翻了这句（\d{4}-\d{2}-\d{2}），改说：其实我还是不吃辣。/)
+    assert.ok(oldOut.text.includes(`（${change.id}）`), '关系行要给出线尾编号')
+
+    const changeOut = await tool.execute({ id: change.id })
+    assert.equal(changeOut.found, true)
+    assert.match(changeOut.text, /这句推翻的是（\d{4}-\d{2}-\d{2}）：我不吃辣。/)
+    assert.ok(changeOut.text.includes(`（${old.id}）`), '关系行要给出旧句编号')
+  })
+})

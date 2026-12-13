@@ -1000,13 +1000,35 @@ test('回忆：改口关系引用别人的话或聊天原话时，也说清来�
     { id: 'r5', type: 'revise', refs: ['lu'], ts: at(1), text: '评论五' },
   ]
   const txt = renderRecall(searchEvents(events, '评论', { now }).rows)
-  assert.ok(txt.includes('这句改的是：他说：你别出门了（h）'))
-  assert.ok(txt.includes('这句改的是：读到别人说：下雨别出门（v）'))
-  assert.ok(txt.includes('这句改的是：顺口一句｜聊天里说的（u）'))
+  // 2026-12-14（用户 m06566）：关系行补了日期，来源仍要说清。
+  assert.match(txt, /这句改的是（\d{4}-\d{2}-\d{2}）：他说：你别出门了（h）/)
+  assert.match(txt, /这句改的是（\d{4}-\d{2}-\d{2}）：读到别人说：下雨别出门（v）/)
+  assert.match(txt, /这句改的是（\d{4}-\d{2}-\d{2}）：顺口一句｜聊天里说的（u）/)
   // 引用的字数只算原话，来路和标记都在限额之外
   const cut = '好'.repeat(RECALL_BRIEF_SNIPPET - 1) + '…'
-  assert.ok(txt.includes(`这句改的是：他说：${cut}（lh）`))
-  assert.ok(txt.includes(`这句改的是：${cut}｜聊天里说的（lu）`))
+  assert.match(txt, new RegExp(`这句改的是（\\d{4}-\\d{2}-\\d{2}）：他说：${cut}（lh）`))
+  assert.match(txt, new RegExp(`这句改的是（\\d{4}-\\d{2}-\\d{2}）：${cut}｜聊天里说的（lu）`))
+})
+
+test('回忆：改口链跨两跳时，按最后一跳说推翻，并把两跳的日期都带上', async () => {
+  const { searchEvents, renderRecall } = await import('../lib/recall.js')
+  const now = new Date('2026-12-14T12:00:00.000Z').getTime()
+  const ev = (id, type, ts, text, extra = {}) => ({ id, type, ts: new Date(ts).toISOString(), text, ...extra })
+  const events = [
+    ev('a', 'utterance', now - 5 * DAY, '评论：我不吃辣'),
+    ev('b', 'revise', now - 3 * DAY, '评论：我现在能吃一点辣', { verdict: 'refined', refs: ['a'] }),
+    ev('c', 'revise', now - DAY, '评论：其实我还是不吃辣', { verdict: 'refuted', refs: ['b'] }),
+  ]
+  const { rows } = searchEvents(events, '评论', { now, solidIds: [] })
+  const a = rows.find((r) => r.id === 'a')
+  assert.ok(a, '旧句仍要翻得到')
+  assert.equal(a.later.id, 'c', '跨两跳要走到链尾')
+  assert.equal(a.later.verdict, 'refuted', '链尾是推翻，不能沿第一跳写成改口')
+  const txt = renderRecall(rows)
+  assert.match(txt, /后来你推翻了这句（\d{4}-\d{2}-\d{2}），改说：评论：其实我还是不吃辣（c）/)
+  const b = rows.find((r) => r.id === 'b')
+  assert.equal(b.earlier.id, 'a')
+  assert.match(txt, /这句改的是（\d{4}-\d{2}-\d{2}）：评论：我不吃辣（a）/)
 })
 
 // ------------------------------------------------- issue #23：被推翻的那句不再排第一
