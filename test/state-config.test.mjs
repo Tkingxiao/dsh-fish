@@ -176,3 +176,24 @@ test('设置页的 config：客户端读的每一个键，/state 都得给（防
     }
   })
 })
+
+async function configOf(root) {
+  const { ctx, routes } = fakeObserveCtx()
+  registerObserve(ctx, { root, version: '0.0.0-test', tenancy: { tenant: { ok: true, instanceId: 'me' } } })
+  const route = routes.find((r) => String(r.path || '').endsWith('/config'))
+  assert.ok(route, '必须有 /config 路由')
+  let status = 0
+  let body = ''
+  const res = { writeHead: (s) => { status = s }, setHeader: () => {}, end: (s) => { body = String(s ?? '') } }
+  await route.handler({ method: 'GET', url: route.path, headers: {} }, res)
+  assert.equal(status, 200, `/config 要 200，实际 ${status}`)
+  return JSON.parse(body)
+}
+
+test('设置页 /config 的 cue：旧配置只有总开关时补齐三路默认开', async () => {
+  await withRoot(async (root) => {
+    await writeConfig({ cue: { enabled: false } }, root)
+    const got = await configOf(root)
+    assert.deepEqual(got.config?.cue, { enabled: false, judge: true, flash: true, material: true, withExternalMemory: false })
+  })
+})
