@@ -531,7 +531,7 @@ test('issue #110：同一轮里重写身份文档，system prompt 那一段不�
   assert.equal(sec.text(), '第二版身份')
 })
 
-test('issue #110：轮边界才丢快照（user/message、turn/end），同轮内不动', () => {
+test('issue #110 / #251：首步先组装后落来信，轮内写盘不重发，下一轮重新读', () => {
   resetIdentityCache()
   resetTurnIdentity()
   const root = tmp()
@@ -559,20 +559,30 @@ test('issue #110：轮边界才丢快照（user/message、turn/end），同轮�
   handlers['agent/created']({ agent })
   const sec = calls[0]
 
-  // 同轮第 2 步：只有工具回执
-  handlers['session/event']({ header: { id: 'session-a' } }, { type: 'tool/result', data: {} })
+  const emit = (type, data = {}) => handlers['session/event'](agent.session, { type, data })
+  // DSH 先组装本步，再把这步用的来信和上下文写入会话。
+  emit('turn/start')
+  emit('step/start')
   assert.equal(sec.text(), '第一版身份')
+  emit('user/message', { source: { kind: 'user' } })
+  emit('user/message', { source: { kind: 'time-context' } })
 
   // 文件被重写（同一轮里发生的写盘）
   fs.writeFileSync(file, '第二版身份', 'utf8')
   const later = new Date(Date.now() + 2000)
   fs.utimesSync(file, later, later)
-  handlers['session/event']({ header: { id: 'session-a' } }, { type: 'step/start', data: {} })
+  emit('tool/result')
+  emit('step/start')
   assert.equal(sec.text(), '第一版身份', '下一步还是同一轮，不能变')
 
   // turn/end → 下一轮重新读
-  handlers['session/event']({ header: { id: 'session-a' } }, { type: 'turn/end', data: {} })
+  emit('turn/end')
   assert.equal(sec.text(), '第二版身份')
+
+  // 没有 turn/start 的接入方仍能靠来信换轮。
+  fs.writeFileSync(file, '第三版身份', 'utf8')
+  emit('user/message', { source: { kind: 'user' } })
+  assert.equal(sec.text(), '第三版身份')
 })
 
 test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不受影响', () => {
