@@ -1965,6 +1965,32 @@ test('换房 10 分钟以内，新会话用过轮也照样认回', async () => {
 // 屋子按「换下来那条」认回旧会话 → 之后他在新房间里聊了一整夜，却没有任何
 // 逻辑把家跟过去；08:03 的自动醒照着 home.json 叫回那条 383K tok 的旧对话。
 // 修法：轮换时对称记下 rotatedTo，他在那条里说话家就跟过去。
+test('两小时后才进轮换建的新房，不把上一间的 42 轮算进换房预算（#246）', async () => {
+  const root = await tmpRoot({
+    rotatedTo: 's-next', turns: 42, roomTurns: 42, hearAt: 41,
+    lastTurnAt: Date.now() - 2 * 3600_000,
+  })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, created } = fakeCtx()
+    const off = registerTurns(ctx, { root })
+    try {
+      ctx.emit('session/event', session('s-next'), humanMsg('在这里接着说'))
+      await ctx.emit('session/event', session('s-next'), TURN_END)
+      const raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
+      assert.equal(created.length, 0)
+      assert.equal(raw.sessionId, 's-next')
+      assert.equal(raw.roomTurns, 1)
+      assert.equal(raw.turns, 43)
+      assert.equal(raw.hearAt, 41)
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('轮换后他先回旧窗口、随后搬进新会话 → 屋子跟到新会话（外部反馈 2026-11-13）', async () => {
   const root = await tmpRoot()
   try {

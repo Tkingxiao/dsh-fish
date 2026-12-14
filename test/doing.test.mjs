@@ -108,6 +108,17 @@ test('消耗类一天一次：第二次拦下，产出不占额度', () => {
   assert.equal(checkDoing({ name: 'bili_watch', args: { bvid: 'BV2' }, events: withProduce, now }).ok, true)
 })
 
+test('首页推荐不按同一件冷却，仍计入日限和周限（#245）', () => {
+  const now = new Date(2026, 5, 15, 12).getTime()
+  const home = { name: 'bili_look', args: {}, now }
+  const events = [did({ key: 'bili_look', ts: now - DAY })]
+  assert.equal(checkDoing({ ...home, events }).ok, true)
+  assert.equal(checkDoing({ ...home, events, config: { proactive: { consumePerWeek: 1 } } }).code, 'week')
+  assert.equal(checkDoing({ ...home, events: [did({ key: 'bili_look', ts: now - HOUR })] }).code, 'daily')
+  const search = { ...home, args: { query: '动物园' } }
+  assert.equal(checkDoing({ ...search, events: [did({ key: 'bili_look:动物园', ts: now - DAY })] }).code, 'item')
+})
+
 test('同一件冷却三天', () => {
   const now = Date.now()
   const events = [did({ ts: now - DAY })]

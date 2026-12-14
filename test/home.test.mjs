@@ -639,6 +639,11 @@ test('记着的那条归档了，同屋还有另一条活的：认那一条，�
     const ws = sessions.get(a.wsId)
     const oldId = ws.sessionIds[0]
 
+    // 旧档可能还没有 roomTurns。归档后不能拿上一间的 turns 当成新房的轮数。
+    const file = join(paths(root).root, 'home.json')
+    const before = JSON.parse(await readFile(file, 'utf8'))
+    await writeFile(file, JSON.stringify({ ...before, turns: 42, hearAt: 41 }))
+
     // 用户归档了 home.json 指的那条；同一个工作区里另有一条（比如之前「重新搭一间」留下的）
     reg.archivedSessionIds = [oldId]
     ws.sessionIds = [oldId, 'ses-other']
@@ -651,6 +656,8 @@ test('记着的那条归档了，同屋还有另一条活的：认那一条，�
 
     const h = await homeStatus(root)
     assert.equal(h.sessionId, 'ses-other', 'home.json 要改指过去，重启后才不会又判一次')
+    const after = JSON.parse(await readFile(file, 'utf8'))
+    assert.deepEqual([after.roomTurns, after.turns, after.hearAt], [0, 42, 41])
     assert.equal(String(h.status), '', '认了新的之后不能还挂着 archived 标记')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
