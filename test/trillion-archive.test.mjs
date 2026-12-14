@@ -491,6 +491,7 @@ test('__tail__ 命中传 blockId:__tail__、超大 ref 区间钳制最新 2000 �
               { role: 'user', ref: 'm02500', text: '最新原话' },
             ],
             missing: [],
+            truncated: true,
           }))
           return
         }
@@ -510,6 +511,7 @@ test('__tail__ 命中传 blockId:__tail__、超大 ref 区间钳制最新 2000 �
       assert.equal('ref' in expandBodies[0], false)
       assert.deepEqual(expandBodies[1].ref, { start: 'm00601', end: 'm02600' })
       assert.match(res.text, /最新原话/)
+      assert.match(res.text, /原文后面还有/)
       assert.equal(res.text.includes('[Compressed conversation section]'), false)
     })
   } finally {
