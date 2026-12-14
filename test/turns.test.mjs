@@ -285,6 +285,9 @@ test('来源判据：真人 / 插件 / 上下文 / 外渠道 分得清', () => {
   assert.equal(classifyMessage({ source: { kind: 'user', rpcId: 'wechat-1234' } }), 'human')
   // 真正认不出来源的只剩没 rpcId 的 append（possess.js 的交接句）
   assert.equal(classifyMessage({ source: { kind: 'user' } }), 'unknown')
+  // 2026-12-14（用户 m01547；审计第 2 条）：她家目录不是来源声明——别的插件
+  // 往她在的会话注入裸 kind:'user' 时仍要归 unknown，不能按 cwd 当成人。
+  assert.equal(classifyMessage({ source: { kind: 'user' } }, { inHerHome: true }), 'unknown')
   // 2026-11-14（issue #136）：便条（sessionnote.js 的 appendNote）必须保留
   // kind:'user'，前端才画成用户气泡；来源靠 `fish:'note'` 认。它是插件投进去的
   // 话术，不是他来找过她——归 plugin，不涨轮数、不写 seen。
@@ -1622,6 +1625,65 @@ test('别的插件往自己的会话里塞 prompt：不算他来过（2026-11-13
   }
 })
 
+test('别的插件往她的会话里注入裸 kind:user：不算他来过、不涨轮数（2026-12-14，m01547）', async () => {
+  const root = await tmpRoot()
+  const lines = []
+  try {
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: (...a) => lines.push(a.join(' ')) })
+    try {
+      ctx.emit('session/event', session(), {
+        type: 'user/message',
+        data: {
+          id: 'm-evolve',
+          role: 'user',
+          content: [{ type: 'text', text: '【长期记忆】你认识的主人：…' }],
+          source: { kind: 'user' },
+        },
+      })
+      ctx.emit('session/event', session(), TURN_END)
+      await settled()
+
+      const { events } = await readEvents(root)
+      const seen = events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:'))
+      assert.equal(seen.length, 0, '裸 kind:user 的插件注入不是他来过')
+      assert.equal((await homeStatus(root)).turns, 0, '也不该开启一轮人话')
+      assert.ok(lines.some((l) => l.includes('认不出来源')), '要被记录成认不出来源，而不是静默丢掉')
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('他开口的时刻是宿主 event.time，不是插件写盘的时刻（2026-12-14，m01547）', async () => {
+  const root = await tmpRoot()
+  try {
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      const occurred = Date.parse('2026-12-14T01:00:00.000Z')
+      const msg = humanMsg('我刚才说的话')
+      msg.time = occurred
+      ctx.emit('session/event', session(), msg)
+      await settled()
+
+      const { events } = await readEvents(root)
+      const seen = events.find((e) => e.type === 'meta' && String(e.text).startsWith('seen:'))
+      assert.ok(seen, '人话要写一条 seen')
+      assert.equal(seen.text, `seen:${new Date(occurred).toISOString()}`)
+      assert.equal(seen.occurredAt, new Date(occurred).toISOString(), 'occurredAt 保留宿主事件时刻')
+      assert.ok(Date.parse(seen.recordedAt) > occurred, 'recordedAt 是插件处理时刻')
+      assert.ok(Date.parse(seen.ts) > occurred, 'ts 仍是写盘时间，不与发生时刻混用')
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('桥登记过的 prompt 照旧算他来过（登记表不能退化成摆设）', async () => {
   const root = await tmpRoot()
   try {
@@ -2923,7 +2985,7 @@ test('bridge.dirs 里桥直接 append 的 kind:user 也算他来过（issue #180
 
 
 
-test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m04091）', async () => {
+test('她家目录里的裸 kind:user：不填 bridge.dirs 不再当桥（2026-12-14，m01547）', async () => {
   const root = await tmpRoot()
   try {
     const { ctx } = fakeCtx()
@@ -2943,7 +3005,23 @@ test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m
       })
       await settled()
       const { events } = await readEvents(root)
-      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 1)
+      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 0,
+        '裸 kind:user 在没配置的目录里不算他来过，哪怕是她家目录')
+      assert.equal((await homeStatus(root)).turns, 0, '也不涨轮数')
+      // 显式配置成桥目录后，同形状的消息才恢复为桥来信。
+      setBridgeDirs([cwd])
+      ctx.emit('session/event', s, {
+        type: 'user/message',
+        data: {
+          id: 'hb-2',
+          role: 'user',
+          content: [{ type: 'text', text: '现在我把这个目录配成桥目录了' }],
+          source: { kind: 'user' },
+        },
+      })
+      await settled()
+      const after = await readEvents(root)
+      assert.equal(after.events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 1)
       ctx.emit('session/event', s, herMsg([{ type: 'text', text: '那就去试试。' }]))
       ctx.emit('session/event', s, TURN_END)
       await settled()
@@ -2959,13 +3037,14 @@ test('她家目录里的桥会话：不填 bridge.dirs 也认（1.1.4，用户 m
       await settled()
       assert.equal((await homeStatus(root)).turns, 1, '别处的会话不涨她的轮数')
       const un = await listUnclaimed(root)
-      assert.equal(un.length, 1)
-      assert.equal(un[0].sessionId, 's-other-bridge')
+      assert.equal(un.some((u) => u.sessionId === 's-other-bridge'), true)
     } finally {
       off()
       forgetClaimed('s-home-bridge')
+      setBridgeDirs([])
     }
   } finally {
+    setBridgeDirs([])
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
@@ -3081,4 +3160,3 @@ test('桥没声明场次、正文是群消息转述：不从他人口中认他�
     assert.equal(deriveSelf(events).name, '阿辰')
   })
 })
-

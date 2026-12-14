@@ -23,6 +23,8 @@ test('JSONL 还原：dry-run 不写，真还原后索引能查到', async () => 
   const dry = await restoreArchive(dst, { sourcePath: file, dryRun: true })
   assert.equal(dry.frames, 2)
   assert.equal(dry.written, 0)
+  assert.ok(dry.willWrite.length > 0, 'dry-run 必须列出将要写入的帧文件')
+  assert.ok(dry.willWrite.every((rel) => rel.endsWith('.jsonl')), '预演清单里都是档案帧文件')
   assert.equal(fs.existsSync(archivePaths(dst).frames), false)
   const got = await restoreArchive(dst, { sourcePath: file })
   assert.equal(got.written, 2)
