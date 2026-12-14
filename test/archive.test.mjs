@@ -699,6 +699,21 @@ test('档案里主人的原话按 role 显示，不照抄帧里的「你」', as
   const text = renderArchive(found, { ownerPronoun: '他' })
   assert.match(text, /他：主人说的这句/)
   assert.doesNotMatch(text, /你：主人说的这句/)
+
+  let archive
+  registerArchive({ tools: { register(def) { archive = def; return () => {} } } }, { root, enabled: true })
+  try {
+    const exec = { agent: { session: { id: 's-who', header: { cwd: root } } } }
+    for (const [owner, label] of [[{}, '对方'], [{ slotName: '阿树' }, '阿树'], [{ slotName: '主人' }, '主人']]) {
+      await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true }, owner }))
+      const hit = await archive.execute({ query: '这句不能显示' }, exec)
+      assert.equal(hit.total, 1)
+      assert.ok(hit.text.includes(`${label}：主人说的这句`), hit.text)
+    }
+    assert.doesNotMatch(archive.parameters.properties.identity.description, /主人/)
+  } finally {
+    disposeArchive()
+  }
 })
 
 test('关掉群聊存档后，不在 channels 里的群帧也搜不到', async () => {

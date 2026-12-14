@@ -593,14 +593,14 @@ test('4,000 帧有界线性扫描、超 200 帧全量跨天统计及常用词/�
   })
 })
 
-test('只配 owner.pronoun=「她」且无 slotName 时，主人称呼退回「主人」而非「她」或「他」', async () => {
+test('owner.pronoun=「她」时，无称呼的档案用「对方」区分她自己，明选「主人」则保留', async () => {
   await withRoot(async (root) => {
     const state = await mkdtemp(join(tmpdir(), 'dsh-fish-pronoun-only-'))
     const oldHome = process.env.TRILLION_HOME
     try {
       await writeFile(join(root, 'config.json'), JSON.stringify({
         archive: { enabled: true, provider: 'native' },
-        owner: { pronoun: '她' },
+        owner: { pronoun: '她', slotName: '主人' },
       }), 'utf8')
       await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'room-p' }), 'utf8')
       await appendFrame(root, {
@@ -616,10 +616,15 @@ test('只配 owner.pronoun=「她」且无 slotName 时，主人称呼退回「�
       assert.equal(agg.timeline[0].speaker, '主人')
       assert.match(agg.timeline[0].excerpt, /^主人：/)
 
-      // 切换至 trillion：远端搜索、展开与聚合也必须把 owner 标为「主人」，self 标为「她」
+      await writeFile(join(root, 'config.json'), JSON.stringify({ owner: { pronoun: '她' } }), 'utf8')
+      const neutral = await aggregateFrames(root, { mode: 'timeline', query: '赤道仪' })
+      assert.equal(neutral.timeline[0].speaker, '对方')
+      assert.match(neutral.timeline[0].excerpt, /^对方：/)
+
+      // 切换至 trillion：远端搜索、展开与聚合也要区分双方。
       await writeFile(join(root, 'config.json'), JSON.stringify({
         archive: { enabled: true, provider: 'trillion', includeGroup: false },
-        owner: { pronoun: '她' },
+        owner: { pronoun: '她', slotName: '主人' },
       }), 'utf8')
       await withServer((req, res) => {
         if (req.url === '/__trillion/v1/history/search') {
@@ -686,6 +691,17 @@ test('只配 owner.pronoun=「她」且无 slotName 时，主人称呼退回「�
         assert.equal(aRes.ok, true)
         assert.match(aRes.text, /2026-12-08 · 主人 · 近期未折 \[m00001\] 校准赤道仪/)
         assert.match(aRes.text, /2026-12-08 · 她 · 近期未折 \[m00002\] 记下了/)
+
+        await writeFile(join(root, 'config.json'), JSON.stringify({
+          archive: { enabled: true, provider: 'trillion', includeGroup: false },
+          owner: { pronoun: '她' },
+        }), 'utf8')
+        const unlabelled = await ctx.get('her_archive').execute({ query: '赤道仪' }, exec)
+        assert.match(unlabelled.text, /\[m00001\] 对方：校准赤道仪/)
+        assert.match(unlabelled.text, /\[m00002\] 她：记下了/)
+        const timeline = await ctx.get('her_archive').execute({ query: '赤道仪', aggregate: 'timeline' }, exec)
+        assert.match(timeline.text, /2026-12-08 · 对方 · 近期未折 \[m00001\] 校准赤道仪/)
+        assert.match(timeline.text, /2026-12-08 · 她 · 近期未折 \[m00002\] 记下了/)
       })
     } finally {
       if (oldHome === undefined) delete process.env.TRILLION_HOME

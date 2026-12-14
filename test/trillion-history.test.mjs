@@ -223,7 +223,9 @@ test('formatExpandedMessages：R6 剥除 acp/路由头/user_message 信封/im_se
   assert.equal(out.includes('im_send'), false)
   assert.equal(out.includes('[Compressed conversation section]'), false)
 
-  // 未配 slotName 时，owner 信封映射到「主人」
+  // 只在明确传入这个称呼时使用它。没有配置时，来信不替双方决定称呼。
+  const wrapped = '<user_message nickname="小明" qq="10000012">晚上好</user_message>'
+  assert.equal(formatExpandedMessages([{ role: 'user', text: wrapped }]), '对方：晚上好')
   const noSlot = formatExpandedMessages([
     {
       role: 'user',

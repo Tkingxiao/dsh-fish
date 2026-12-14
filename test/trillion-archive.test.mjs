@@ -142,6 +142,8 @@ test('her_archive 在 provider=trillion 时走远端，按「你」降级并展�
       assert.equal(hit.total, 1)
       assert.match(hit.text, /安灵雨来过/)
       assert.match(hit.text, /她：嗯/)
+      assert.match(hit.text, /对方：安灵雨来过/)
+      assert.doesNotMatch(hit.text, /主人/)
       assert.match(hit.text, /不是她|只分/)
       assert.equal(hit.text.includes('原文命中'), false)
       assert.equal(searchBody.includeUndated, true)
