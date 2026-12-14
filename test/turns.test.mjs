@@ -178,6 +178,8 @@ function herMsg(blocks, extra = {}) {
 // 全量跑时这个文件会和别的测试文件并行，CPU 一挤，3 秒就不够了
 // （2026-10-28 全量回归里偶发超时，单跑必过）。放宽到 15 秒，只在真卡住时才失败。
 async function waitFor(fn, timeout = 15000) {
+  // 先让已投递的事件结账。轮数会比交接页的清理先落盘，不能拿前者当整轮结束。
+  await Promise.all(pendingCallbacks)
   const t0 = Date.now()
   for (;;) {
     const v = await fn()
