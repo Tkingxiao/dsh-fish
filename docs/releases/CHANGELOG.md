@@ -1,3 +1,21 @@
+## 1.3.5 — 2026-12-14
+
+- **规矩说明补上「场合怎么写」（issue #239）。** growth_commit 的 topic 说明讲清：只在某类场合算的条件写进句子前半句（「收尾的时候，…」）；讲场合、要判断、没法照着抄的，不必占「规矩」6 个名额，另起一个 topic 当普通判断。纯说明改动：不迁移已立规矩，6 条上限、revise 换法与渲染顺序不变。
+- **规矩带一次性说法时回执只提醒一句。** 命中「这次」「明天」这类词时只在回执点出命中的词，说明更像便条或约定；不改写法、不拒收、不迁移老规矩（2026-12-14，用户 m05295）。
+- **旧话提醒拆成三路。** cue.enabled 总开关拆为 judge / flash / material 三路；老配置只有总开关时三路跟总闸，子键未显式写过不落盘；外部记忆后端默认只关 judge，新增高级项 withExternalMemory 显式放开；/config 回填生效的 cuePreferences（旧配置三路不再显示为关）；设置页分组成组，客户端分片与 lib/client.js 同步重建。测试 4473→4475。
+- **cue 每轮只摆一次并整合 PR #240。** 工具返回后的收尾步不再补「## 这一句碰到的旧东西」：以首步为准（prepareFlash 保留预处理前的首步主人原文），工具续步不追加；同一来路整条判断已经可见时不重复提示也不计冷却（shown.js reserveShown/admitted）；turn 结束 finishFlashStep，runtime-context 片段不触发提醒；turn/start 开闸（openTurn/closeTurn/flashGate）。
+- **身份文档里的判断和规矩带状态（投影标注）。** 判断段首「现在都作数」、被打脸段首「以前的说法，现在不按它来」、规矩带「MM-DD 立的」、段尾「现在还作数」；只改渲染，不改事件结构；字数上限与退让顺序见 docs/投影标注设计.md（2026-12-14，用户 m06665）。
+- **翻旧判断不丢来龙去脉。** recall.js 关系行带日期；跨两次改口按最后一跳 verdict 说明修正或推翻；按 id 直取附一跳关系（2026-12-14，用户 m06566）。
+- **梦的处理与旧判断对账。** her_recall 翻到 dream 前加「你梦见」，记法写「她自己做的梦」；兴趣与好奇把梦算作「最近总回到的事」但不进判断、不进「他最近说过」；stand=hold 只引梦时降 guess；桌面加旧判断对账（改口带新旧原话，久未提只写时间；一次一条、七天不重复，刚改完不满二十一天不摆）；新增只读 scripts/stats.mjs。
+- **首次唤醒前装好工具（PR #247）。** 等 trillion-context/tools-ready 后再 wakeIfBlank；turn/start 时 recheckToolRestrict 只补即将开口会话；晚到的授权工具逐会话补齐。
+- **长回忆预览与自述引文过滤（PR #247）。** 预览保留开头与命中词、标省略、防代理对截断；derive 的 narrativeText 只把明确自述以外的引文（字幕/旁白/台词/弹幕/你说）剥掉，原文不删。
+- **换房计数与首页推荐（#245、#246）。** adoptLiveSession/adoptTalkSession 把 roomTurns 归零；doing 的 bili_look 空参数只跳过同件冷却，日/周总量仍限。
+- **PR #244：cue 匹配/渲染拆分，原生与外部记忆共用只读日常事件视图。** 新增 lib/cue-render.js、lib/memory-projection.js（DAILY_VIEW_VERSION = 1，只读、深冻结，非书房/外客/带 speakerId 的事件不入视图）；cue.js 只留匹配；仅预览不登记命中、不吃冷却。
+- **只读投影 v1。** 新增 lib/projection.js（PROJECTION_VERSION = 1）：每轮组装出的 fish 系统段与处境段（身份、处境、交接、旧话提醒、时间、目录、规矩）存一份，深冻结，只在内存里活一轮；memory-provider 在会话上下文里交给外部后端；只读，改不了提示词。
+- **第三方只读适配入口。** 新增 lib/capabilities.js 与包入口 @ssamurias/dsh-fish/adapters（archiveSource / materialSource / observeRoute 三类只读登记，返回 dispose；可写声明、重复 id、坏路径当场拒绝）；观测站提供 fishAdapters 服务，/dsh-fish/schema 输出能力表，/ext/<id> 挂只读扩展路由并带 schemaVersion: 1；档案原文来源可被 her_archive 只读检索，素材来源自动并入 allSources；新增 docs/第三方适配指南.md 与 .github/ISSUE_TEMPLATE/adapter_request.yml，补文档入口；版本号 1.3.4→1.3.5，四个基线文件 4503/314。
+- **旧对话展开分清来信、拟稿与工具回执（PR #250）。** trillion-history.js 的 extractImSendText(raw, role) 对工具纯文字回执脱敏地址；按角色定 who，来信前缀含「她/工具」不命中，拟稿标〔拟发，未核实发出〕；archive.js 透传 truncated。
+
+测试从 1.3.4 的 4456 条加到 **4503 条（+47）**；`node --test` 全绿（4503 条 / 314 个测试文件），`doc-check` 4503/314，`pack-check` 绿。
 ## 1.3.4 — 2026-12-13
 
 - **会话列表与用量统计改增量扫描。** 会话列表不再在每个时钟 tick 重读全部历史会话：`walk()` 只处理 mtime 变化的文件，`sessionIndex` 只把新增条目合并进来，旧条目保留缓存；用量页首次打开不再先扫完整库，切走页签会停掉后台计算。前端拆成 `01-state-load` / `01-tab-load` 两块按需加载，启动只加载先要用的两块；搜索/用量页签切到才加载，历史切换的竞态用 `histShown` 的 `{days,word}` 与 seq 挡住。
