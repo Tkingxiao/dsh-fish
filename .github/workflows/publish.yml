@@ -1,0 +1,62 @@
+name: publish
+
+# 发布只由 tag 触发；npm 侧已配置 Trusted Publisher（OIDC），
+# 仓库 mochi-fish/dsh-fish、工作流 publish.yml，不需要 npm token secret。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      # Trusted Publishing 要求 npm CLI >= 11.5.1；runner 自带版本可能偏旧。
+      - name: 升级 npm
+        run: npm install -g npm@latest
+      - name: 打印工具版本
+        run: node --version && npm --version
+      - name: 校验 tag 与 package.json 版本一致
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "::error::tag $GITHUB_REF_NAME 与 package.json 版本 $pkg 不一致"
+            exit 1
+          fi
+      - name: 核对客户端分片拼接一致性
+        run: node scripts/build-client.mjs --check
+
+      - name: 核对星图模板生成结果
+        run: node scripts/build-map-html.mjs --check
+
+      - name: 核对文档里的基线数字
+        run: node .github/doc-check.mjs
+
+      - name: 核对 npm pack 的内容
+        run: node .github/pack-check.mjs
+
+      - name: 跑静态类型检查（零安装污染）
+        run: npx --yes -p typescript@5.8.3 tsc -p jsconfig.json --noEmit
+
+      - name: 跑测试
+        run: npm test
+
+      - name: 发布到 npm（OIDC 可信发布）
+        run: npm publish --access public --provenance --registry=https://registry.npmjs.org/
