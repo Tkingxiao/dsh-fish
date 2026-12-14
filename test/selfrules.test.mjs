@@ -120,6 +120,13 @@ test('规矩放最末：在「你对自己的说法」之后、「## 这次」�
   assert.match(text, /和眼前的事对得上就按它来/)
 })
 
+test('规矩带立下的月日，段尾说明现在还作数', () => {
+  const text = renderRulesSection(rulesOf([rule('别乱花钱。', '2026-12-01T12:00:00.000Z')]))
+  assert.match(text, /- 别乱花钱。（12-01 立的）/)
+  assert.match(text, /这些是你自己定的，现在还作数/)
+  assert.doesNotMatch(text, /12-01 立的）.*12-01 立的）/, '每条只写一次日期')
+})
+
 test('超过 6 条：只摆最新 6 条，更早的折成一行并指路 her_recall', () => {
   const beliefs = Array.from({ length: 8 }, (_, i) =>
     rule(`第 ${i + 1} 条规矩`, `2026-11-${String(10 + i).padStart(2, '0')}T09:00:00.000Z`),

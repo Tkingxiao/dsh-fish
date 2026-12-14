@@ -146,6 +146,27 @@ test('段内阶梯：一条放不下时留指针，不是整段消失', () => {
   }
 })
 
+test('判断段与打脸段写明状态：现在作数 / 以前的说法', () => {
+  const m = model({
+    beliefs: [
+      { id: 'b1', text: '下雨天别出门。', since: '2026-11-01T00:00:00.000Z', mentions: 2, verified: 0, status: 'active' },
+    ],
+    solid: [
+      { id: 's1', text: '我不喜欢被催。', since: '2026-11-01T00:00:00.000Z', mentions: 5, verified: 0, status: 'active' },
+    ],
+    refuted: [
+      { oldId: 'o1', oldText: '我不吃辣。', newText: '其实我吃辣。', at: '2026-11-20T00:00:00.000Z', oldAt: '2026-11-01T00:00:00.000Z' },
+    ],
+  })
+  const secs = buildSections(m, { shown: 3 })
+  const beliefs = secs.find((s) => s.text.startsWith('## 你自己说过的话'))
+  assert.match(beliefs.text, /下面这些现在都作数；括号里是当初说下的日子。/)
+  const solid = secs.find((s) => s.text.startsWith('## 你反复想起过的事'))
+  assert.match(solid.text, /下面这些现在都作数/)
+  const refuted = secs.find((s) => s.text.startsWith('## 你被打脸过'))
+  assert.match(refuted.text, /这些是你以前的说法，现在不按它来。/)
+})
+
 test('固化段自带两级退路：先一条，再一句指针', () => {
   const m = model({
     solid: [{ id: 's1', text: '我不喜欢被催。', since: '2026-11-01T00:00:00.000Z', mentions: 5, verified: 0, status: 'active' }],
