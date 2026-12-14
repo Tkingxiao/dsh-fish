@@ -47,7 +47,7 @@ const mock = createServer(async (req, res) => {
     const wantsTool = body.messages?.some(message => message.role === 'user' && JSON.stringify(message.content).includes(syntheticPrompt))
     const toolDone = body.messages?.some(message => message.role === 'tool'
       && message.tool_call_id === 'fish-probe-call' && JSON.stringify(message.content).includes(syntheticNote))
-    const tool = wantsTool && !toolDone
+    const tool = wantsTool && !toolDone && tools.includes('her_note')
     requests.push({ tools, wantsTool, toolDone, identity: JSON.stringify(body.messages).includes('你是谁') })
     const chunk = (delta, finish_reason = null) => ({ id: 'fish-mock', object: 'chat.completion.chunk',
       created: 1, model: 'fish-mock', choices: [{ index: 0, delta, finish_reason }] })
@@ -187,13 +187,15 @@ try {
   check('environment setting saved and read back from HTTP and disk')
   await waitFor(async () => { try { return (await readJson(join(fishRoot, 'home.json'))).sessionId } catch { return null } }, running)
   const room = await readJson(join(fishRoot, 'home.json'))
+  const wake = await waitFor(() => requests[0], running)
+  assert.ok(wake.tools.includes('her_note') && wake.tools.includes('growth_commit'), 'fresh home must see its own tools on wake')
   const result = await json(origin, cookie, '/dsh-fish/say', { text: syntheticPrompt })
   await writeFile(join(evidence, 'say-result.json'), JSON.stringify(result, null, 2))
   assert.equal(result.ok, true)
+  await waitFor(() => requests.some(request => request.wantsTool && request.toolDone), running)
   const notes = await readJson(join(fishRoot, 'notes.json'))
   assert.ok(JSON.stringify(notes).includes(syntheticNote), 'model tool execution must persist the synthetic note')
   assert.ok(requests.some(request => request.wantsTool && request.tools.includes('her_note')))
-  assert.ok(requests.some(request => request.wantsTool && request.toolDone))
   assert.ok(requests.filter(request => request.wantsTool).every(request => request.identity))
   check('real Agent request includes identity and tool schema, executes her_note and receives its result')
   const trend = await json(origin, cookie, '/dsh-fish/session-pressure?trend=' + encodeURIComponent(room.sessionId))

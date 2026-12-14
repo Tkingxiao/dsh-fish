@@ -29,7 +29,7 @@ import {
   TURN_TEXT_MAX,
 } from '../lib/turns.js'
 import { homeStatus } from '../lib/home.js'
-import { appendEvent, readEvents, writeAtomic, paths } from '../lib/store.js'
+import { appendEvent, readEvents, writeAtomic, paths, mutateJson } from '../lib/store.js'
 import { recentExchanges } from '../lib/talkmem.js'
 import { saveChannel } from '../lib/channels.js'
 import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identity.js'
@@ -178,6 +178,8 @@ function herMsg(blocks, extra = {}) {
 // 全量跑时这个文件会和别的测试文件并行，CPU 一挤，3 秒就不够了
 // （2026-10-28 全量回归里偶发超时，单跑必过）。放宽到 15 秒，只在真卡住时才失败。
 async function waitFor(fn, timeout = 15000) {
+  // 先让已投递的事件结账。轮数会比交接页的清理先落盘，不能拿前者当整轮结束。
+  await Promise.all(pendingCallbacks)
   const t0 = Date.now()
   for (;;) {
     const v = await fn()
@@ -1715,22 +1717,17 @@ test('换会话之后要叫醒新会话，不然人看不见它（issue #14 第�
   try {
     await writeCfg(root, { chat: { rotateAfter: 1 } })
     const { ctx, prompted } = fakeCtx()
-    const off = registerTurns(ctx, { root })
+    const logs = []
+    const off = registerTurns(ctx, { root, log: (...args) => logs.push(args.join(' ')) })
     try {
       ctx.emit('session/event', session(), humanMsg('聊满一轮了'))
-      ctx.emit('session/event', session(), TURN_END)
-
-      // 轮换本身先落地
-      await waitFor(async () => {
-        const st = await homeStatus(root)
-        return st.sessionId && st.sessionId !== HER_SESSION ? st : null
-      })
-      // 然后是叫醒：宿主的 prompt 得真发出去，且记进 wokeFor（一条会话只叫一次）
-      const saved = await waitFor(async () => {
-        const raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
-        return raw.wokeFor === 's-new-1' ? raw : null
-      })
-      assert.equal(saved.wokeFor, 's-new-1')
+      // 结束事件排在消息之后，等它结完账再读，避免在换房写盘时轮询 home.json。
+      await ctx.emit('session/event', session(), TURN_END)
+      // 假宿主已接收 prompt，但 markWoke 在独立的文件队列里，读也排在它后面。
+      const file = join(paths(root).root, 'home.json')
+      const saved = JSON.parse(await mutateJson(file, () => readFile(file, 'utf8')))
+      assert.equal(saved.sessionId, 's-new-1', logs.join('\n'))
+      assert.equal(saved.wokeFor, 's-new-1', logs.join('\n'))
       // 2026-11-15（用户 m02909）：`carry-ask-`（问她留不留一句话给下一个房间）
       // 已经删了。换房之后只该发出这一条叫醒。
       assert.equal(prompted.length, 1, '换房只发叫醒这一条')
@@ -1990,16 +1987,15 @@ test('轮换后他先回旧窗口、随后搬进新会话 → 屋子跟到新会
       ),
     )
     const { ctx } = fakeCtx()
-    const off = registerTurns(ctx, { root, log: () => {} })
+    const logs = []
+    const off = registerTurns(ctx, { root, log: (...args) => logs.push(args.join(' ')) })
     try {
-      // 第一步：换房 12 秒后他还在旧窗口里说了一句（这一步是设计如此：认回旧会话）
+      // 第一步：换房后他还在旧窗口里说了一句（这一步是设计如此：认回旧会话）
       ctx.emit('session/event', session(HER_SESSION), humanMsg('下一个试试'))
-      ctx.emit('session/event', session(HER_SESSION), TURN_END)
-      const back = await waitFor(async () => {
-        const st = await homeStatus(root)
-        return st.sessionId === HER_SESSION && st.turns > 0 ? st : null
-      })
-      assert.equal(back.turns, 1)
+      await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      const back = await homeStatus(root)
+      assert.equal(back.sessionId, HER_SESSION, logs.join('\n'))
+      assert.equal(back.turns, 1, logs.join('\n'))
       let raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
       assert.equal(raw.rotatedFrom, undefined, '认回旧窗口后不再记着它')
       assert.equal(raw.rotatedTo, 's-new-1', 'rotatedTo 要留着——他可能还会搬过去')
@@ -2008,11 +2004,9 @@ test('轮换后他先回旧窗口、随后搬进新会话 → 屋子跟到新会
 
       // 第二步：他换到轮换建出来的新房间里说话（真机上这段聊了一整夜）
       ctx.emit('session/event', session('s-new-1'), humanMsg('我换到新房间了'))
-      ctx.emit('session/event', session('s-new-1'), TURN_END)
-      const moved = await waitFor(async () => {
-        const st = await homeStatus(root)
-        return st.sessionId === 's-new-1' && st.turns > 1 ? st : null
-      })
+      await ctx.emit('session/event', session('s-new-1'), TURN_END)
+      const moved = await homeStatus(root)
+      assert.equal(moved.sessionId, 's-new-1', logs.join('\n'))
       assert.equal(moved.turns, 2, '轮数接着数，不清零、也不白送')
       raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
       assert.equal(raw.sessionId, 's-new-1')
