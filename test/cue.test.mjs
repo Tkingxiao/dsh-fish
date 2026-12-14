@@ -4,7 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, takeFlash, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn } from '../lib/cue.js'
+import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, takeFlash, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn, prepareFlash, noteFlashShown, finishFlashStep } from '../lib/cue.js'
+import { beginTurn, recordSections } from '../lib/projection.js'
+import { beliefOrigin } from '../lib/persona.js'
 import { writeNotes } from '../lib/note.js'
 import { noteScene } from '../lib/shared.js'
 import { resetMatchState, shownToday } from '../lib/match.js'
@@ -78,10 +80,14 @@ test('这一轮的 cue 在 clear 之后不再留着', () => {
 test('turn/end 丢了也有兜底：15 分钟后不再摆上一句', () => {
   const model = { beliefs: [belief()] }
   const t0 = Date.parse(SINCE) + 1000
+  openTurn('ttl', 1)
   rememberHuman('ttl', '叫老大', { at: t0 })
   assert.match(cueFor('ttl', { now: t0 + 1000, model }), /你以前说过/)
+  assert.match(flashFor('ttl', { now: t0 + 1000, model }), /你以前说过/)
+  assert.equal(flashFor('ttl', { now: t0 + CUE_TTL_MS + 1, model }), '')
   assert.equal(cueFor('ttl', { now: t0 + CUE_TTL_MS + 1, model }), '')
   clearHuman('ttl')
+  closeTurn('ttl')
 })
 
 test('换个说法也碰得上：topic 的近义词算 0.7', () => {
@@ -111,6 +117,72 @@ test('cue.enabled 关掉之后不再摆，打开又摆', async () => {
   } finally {
     clearHuman('sw')
     await updateConfig({ cue: { enabled: true } }, root).catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('首步只省掉同轮身份段中已有的整条判断，保留来路不同的旧话', () => {
+  const sid = 'cue-already-visible'
+  const b = belief()
+  const model = { beliefs: [b] }
+  const line = `- ${b.text}${beliefOrigin(b)}`
+  try {
+    beginTurn(sid)
+    openTurn(sid, 1)
+    recordSections(sid, [{ name: 'fish:beliefs', text: '## 你自己说过的话\n' + line }])
+    prepareFlash(sid, 1, '叫老大')
+    assert.equal(flashFor(sid, { model }), '')
+    assert.equal(takeFlash(sid).cue, undefined)
+    beginTurn(sid)
+    openTurn(sid, 2)
+    recordSections(sid, [{ name: 'fish:beliefs', text: line.replace('）', ' 改的口）') }])
+    prepareFlash(sid, 2, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大/)
+  } finally {
+    closeTurn(sid)
+    clearHuman(sid)
+  }
+})
+
+test('首步刷新和重试复用一次命中，正式接纳才结账，工具后和下一轮不沿用', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-refresh-'))
+  const sid = 'cue-refresh'
+  const model = { beliefs: [belief()] }
+  try {
+    resetShown()
+    openTurn(sid, 1)
+    assert.equal(flashFor(sid, { model }), '')
+    prepareFlash(sid, 1, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大/)
+    await flushFlash(sid, root)
+    assert.equal((await readEvents(root)).events.length, 0, '未提交的候选不占冷却')
+
+    openTurn(sid, 2)
+    finishFlashStep(sid, 1)
+    prepareFlash(sid, 1, '迟到的内容')
+    assert.equal(flashFor(sid, { model }), '')
+    prepareFlash(sid, 2, '叫老大')
+    const line = flashFor(sid, { model })
+    assert.match(line, /我想叫他老大/)
+    rememberHuman(sid, '叫老大')
+    noteFlashShown(sid)
+    assert.equal(flashFor(sid, { model: null }), line)
+    finishFlashStep(sid, 2)
+    rememberHuman(sid, '又说了叫老大')
+    assert.equal(flashFor(sid, { model }), '')
+    const pending = takeFlash(sid)
+    closeTurn(sid)
+    seedShown([])
+    openTurn(sid, 3)
+    prepareFlash(sid, 3, '叫老大')
+    assert.equal(flashFor(sid, { model }), '', '上一轮已展示，异步结账前冷却已生效')
+    await flushFlash(sid, root, pending)
+    assert.equal((await readEvents(root)).events.filter(e => e.text.startsWith('cueshown:')).length, 1)
+    assert.equal(flashFor(sid, { model: { beliefs: [belief({ text: '一条新判断' })] } }), '', '空命中也不重算')
+  } finally {
+    clearHuman(sid)
+    closeTurn(sid)
+    resetShown()
     await rm(root, { recursive: true, force: true })
   }
 })

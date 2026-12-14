@@ -20,7 +20,9 @@ import { appendEvent, paths, readJson, readEvents } from '../lib/store.js'
 import { updateConfig, loadConfig } from '../lib/settings.js'
 import { rememberHerSession, forgetHerSession, FISH_TOOLS, registerToolRestrict } from '../lib/restrict.js'
 import { markBridgeSession, setRetiredSessions } from '../lib/claim.js'
-import { declareSource } from '../lib/turns.js'
+import { declareSource, registerTurns } from '../lib/turns.js'
+import { flashFor } from '../lib/cue.js'
+import { resetShown } from '../lib/shown.js'
 import { registerRecall } from '../lib/recall.js'
 import { registerMemoryTools, integrationTools, memoryToolNames, trustHumanRequest } from '../lib/memory-events.js'
 import {
@@ -54,17 +56,22 @@ async function withRoot(fn) {
   try { return await fn(root) } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 }
 
-async function boot(root, { seeded = true } = {}) {
+async function boot(root, { seeded = true, service } = {}) {
   if (seeded) await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
   await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'fish-desk' }))
   rememberHerSession('fish-desk', paths(root).herDir)
   const hooks = {}
   const logs = []
-  const ctx = { get: () => null, on: (name, fn) => { hooks[name] = fn; return () => { delete hooks[name] } } }
+  const ctx = { get: name => name === 'memoryIntegration' ? service ?? null : null,
+    on(name, fn, options) {
+      const inner = hooks[name]
+      hooks[name] = inner && options?.prepend ? (payload, next) => fn(payload, () => inner(payload, next)) : fn
+      return () => { delete hooks[name] }
+    } }
   const dispose = await start(ctx, { root, log: message => logs.push(message) })
   const box = {}
   registerRecall({ tools: { register: tool => { box.tool = tool; return tool } } }, { root })
-  return { hooks, logs, dispose, tool: box.tool }
+  return { ctx, hooks, logs, dispose, tool: box.tool }
 }
 
 /** 一个最小可用的记忆后端：transfer 可以按测试要求在某一步失败。 */
@@ -108,6 +115,125 @@ function fakeService({ failStage = false, counters = {}, backend = 'example.memo
   } }
   return service
 }
+
+// 宿主先 assemble，再让 pre-step 裁决来信，真正发请求之前还会刷新同一步的上下文。
+const cueOwner = { id: 'desk-input', role: 'user', source: { kind: 'user', clientTimeZone: 'Asia/Shanghai' },
+  content: [{ type: 'text', text: '我们聊聊望远镜吧。' }] }
+const cueModel = { beliefs: [{ status: 'active', topic: '望远镜', text: '我想用黄铜镜筒。' }] }
+
+async function withCueHost(run) {
+  return withRoot(async root => {
+    const { ctx, hooks, dispose } = await boot(root, { service: fakeService() })
+    const stop = registerTurns(ctx, { root })
+    const room = (id = 'fish-desk') => {
+      const session = { header: { id } }
+      const event = (type, data) => hooks['session/event'](session, { type, data })
+      const render = () => flashFor(id, { root, model: cueModel })
+      const admit = (messages, decision = { kind: 'enter', messages }, step = 1, turn = 1) =>
+        hooks['agent/pre-step']({ agent: { session }, messages, step, turn }, typeof decision === 'function' ? decision : async () => decision)
+      return { event, render, admit }
+    }
+    try { await run(root, room) } finally {
+      stop()
+      await dispose()
+      resetShown()
+      forgetHerSession('fish-desk', paths(root).herDir)
+    }
+  })
+}
+
+test('首步刷新和重试保留主人的旧话，工具续步不补，外部后端需明确开启旧判断', async () => withCueHost(async (root, room) => {
+  const { event, render, admit } = room()
+  const plugin = { ...cueOwner, id: 'recall', source: { kind: 'plugin:dsh-memu-memory' }, content: [{ type: 'text', text: '其他话题' }] }
+  for (const turn of [1, 2, 3]) {
+    if (turn === 2) await setMemoryProvider(root, { confirmed: true, backend: 'example.memory' })
+    if (turn === 3) await updateConfig({ cue: { withExternalMemory: true } }, root)
+    event('turn/start', { turn })
+    try {
+      assert.equal(render(), '')
+      const decision = { kind: 'enter', messages: [structuredClone(cueOwner), plugin] }
+      const admitted = await admit([cueOwner], decision, 1, turn)
+      assert.deepEqual(admitted.messages, decision.messages)
+      event('step/start', { turn, step: 1 })
+      const first = render()
+      if (turn === 2) assert.equal(first, '')
+      else assert.match(first, /我想用黄铜镜筒/)
+      await event('user/message', cueOwner)
+      const sections = [{ name: turn === 3 ? 'fish:cue' : 'other', text: first }]
+      await event('user/message', { role: 'user', source: { kind: 'runtime-context', sections } })
+      assert.equal(render(), first, '落盘与同一步重试不改变首步线索')
+      event('step/end', { turn, step: 1 })
+      assert.equal(render(), '', '下一步 assemble 在 step/start 之前')
+      await admit([cueOwner], undefined, 2, turn)
+      assert.equal(render(), '')
+    } finally { await event('turn/end', { turn }) }
+    const shown = (await readEvents(root)).events.filter(event => event.text?.startsWith('cueshown:'))
+    assert.equal(shown.length, turn === 3 ? 1 : 0, '只结算实际接纳的 fish:cue 片段')
+  }
+}))
+
+test('首步只接受本轮裁决保留的桌面原话，拒绝改写、撤回、混入外客和共享态', async () => withCueHost(async (root, room) => {
+  const { event, render, admit } = room()
+  const input = source => ({ ...cueOwner, id: 'extra', source: { ...cueOwner.source, ...source } })
+  const enter = (...messages) => ({ kind: 'enter', messages })
+  const changed = input({ guest: true })
+  const cases = [
+    ['拒绝', [cueOwner], { kind: 'reject' }],
+    ['预处理器原地改写来客身份', [changed], async () => {
+      delete changed.source.guest
+      return enter(changed)
+    }],
+    ['撤回', [cueOwner], enter()],
+    ['新增', [], enter(cueOwner)],
+    ['改写', [cueOwner], enter({ ...cueOwner, content: [{ type: 'text', text: '望远镜换掉了。' }] })],
+    ['更换来源', [input({ guest: true })], enter(input({}))],
+    ['群聊主人', [input({ scene: 'group', owner: true })]],
+    ['群消息同批', [input({ scene: 'group' }), cueOwner]],
+    ['访客同批', [cueOwner, input({ guest: true })]],
+    ['共享访客同批', [cueOwner, input({ principal: { kind: 'share-viewer' } })]],
+    ['未知来源', [input({ kind: 'new-source' })]],
+    ['插件消息', [input({ kind: 'plugin:dsh-memu-memory' })]],
+    ['工具续步', [cueOwner], undefined, 2],
+    ['过期轮次', [cueOwner], undefined, 1, 99],
+    ['共享', [cueOwner]],
+  ]
+  for (const [label, messages, decision, step, turn] of cases) {
+    if (label === '共享') await updateConfig({ privacy: { sharedSession: true } }, root)
+    event('turn/start', { turn: 1 })
+    try {
+      assert.equal(render(), '')
+      await admit(messages, decision, step, turn)
+      assert.equal(render(), '', label)
+    } finally { await event('turn/end', { turn: 1 }) }
+  }
+}))
+
+test('同时打开的群聊、访客私聊和未知房间均不能沿用书房的首步线索', async () => withCueHost(async (root, room) => {
+  await writeFile(join(root, 'channels.json'), JSON.stringify({ list: [
+    { scene: 'group', channelId: 'group', sessionId: 'cue-group' },
+    { scene: 'private', channelId: 'guest', sessionId: 'cue-guest' },
+  ] }))
+  const others = ['cue-group', 'cue-guest', 'cue-unknown']
+  const desk = room()
+  desk.event('turn/start', { turn: 1 })
+  try {
+    await desk.admit([cueOwner])
+    assert.match(desk.render(), /我想用黄铜镜筒/)
+    for (const id of others) {
+      rememberHerSession(id, paths(root).herDir)
+      const other = room(id)
+      other.event('turn/start', { turn: 1 })
+      try {
+        await other.admit([cueOwner])
+        assert.equal(other.render(), '', id)
+      } finally {
+        await other.event('turn/end', { turn: 1 })
+        forgetHerSession(id, paths(root).herDir)
+      }
+    }
+    assert.match(desk.render(), /我想用黄铜镜筒/)
+  } finally { await desk.event('turn/end', { turn: 1 }) }
+}))
 
 // ---------------------------------------------------------------- 问题 1
 
@@ -462,6 +588,7 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
       { kind: 'user', rpcId: 'native-human-rpc' },
       { ...message.source, scene: 'group', owner: false },
       { ...message.source, guest: true },
+      { ...message.source, principal: { kind: 'share-viewer' } },
       { ...message.source, owner: false },
       { ...message.source, speakerId: 'guest' },
       { ...message.source, speakerName: 'A guest' },
@@ -474,6 +601,7 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
       { ...message.source, rpcId: 'wake-native-human' },
     ]
     for (const source of rejected) assert.equal(descriptor.acceptHuman({ ...message, source }, ids[0]), false, JSON.stringify(source))
+    assert.equal(descriptor.acceptHuman({ ...message, source: { ...message.source, principal: { kind: 'owner' } } }, ids[0]), true)
     assert.equal(descriptor.acceptHuman({ ...message, source: { ...message.source, owner: true, speakerId: 'owner' } }, ids[0]), true)
     assert.equal(descriptor.acceptHuman({ ...message, role: 'assistant' }, ids[0]), false)
     for (const source of [{ kind: 'user', bridge: true }, { kind: 'user', scene: 'group', owner: true }]) {
