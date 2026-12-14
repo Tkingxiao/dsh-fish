@@ -1,5 +1,5 @@
 name: 第三方适配申请
-description: 申请接入 dsh-fish 的公开适配面（记忆后端 / 只读投影 / 素材 / 桥 / 观测）
+description: 申请接入 dsh-fish 的公开适配面（记忆后端 / 投影 / 素材 / 桥 / 观测 / 来源登记）
 title: "[adapter] "
 body:
   - type: markdown
@@ -33,7 +33,28 @@ body:
         - 素材（dshFishMaterial）
         - IM 桥（/say、bridge.dirs、/claim）
         - 观测只读接口（/dsh-fish/*）
+        - 档案原文来源（registerArchiveSource）
+        - 素材来源（registerMaterialSource）
+        - 工具提供方（config.tools.allow）
+        - 桥协议 v2
+        - 观测 schema v1（/dsh-fish/schema、/dsh-fish/ext/*）
         - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: capability
+    attributes:
+      label: 能力声明
+      description: 提供什么能力 / 读取什么数据 / 谁在什么时候触发
+      placeholder: 例如：只读档案检索；读 sessionId 与日期范围；主人显式选择来源后，由 her_archive 触发
+    validations:
+      required: true
+  - type: textarea
+    id: matrix
+    attributes:
+      label: 兼容矩阵
+      description: fish 版本、DSH 版本、是否只读、失败回退到哪
+      placeholder: 例如：fish >=1.4.0 / DSH >=0.2.0-rc.1 <0.3.1-0 / 只读 / 失败回退到 native
     validations:
       required: true
   - type: textarea
@@ -87,6 +108,8 @@ body:
         - label: 注册的工具、监听、定时器都返回 disposer
           required: true
         - label: 有测试与文档，兼容范围已声明
+          required: true
+        - label: 不依赖 lib/* 内部模块或未导出的函数
           required: true
   - type: textarea
     id: extra
