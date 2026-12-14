@@ -1715,22 +1715,15 @@ test('换会话之后要叫醒新会话，不然人看不见它（issue #14 第�
   try {
     await writeCfg(root, { chat: { rotateAfter: 1 } })
     const { ctx, prompted } = fakeCtx()
-    const off = registerTurns(ctx, { root })
+    const logs = []
+    const off = registerTurns(ctx, { root, log: (...args) => logs.push(args.join(' ')) })
     try {
       ctx.emit('session/event', session(), humanMsg('聊满一轮了'))
-      ctx.emit('session/event', session(), TURN_END)
-
-      // 轮换本身先落地
-      await waitFor(async () => {
-        const st = await homeStatus(root)
-        return st.sessionId && st.sessionId !== HER_SESSION ? st : null
-      })
-      // 然后是叫醒：宿主的 prompt 得真发出去，且记进 wokeFor（一条会话只叫一次）
-      const saved = await waitFor(async () => {
-        const raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
-        return raw.wokeFor === 's-new-1' ? raw : null
-      })
-      assert.equal(saved.wokeFor, 's-new-1')
+      // 结束事件排在消息之后，等它结完账再读，避免在换房写盘时轮询 home.json。
+      await ctx.emit('session/event', session(), TURN_END)
+      const saved = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
+      assert.equal(saved.sessionId, 's-new-1', logs.join('\n'))
+      assert.equal(saved.wokeFor, 's-new-1', logs.join('\n'))
       // 2026-11-15（用户 m02909）：`carry-ask-`（问她留不留一句话给下一个房间）
       // 已经删了。换房之后只该发出这一条叫醒。
       assert.equal(prompted.length, 1, '换房只发叫醒这一条')
