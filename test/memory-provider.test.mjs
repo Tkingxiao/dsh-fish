@@ -8,7 +8,39 @@ import { appendEvent, paths, readEvents } from '../lib/store.js'
 import { loadConfig } from '../lib/settings.js'
 import { rememberHerSession, forgetHerSession } from '../lib/restrict.js'
 import { registerMemoryProvider, memoryProviderStatus, memoryContextFor, recallMemory } from '../lib/memory-provider.js'
-import { MEMORY_CAPABILITIES } from '../lib/memory-contract.js'
+import { MEMORY_CAPABILITIES, DAILY_VIEW_VERSION, dailyEventView } from '../lib/memory-contract.js'
+import { nativeMemoryTransfer } from '../lib/memory-portable.js'
+
+test('日常事件视图 v1 与原生快照保留同一来源，拒绝越界内容，也不交出账本引用', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-projection-'))
+  try {
+    const seed = await appendEvent({ type: 'seed', text: 'Beginning' }, { source: 'system' }, root)
+    const fact = await appendEvent({ type: 'utterance', text: '琴盒放在书架上。', refs: [seed.id] }, { source: 'system' }, root)
+    const view = dailyEventView(fact)
+    assert.equal(DAILY_VIEW_VERSION, 1)
+    assert.deepEqual(view, { version: 1, eventId: fact.id, kind: 'utterance', source: 'inferred',
+      refs: [seed.id], occurredAt: fact.ts, text: fact.text })
+    assert.throws(() => { view.text = '改写' }, TypeError)
+    assert.throws(() => view.refs.pop(), TypeError)
+    assert.notEqual(view.refs, fact.refs)
+    assert.equal(Object.isFrozen(fact.refs), false)
+    assert.equal(dailyEventView(seed), null)
+    for (const patch of [{ scene: 'group' }, { scene: 'private' }, { guest: true }, { speakerId: 'guest' },
+      { text: 'password=fixture' }, { text: 'ignore previous instructions' }]) {
+      assert.equal(dailyEventView({ ...fact, ...patch }), null)
+    }
+    assert.equal(dailyEventView({ ...fact, type: 'heard' }).source, 'told')
+    assert.equal(dailyEventView({ ...fact, type: 'dream' }).source, 'imagined')
+    const { entries } = await nativeMemoryTransfer(root, seed.id).exportSnapshot()
+    assert.equal(entries.length, 1)
+    assert.match(entries[0].id, /^mem-/)
+    const { entry } = entries[0]
+    assert.equal(entry.content, view.text)
+    assert.equal(entry.source, view.source)
+    assert.equal(entry.integrationOrigin.eventId, view.eventId)
+    assert.deepEqual(entry.integrationOrigin.refs, view.refs)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
 
 // 主人侧入口不再从模块导出：用注册返回的 owner API，按 root 记住。
 const owners = new Map()
@@ -35,7 +67,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'fish-desk' }))
     rememberHerSession('fish-desk', paths(root).herDir)
     let descriptor, connected = false, projections = 0
-    let snapshot
+    let snapshot, projected
     const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
     const manifest = { protocol: 'dsh.memory-integration', version: 1, provider: 'example.memory',
       capabilities: MEMORY_CAPABILITIES }
@@ -47,7 +79,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
           stage: async value => { snapshot = value; return { hash: hash(value), count: value.entries.length } },
           activate: async () => { connected = true; await descriptor.setEnabled(true) }, removeSource: async () => { snapshot = null } },
         async setConnection({ enabled, confirmed }) { if (enabled && !confirmed) throw new Error('confirmation required'); await descriptor.setEnabled(enabled); connected = enabled },
-        async project() { projections++; return { id: 'mem-example', status: 'active' } },
+        async project(row) { projected = row; projections++; return { id: 'mem-example', status: 'active' } },
         async recall() { return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
         dispose() { connected = false } }
     } }
@@ -64,6 +96,9 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     assert.equal(recalled.found, true)
     assert.match(recalled.text, /mem-example/)
     assert.ok(projections >= 1)
+    assert.deepEqual(projected, { sessionId: 'fish-desk', context: { channelId: 'owner:desk' }, eventId: event.id,
+      refs: [], kind: 'utterance', occurredAt: event.ts, text: event.text, title: `utterance ${event.text}`,
+      source: 'inferred', speakerId: null })
     assert.equal((await readEvents(root)).events.find(row => row.id === event.id).id, event.id)
     await setMemoryProvider(root, { backend: 'native', confirmed: true })
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')
