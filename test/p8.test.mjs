@@ -178,6 +178,24 @@ test('普通的一句话里带「我一直/原来/才发现」→ 就是她对�
   assert.match(m.narrative.text, /我一直/)
 })
 
+test('外来的引文不能单独触发自述，仍保留整条原文和她自己的判断', () => {
+  const first = ev('a', 'utterance', 1, '我一直在学画画。')
+  const caption = ev('b', 'utterance', 2, '看完短片，字幕「我一直想去海边」。')
+  const reply = ev('c', 'utterance', 3, '她说：“我其实更喜欢山。”')
+  const m = deriveSelf([first, caption, reply], { now: T0 + 3 * DAY_MS })
+  assert.equal(m.narrative.text, first.text)
+  assert.equal(m.prevNarrative, null)
+  assert.ok(m.beliefs.some(b => b.text === caption.text))
+
+  const own = ev('d', 'utterance', 4, '我对她说：「我原来就喜欢画山。」')
+  const both = ev('e', 'utterance', 5, '旁白「我一直怕水。」我其实喜欢游泳。')
+  const next = deriveSelf([first, own, both], { now: T0 + 5 * DAY_MS })
+  assert.equal(next.prevNarrative.text, own.text)
+  assert.equal(next.narrative.text, both.text)
+  const chosen = ev('f', 'narration', 6, '字幕「我一直想去海边」。这就是我。')
+  assert.equal(deriveSelf([first, chosen], { now: T0 + 6 * DAY_MS }).narrative.text, chosen.text)
+})
+
 test('没有回看自己的话就不编：narrative 保持空', () => {
   const evs = [
     ev('ev_seed', 'seed', 1, '种', { source: 'system' }),

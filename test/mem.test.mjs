@@ -394,6 +394,22 @@ test('回忆：超长原文被截断，不给她整段历史', () => {
   assert.ok(rows[0].text.endsWith('…'))
 })
 
+test('翻自己的长判断能看见搜的原词，按时间和简略档仍从开头看', () => {
+  const now = Date.now()
+  // 末段 155 格恰好切在 🌿 的两个代理项之间。
+  const text = '等天晴才去。' + '前文'.repeat(60) + '带伞' + '前文'.repeat(60) + '🌿' + '路'.repeat(145) + '我想去北边的花市。'
+  const ev = { id: 'long', type: 'utterance', source: 'tool', ts: new Date(now).toISOString(), text }
+  const preview = (q, options) => searchEvents([ev], q, { now, ...options }).rows[0].text
+  const hit = preview('北边的花市')
+  assert.ok(hit.startsWith('等天晴才去。') && hit.endsWith('我想去北边的花市。'))
+  assert.ok(hit.includes('…〔中略〕…') && hit.length <= 200)
+  assert.ok(!/…[\uDC00-\uDFFF]/.test(hit))
+  assert.equal(preview('天晴 北边的花市'), hit)
+  assert.equal(preview('带伞 北边的花市'), preview('带伞'), '不能挤掉另一个已经露出来的查询词')
+  assert.equal(preview(''), text.slice(0, 199) + '…')
+  assert.equal(preview('北边的花市', { snippet: RECALL_BRIEF_SNIPPET }), text.slice(0, 39) + '…')
+})
+
 test('回忆 brief 档：只报开头，但条数与 id 一个不少（2026-11-02 m00335）', () => {
   const now = Date.now()
   const long = '评论 ' + '这是一段很长的原文'.repeat(40)
