@@ -46,7 +46,7 @@
       "inject": []
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.3.1-0",
+      "dsh": ">=0.2.0-rc.1 <0.4.0",
       "dshReleases": {
         "0.2.0-rc.1": "unknown",
         "0.2.0-rc.2": "unknown",
@@ -86,7 +86,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 <0.3.1-0"
+    "dsh": ">=0.2.0-rc.1 <0.4.0"
   },
   "dependencies": {},
   "peerDependencies": {},
