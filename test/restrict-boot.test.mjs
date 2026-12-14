@@ -59,12 +59,15 @@ async function waitFor(fn, ms = 8000) {
  * 她的 agent 的工具表是活的：插件注册了什么，view / restrict 就认什么——
  * 和真宿主一样，名字没登记时 restrict 抛 `names unknown global tool`。
  */
-function fakeHost({ hostTools = ['bash', 'read', 'read_image'] } = {}) {
+function fakeHost({ hostTools = ['bash', 'read', 'read_image'], toolsReady } = {}) {
   const tools = new Map() // 插件注册进来的工具
   const listeners = new Map()
   const routes = []
   const workspaces = new Map()
   const host = { tools, routes, sent: [], guardFn: null, createdAt: null, logs: [] }
+  host.startTurn = (id) => {
+    for (const fn of listeners.get('session/event') ?? []) fn({ header: { id } }, { type: 'turn/start' })
+  }
 
   const known = () => [...new Set([...hostTools, ...tools.keys()])]
   const agentFor = (cwd, id) => ({
@@ -113,7 +116,7 @@ function fakeHost({ hostTools = ['bash', 'read', 'read_image'] } = {}) {
         for (const fn of listeners.get('agent/created') ?? []) fn({ agent: agentFor(ws?.path ?? '', id) })
         return { sessionId: id }
       },
-      async prompt() {},
+      async prompt() { host.atWake = host.sent.at(-1) ?? [] },
       async resolveAgent() { return { agent: { followup() {} } } },
     },
     logger: {
@@ -126,6 +129,7 @@ function fakeHost({ hostTools = ['bash', 'read', 'read_image'] } = {}) {
       listeners.get(name).push(fn)
       return () => {}
     },
+    bail(name) { if (name === 'trillion-context/tools-ready') return toolsReady?.() },
     get(key) {
       if (key === 'workspaceRegistry') return registry
       return ctx[key]
@@ -141,7 +145,7 @@ async function bootAndWait(root, opts) {
   const h = apply(ctx, { root })
   // 2026-11-11（先B后全收窄）：第一拍可能先下一把窄刀（只含当时已登记的名字），
   // 等自家工具全登记上、换完整刀，才算「启动走完」。
-  await waitFor(() => host.sent.length > 0 && host.sent.at(-1).includes('her_say'))
+  await waitFor(() => host.atWake && host.sent.at(-1)?.includes('her_say'))
   return { h, host }
 }
 
@@ -162,6 +166,9 @@ test('新启动：她的会话早于工具注册建好，her_say 照样在 allow
       assert.equal(host.createdAt.herSay, false, '前提：agent/created 发出时 her_say 还没注册')
       assert.equal(host.createdAt.growthCommit, false, '前提：agent/created 发出时她的工具一件都还没注册')
       assert.ok(host.tools.has('her_say'), '启动走完后 her_say 应该注册上了')
+      assert.ok(host.atWake.includes('her_note') && host.atWake.includes('growth_commit'),
+        `首次唤醒就得拿到自己的工具，实际只有：${host.atWake}`)
+      assert.ok(!host.atWake.includes('bash'), '首次唤醒仍要遵守白名单')
       assert.ok(host.logs.some((line) => line.includes('身份守卫已挂上：')), `守卫挂载要留日志：${host.logs.join(' | ')}`)
       assert.ok(host.logs.some((line) => line.includes('会话台账：')), `seed 成功要留日志：${host.logs.join(' | ')}`)
       assert.ok(
@@ -212,16 +219,31 @@ test('新启动：她的会话早于工具注册建好，her_say 照样在 allow
 test('白名单里有外部名字（宿主有的、没装的）：her_say 照样在 allow 里，守卫放行', async () => {
   await withRoot(async (root) => {
     // web_search 宿主有；qq_send_message 是桥的工具，这台机器上没装。
-    await writeConfig(normalizeConfig({ tools: { allow: ['web_search', 'qq_send_message'] } }), root)
-    const { h, host } = await bootAndWait(root, { hostTools: ['bash', 'read', 'read_image', 'web_search'] })
+    await writeConfig(normalizeConfig({ tools: { allow: ['web_search', 'qq_send_message', 'search_context', 'compress'] } }), root)
+    const hostTools = ['bash', 'read', 'read_image', 'web_search']
+    const { h, host } = await bootAndWait(root, { hostTools, toolsReady: async () => {
+      await Promise.resolve()
+      hostTools.push('compress')
+    } })
     try {
       assert.equal(host.createdAt?.herSay, false, '前提：agent/created 发出时 her_say 还没注册')
       assert.ok(host.sent.length >= 1, `收窄应该下一次：${JSON.stringify(readRestrictState())}`)
 
       const sent = host.sent.at(-1)
       assert.ok(sent.includes('her_say'), `下给宿主的 allow 里要有 her_say：${sent.join(',')}`)
+      assert.ok(host.atWake.includes('compress'), '唤醒前等正在启动的压缩插件完成工具登记')
       assert.ok(sent.includes('web_search'), '宿主有的外部名字要下给宿主')
       assert.ok(!sent.includes('qq_send_message'), '这台机器上没有的外部名字这次剔掉（issue #61）')
+      assert.ok(!sent.includes('search_context'))
+      hostTools.push('search_context', 'unapproved')
+      host.startTurn('another-session')
+      assert.equal(host.sent.at(-1), sent, '别的会话开口，不动她的工具')
+      host.startTurn('ses-1')
+      assert.ok(host.sent.at(-1).includes('search_context'), '下一轮就能用晚登记的已授权工具')
+      assert.ok(!host.sent.at(-1).includes('unapproved'))
+      const count = host.sent.length
+      host.startTurn('ses-1')
+      assert.equal(host.sent.length, count, '名单没变，不叠限制')
       assert.ok(readRestrictState().allow.includes('her_say'))
 
       assert.equal(host.guardFn({ name: 'her_say', arguments: {} }), undefined, '守卫不能拦 her_say')
